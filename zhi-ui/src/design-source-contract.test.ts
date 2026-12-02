@@ -34,9 +34,9 @@ const DARK_HEX_CEILING: Record<string, number> = {
 }
 
 // 另一类漏网：整页/整组件只有浅色字面量、文件内**没有任何**深色分支（下面棘轮的目标）。
-// 2026-10-04 批次 A 发现监控三页（actuator/prometheus/grafana）就是这类：20 处浅色字面量、
+// 2026-10-04 批次 A 发现 Actuator 监控页就是这类：20 处浅色字面量、
 // 零 `var(--el-*)`、零 `html.dark`，`#303133` 落在深色卡片 `#112240` 上只有 1.22:1。
-// 三页令牌化后归零，所以不出现在本表；本表是其余文件的现状快照（只允许下降）。
+// 令牌化后归零，所以不出现在本表；本表是其余文件的现状快照（只允许下降）。
 // 降为 0 的文件从表里删除，再写回来会被当成「新增」直接报错。
 const LIGHT_ONLY_HEX_CEILING: Record<string, number> = {
   'components/AvatarUpload.vue': 5,
@@ -241,7 +241,7 @@ describe('设计源码契约', () => {
     expect({ grown, stale }).toEqual({ grown: [], stale: [] })
   })
 
-  // 「整页无深色适配」棘轮。actuator/prometheus/grafana 三个监控页曾整页用浅色字面量
+  // 「整页无深色适配」棘轮。Actuator 监控页曾整页用浅色字面量
   // （#303133 落在深色卡片 #112240 上仅 1.22:1）且文件内没有任何 html.dark 覆盖，
   // 深色模式下几乎不可读 —— 而上一条棘轮管不到它们，因为它要求先有 html.dark 块。
   // 这条测试盯的就是这一类漏网：只有浅色字面量、完全没有深色分支的页面/组件。

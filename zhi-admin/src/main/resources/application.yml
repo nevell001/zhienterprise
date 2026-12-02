@@ -310,7 +310,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics,env,configprops,prometheus
+        include: health,info,metrics,env,configprops
       base-path: /manage/actuator
   # 健康检查配置
   health:
@@ -352,17 +352,3 @@ info:
       enabled: true
       tags:
         application: ${spring.application.name}
-    prometheus:
-      enabled: true
-  # Metrics 配置
-  metrics:
-    export:
-      prometheus:
-        enabled: true
-    distribution:
-      # 输出 http_server_requests_seconds_bucket，供 Grafana/告警计算 P95（仅开启后才有 _bucket）
-      percentiles-histogram:
-        http.server.requests: true
-    tags:
-      application: ${spring.application.name}
-      environment: ${spring.profiles.active}

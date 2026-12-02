@@ -284,13 +284,6 @@
                 <artifactId>spring-boot-starter-actuator</artifactId>
             </dependency>
 
-            <!-- Prometheus 监控-->
-            <dependency>
-                <groupId>io.micrometer</groupId>
-                <artifactId>micrometer-registry-prometheus</artifactId>
-                <version>${micrometer.version}</version>
-            </dependency>
-
             <!-- 测试依赖 -->
             <!-- JUnit 5 -->
             <dependency>

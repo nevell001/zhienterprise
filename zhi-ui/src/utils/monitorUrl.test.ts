@@ -1,27 +1,25 @@
 import { describe, expect, it } from 'vitest'
 import {
   ACTUATOR_DEFAULT_PATH,
-  MONITOR_DEFAULT_PORTS,
-  monitorUrlPort,
   normalizeMonitorUrl,
   resolveActuatorEndpointUrl,
-  resolveMonitorUrl
+  resolveActuatorUrl
 } from './monitorUrl'
 
-describe('监控入口地址解析', () => {
+describe('Actuator 入口地址解析', () => {
   describe('normalizeMonitorUrl', () => {
     it('应该去掉首尾空白与结尾斜杠', () => {
-      expect(normalizeMonitorUrl('  https://monitor.example.com:9090/  ')).toBe(
-        'https://monitor.example.com:9090'
+      expect(normalizeMonitorUrl('  https://ops.example.com/actuator/  ')).toBe(
+        'https://ops.example.com/actuator'
       )
     })
 
     it('站内相对路径应保持原样', () => {
-      expect(normalizeMonitorUrl('/prometheus/')).toBe('/prometheus')
+      expect(normalizeMonitorUrl('/manage/actuator/')).toBe('/manage/actuator')
     })
 
     it('缺协议的地址应补成协议相对写法', () => {
-      expect(normalizeMonitorUrl('monitor.example.com:9090')).toBe('//monitor.example.com:9090')
+      expect(normalizeMonitorUrl('ops.example.com/actuator')).toBe('//ops.example.com/actuator')
     })
 
     it('空值返回空串', () => {
@@ -31,86 +29,25 @@ describe('监控入口地址解析', () => {
     })
   })
 
-  describe('resolveMonitorUrl', () => {
-    it('后台配置优先于环境变量与自动推导', () => {
+  describe('resolveActuatorUrl', () => {
+    it('后台配置优先于环境变量', () => {
       expect(
-        resolveMonitorUrl('prometheus', {
-          configured: 'https://monitor.example.com/prometheus',
-          envUrl: 'https://env.example.com:9090',
-          siteUrl: 'https://blog.example.com'
+        resolveActuatorUrl({
+          configured: 'https://ops.example.com/actuator',
+          envUrl: 'https://env.example.com/actuator'
         })
-      ).toBe('https://monitor.example.com/prometheus')
+      ).toBe('https://ops.example.com/actuator')
     })
 
     it('未配置时使用构建期环境变量', () => {
       expect(
-        resolveMonitorUrl('grafana', {
-          configured: '   ',
-          envUrl: 'https://env.example.com:3001',
-          siteUrl: 'https://blog.example.com'
-        })
-      ).toBe('https://env.example.com:3001')
+        resolveActuatorUrl({ configured: '   ', envUrl: 'https://env.example.com/actuator' })
+      ).toBe('https://env.example.com/actuator')
     })
 
-    it('都未配置时按站点访问地址推导（域名 + 默认端口）', () => {
-      expect(resolveMonitorUrl('prometheus', { siteUrl: 'https://blog.example.com' })).toBe(
-        'https://blog.example.com:9090'
-      )
-      expect(resolveMonitorUrl('grafana', { siteUrl: 'https://blog.example.com/' })).toBe(
-        'https://blog.example.com:3001'
-      )
-    })
-
-    it('站点访问地址带路径时只取协议与主机名', () => {
-      expect(resolveMonitorUrl('prometheus', { siteUrl: 'https://example.com/blog' })).toBe(
-        'https://example.com:9090'
-      )
-    })
-
-    it('站点访问地址缺失或非法时回退当前访问域名', () => {
-      expect(
-        resolveMonitorUrl('grafana', {
-          siteUrl: '',
-          location: { protocol: 'http:', hostname: '192.168.1.10' }
-        })
-      ).toBe('http://192.168.1.10:3001')
-
-      expect(
-        resolveMonitorUrl('prometheus', {
-          siteUrl: 'not a url',
-          location: { protocol: 'https:', hostname: 'admin.example.com' }
-        })
-      ).toBe('https://admin.example.com:9090')
-    })
-
-    it('Actuator 默认走同源相对路径（跟随当前域名与反代）', () => {
-      expect(resolveMonitorUrl('actuator', { siteUrl: 'https://blog.example.com' })).toBe(
-        ACTUATOR_DEFAULT_PATH
-      )
-    })
-
-    it('Actuator 也支持显式配置或环境变量覆盖', () => {
-      expect(
-        resolveMonitorUrl('actuator', { configured: 'https://ops.example.com/actuator' })
-      ).toBe('https://ops.example.com/actuator')
-      expect(resolveMonitorUrl('actuator', { envUrl: '/custom-actuator' })).toBe('/custom-actuator')
-    })
-
-    it('完全无法推导时返回空串（由界面提示去配置）', () => {
-      expect(resolveMonitorUrl('prometheus', { siteUrl: '', location: null })).toBe('')
-    })
-  })
-
-  describe('monitorUrlPort', () => {
-    it('应返回地址中的显式端口', () => {
-      expect(monitorUrlPort('https://monitor.example.com:8443', 'prometheus')).toBe(8443)
-    })
-
-    it('没有端口时返回默认端口', () => {
-      expect(monitorUrlPort('https://monitor.example.com', 'prometheus')).toBe(
-        MONITOR_DEFAULT_PORTS.prometheus
-      )
-      expect(monitorUrlPort('/manage/actuator', 'actuator')).toBe(0)
+    it('都未配置时回退同源默认路径', () => {
+      expect(resolveActuatorUrl()).toBe(ACTUATOR_DEFAULT_PATH)
+      expect(resolveActuatorUrl({ configured: '', envUrl: '' })).toBe(ACTUATOR_DEFAULT_PATH)
     })
   })
 

@@ -76,12 +76,6 @@
             <version>3.5.16</version>
         </dependency>
 
-        <!-- Prometheus 监控-->
-        <dependency>
-            <groupId>io.micrometer</groupId>
-            <artifactId>micrometer-registry-prometheus</artifactId>
-        </dependency>
-
         <!-- Spring Dotenv - 自动加载 .env 文件 -->
         <dependency>
             <groupId>me.paulschwarz</groupId>

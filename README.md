@@ -9,7 +9,7 @@
 - **内容体系**：文章（资讯/核心业务/客户案例/解决方案）、分类标签、伪静态 `slug`/`alias`、文章 TDK、定时发布、Markdown/富文本双编辑器
 - **获客转化**：在线咨询表单、留言板、友链申请、文章底部咨询 CTA
 - **SEO**：`/sitemap.xml`、`/robots.txt`、RSS、canonical、JSON-LD（Organization/WebSite/NewsArticle/BreadcrumbList）
-- **安全与运维**：JWT + 图形验证码 + 邮箱码防爆破、IP 限流、XSS 消毒、防盗链；Docker Compose 部署，监控栈可选
+- **安全与运维**：JWT + 图形验证码 + 邮箱码防爆破、IP 限流、XSS 消毒、防盗链；Docker Compose 部署，内置 Actuator 运维监控
 
 > 企业官网定位下的取舍：评论、留言板默认关闭（可后台开启），咨询表单默认开启；点赞/分享/收藏/归档/作者主页等博客功能已下线（见 `docs/ENTERPRISE_ROADMAP.md`）。
 
@@ -20,7 +20,6 @@
 | 站点前台 | http://localhost:3000/ |
 | 管理后台 | http://localhost:3000/admin |
 | API 文档 | http://localhost:8080/swagger-ui.html |
-| Prometheus / Grafana | http://localhost:9090 / http://localhost:3001（需 `--profile monitoring`） |
 
 默认账号 `admin`，默认密码 `admin123` —— ⚠️ **公网部署前必须修改**（RuoYi 知名默认口令，哈希见 `sql/00_init_database.sql`）：
 

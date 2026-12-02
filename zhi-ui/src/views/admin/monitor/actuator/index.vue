@@ -287,7 +287,7 @@ const endpoints = ref<Record<string, ActuatorEndpoint>>({})
 const baseUrl = ref('/manage/actuator')
 
 /** 入口地址解析（onMounted 里先 await 它，避免首次拉取用不到自定义地址） */
-const baseUrlReady = loadMonitorUrl('actuator').then(url => {
+const baseUrlReady = loadMonitorUrl().then(url => {
   baseUrl.value = url
   return url
 })
@@ -479,8 +479,7 @@ const formatEndpointName = key => {
     env: '环境变量',
     'env-toMatch': '环境变量匹配',
     'metrics-requiredMetricName': '指标详情',
-    metrics: '所有指标',
-    prometheus: 'Prometheus指标'
+    metrics: '所有指标'
   }
   return nameMap[key] || key
 }

@@ -72,8 +72,6 @@ jobs:
           # release 编排通过 extends 引用 docker-compose.base.yml，两个文件必须一起发布
           cp docker-compose.release.yml deploy-assets/
           cp docker-compose.base.yml deploy-assets/
-          cp -r prometheus deploy-assets/
-          cp -r grafana deploy-assets/
           cd deploy-assets && zip -qr ../deploy-assets.zip .
       - name: 上传部署配套
         uses: actions/upload-artifact@v7

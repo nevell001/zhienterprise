@@ -146,8 +146,7 @@ public class SecurityConfig
                         org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/manage/actuator"),
                         org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/manage/actuator/health/**"),
                         org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/manage/actuator/info"),
-                        org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/manage/actuator/metrics/**"),
-                        org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/manage/actuator/prometheus")
+                        org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/manage/actuator/metrics/**")
                 ).permitAll();
 
                 // 开发环境允许访问Swagger和Actuator敏感端点

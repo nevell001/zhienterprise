@@ -36,7 +36,7 @@
 ### Phase 0 — 快赢与卫生（✅ 已完成，2026-10-12）
 
 1. ✅ 品牌残留清理：SQL 种子 `RuoYi` 关键词（含已有库幂等 UPDATE）、后台 `ruoyi.zip`、
-   job 帮助文案包名、prometheus `zhienterprise` 标签、`/opt/zhienterprise` 运维文档路径、
+   job 帮助文案包名、`/opt/zhienterprise` 运维文档路径、
    `package.json`/`package-lock` 的 `zhienterprise`、sonar projectKey、`components/RuoYi` 死代码目录、
    `design-spec.html` 旧「博客系统」定位文案；
 2. ✅ 死代码清理：首页永不显示的 contact 弹窗（模板/脚本/亮暗样式）、

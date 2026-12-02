@@ -57,9 +57,9 @@ docker compose -f docker-compose.prod.yml up -d --build   # Production
 docker compose -f docker-compose.release.yml up -d        # Release artifacts (no source build, see docs/DEPLOYMENT_RELEASE.md)
 ```
 
-No default `docker-compose.yml` exists - must specify dev, prod or release. Shared infra (mysql / redis / prometheus / grafana + volumes + networks) lives in `docker-compose.base.yml` and is pulled in via `extends`; change it once and validate all four files with `docker compose -f <file> config -q` (CI has a `compose` job for this).
+No default `docker-compose.yml` exists - must specify dev, prod or release. Shared infra (mysql / redis + volumes + networks) lives in `docker-compose.base.yml` and is pulled in via `extends`; change it once and validate all four files with `docker compose -f <file> config -q` (CI has a `compose` job for this).
 
-**Monitoring stack (optional)**: Prometheus/Grafana are behind `profiles: ["monitoring"]` in both prod and release compose — `up -d` starts only mysql/redis/zhi-admin/zhi-ui; enable via `docker compose -f docker-compose.prod.yml --profile monitoring up -d` (same for `docker-compose.release.yml`). Dev starts them by default.
+**Monitoring**: Prometheus/Grafana were removed from the project (2026-12). Only Spring Boot Actuator remains: `/manage/actuator/health|info|metrics`; the admin Actuator page reads the `actuator_url` setting (empty = same-origin `/manage/actuator`).
 
 ### Database
 

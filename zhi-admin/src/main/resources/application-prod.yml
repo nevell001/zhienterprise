@@ -94,10 +94,10 @@ management:
   endpoints:
     web:
       exposure:
-        # 暴露健康检查、基本信息、监控指标和 Prometheus 监控端点
+        # 暴露健康检查、基本信息与监控指标端点
         # 根端点会自动返回所有已暴露端点的链接
         # 移除 env 和 configprops 以防止泄露敏感信息
-        include: health,info,metrics,prometheus
+        include: health,info,metrics
       base-path: /manage/actuator
     # 启用根端点
     enabled-by-default: true
@@ -111,8 +111,6 @@ management:
     info:
       enabled: true
     metrics:
-      enabled: true
-    prometheus:
       enabled: true
   # 健康检查配置
   health:
@@ -141,11 +139,3 @@ info:
     artifact: zhi-admin
     name: zhi-admin
     description: 知企建站系统
-  # Prometheus 配置
-  metrics:
-    export:
-      prometheus:
-        enabled: true
-    tags:
-      application: ${spring.application.name}
-      environment: prod

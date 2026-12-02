@@ -53,10 +53,10 @@ class PermissionStringsContractTest
         "monitor:actuator:list", "monitor:actuator:query",
         "monitor:cache:add", "monitor:cache:clean", "monitor:cache:edit",
         "monitor:cache:query", "monitor:cache:remove",
-        "monitor:druid:list", "monitor:grafana:list", "monitor:grafana:query",
+        "monitor:druid:list",
         "monitor:job:detail", "monitor:job:execute",
         "monitor:logininfor:query", "monitor:online:batchLogout", "monitor:online:query",
-        "monitor:operlog:query", "monitor:prometheus:list", "monitor:prometheus:query",
+        "monitor:operlog:query",
         // 工具：代码生成/文档，前端外链
         "tool:build:list", "tool:gen:add", "tool:swagger:list",
         // 统计：查询权限挂在菜单上用于控制页面可见性，接口本身按 list 校验

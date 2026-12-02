@@ -2,8 +2,8 @@
 # 警告：必须配置 .env 文件并设置强密码
 # 所有敏感信息必须通过环境变量配置，不能使用默认值
 #
-# 公共基础设施（mysql / redis / prometheus / grafana、数据卷、网络）定义在
-# docker-compose.base.yml，这里通过 extends 继承；监控栈默认不启动（profiles: monitoring）。
+# 公共基础设施（mysql / redis、数据卷、网络）定义在
+# docker-compose.base.yml，这里通过 extends 继承。
 
 services:
   mysql:
@@ -17,24 +17,6 @@ services:
     extends:
       file: docker-compose.base.yml
       service: redis
-
-  # 监控栈（可选）：默认不随 `up -d` 启动，企业站点交付零负担；自用运维时显式启用：
-  #   docker compose -f docker-compose.prod.yml --profile monitoring up -d
-  # 停用监控（不影响站点）：--profile monitoring rm -sf prometheus grafana
-  # 不要用 down：那会把 mysql / 后端 / 前端一起停掉
-  prometheus:
-    extends:
-      file: docker-compose.base.yml
-      service: prometheus
-    profiles: ["monitoring"]
-
-  grafana:
-    extends:
-      file: docker-compose.base.yml
-      service: grafana
-    depends_on:
-      - prometheus
-    profiles: ["monitoring"]
 
   zhi-admin:
     build:
@@ -145,8 +127,6 @@ services:
 volumes:
   mysql_data:
   redis_data:
-  prometheus_data:
-  grafana_data:
   admin_logs:
 
 networks:

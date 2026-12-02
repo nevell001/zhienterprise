@@ -16,7 +16,7 @@
 ## 2. 整理目录
 
 ```bash
-mkdir -p deploy/sql deploy/ssl uploadPath prometheus grafana scripts docs
+mkdir -p deploy/sql deploy/ssl uploadPath scripts docs
 mv zhi-admin.jar deploy/
 unzip frontend-dist.zip -d deploy/frontend-dist
 unzip deploy-assets.zip -d deploy/tmp
@@ -28,8 +28,6 @@ mv deploy/tmp/nginx.conf deploy/nginx.conf
 mv deploy/tmp/nginx-https.conf deploy/nginx-https.conf
 mv deploy/tmp/docker-compose.release.yml ./
 mv deploy/tmp/docker-compose.base.yml ./
-mv deploy/tmp/prometheus/* prometheus/
-mv deploy/tmp/grafana/* grafana/
 cp deploy/tmp/.env.example .env
 rm -rf deploy/tmp
 ```
@@ -55,13 +53,9 @@ scripts/
 docs/
 ├── DEPLOYMENT_RELEASE.md
 └── BACKUP_RESTORE.md       # 备份/恢复/升级/回滚手册
-prometheus/
-└── prometheus.yml
-grafana/
-└── provisioning/           # 已自动配置 Prometheus 数据源
 uploadPath/                 # 图片上传目录（可预先创建，须可写）
 docker-compose.release.yml
-docker-compose.base.yml     # 公共基础设施片段（mysql/redis/监控），必须与上面文件同目录
+docker-compose.base.yml     # 公共基础设施片段（mysql/redis），必须与上面文件同目录
 .env
 ```
 
@@ -96,23 +90,6 @@ docker compose -f docker-compose.release.yml up -d
 3. 重新创建前端容器：`docker compose -f docker-compose.release.yml up -d --force-recreate zhi-ui`。
 
 启用后 80 端口会自动 301 跳转到 HTTPS。**未放置证书时不要切换 HTTPS 配置**（nginx 会启动失败），保持 `nginx.conf` 即可。
-
-## 监控（可选，默认不启动）
-
-release 编排里的 Prometheus / Grafana 声明了 `profiles: ["monitoring"]`，`up -d` **不会**启动它们（企业站点交付零负担）。需要时显式启用：
-
-```bash
-docker compose -f docker-compose.release.yml --profile monitoring up -d
-# 只停用监控、不动站点（不要用 down：那会把 mysql/后端/前端一起停掉）：
-docker compose -f docker-compose.release.yml --profile monitoring rm -sf prometheus grafana
-```
-
-启用后：
-
-- Prometheus：`http://127.0.0.1:9090`（抓取 `zhi-admin:8080/manage/actuator/prometheus`）。**Alerts 页已内置 6 条告警规则**（服务不可达 / 5xx 比例 / P95 延迟 / 堆内存 / 连接池 / GC），无需手工导入。
-- Grafana：`http://127.0.0.1:3001`，账号密码来自 `.env` 的 `GF_SECURITY_ADMIN_USER` / `GF_SECURITY_ADMIN_PASSWORD`；数据源与仪表盘都已通过 provisioning 自动加载，登录后直接看「知企建站」文件夹里的 **知企建站 · 运行概览**。
-
-> 告警只在 Prometheus 的 Alerts 页可见（未引入 Alertmanager，不发邮件/Webhook）；两个端口都只绑 `127.0.0.1`，公网访问需自行加反向代理或隧道。
 
 ## 日志
 

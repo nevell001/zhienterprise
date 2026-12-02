@@ -39,7 +39,7 @@ public class DruidServletConfig {
      * 注册 DruidStatViewServlet
      * 用于启用 Druid 数据库监控页面
      * 
-     * 注意：此功能已禁用，建议使用 Actuator 的 Prometheus 端点。
+     * 注意：此功能已禁用，建议使用 Actuator 的 metrics 端点。
      * 如需启用，请在配置文件中设置 spring.datasource.druid.statViewServlet.enabled=true
      */
     @Bean
@@ -126,8 +126,6 @@ public class DruidServletConfig {
             writer.println("<li>JDBC 监控</li>");
             writer.println("</ul>");
             writer.println("<h2>🔗 相关链接</h2>");
-            writer.println("<p><a href='/manage/actuator/prometheus' target='_blank'>Prometheus 监控端点</a></p>");
-            writer.println("<p><a href='/admin/monitor/prometheus' target='_blank'>Prometheus 监控页面</a></p>");
             writer.println("<p><a href='/admin/monitor/actuator' target='_blank'>Actuator 监控页面</a></p>");
             writer.println("<p><a href='https://github.com/alibaba/druid' target='_blank'>Druid 官方文档</a></p>");
             writer.println("</div>");

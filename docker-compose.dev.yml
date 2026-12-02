@@ -2,7 +2,7 @@
 # 警告：在使用前，请复制 .env.example 为 .env 并设置所有必需的环境变量
 # 特别注意修改所有默认密码
 #
-# 公共基础设施（mysql / redis / prometheus / grafana、数据卷、网络）定义在
+# 公共基础设施（mysql / redis、数据卷、网络）定义在
 # docker-compose.base.yml，这里通过 extends 继承，只覆盖开发环境差异。
 
 services:
@@ -18,18 +18,6 @@ services:
     extends:
       file: docker-compose.base.yml
       service: redis
-
-  prometheus:
-    extends:
-      file: docker-compose.base.yml
-      service: prometheus
-
-  grafana:
-    extends:
-      file: docker-compose.base.yml
-      service: grafana
-    depends_on:
-      - prometheus
 
   zhi-admin:
     build:
@@ -123,18 +111,13 @@ services:
       LC_ALL: C.UTF-8
       DOCKER: "true"
       VITE_API_BASE_URL: http://zhi-admin:8080
-      # 监控入口地址默认由「站点设置 → 站点信息 → 监控入口」或站点访问地址自动推导，
-      # 如需固定到其它域名可在此设置（构建期变量，生产镜像需用 build args）：
-      # VITE_PROMETHEUS_URL: http://localhost:9090
-      # VITE_GRAFANA_URL: http://localhost:3001
+      # Actuator 入口默认走同源 /manage/actuator（Vite 已代理 /manage/*），无需在此配置
     networks:
       - zhi-network
 
 volumes:
   mysql_data:
   redis_data:
-  prometheus_data:
-  grafana_data:
   admin_logs:
 
 networks:

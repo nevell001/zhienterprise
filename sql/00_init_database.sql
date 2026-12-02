@@ -946,9 +946,7 @@ INSERT IGNORE INTO `zhi_setting` (`config_key`, `config_value`, `description`, `
 -- 联系方式设置
 ('contact_email', 'admin@example.com', '站点联系邮箱', NOW(), NOW()),
 ('blog_url', 'http://localhost:3000', '站点访问地址', NOW(), NOW()),
--- 监控入口（留空表示按站点访问地址自动推导：Prometheus +:9090 / Grafana +:3001 / Actuator 同源）
-('prometheus_url', '', 'Prometheus 监控地址', NOW(), NOW()),
-('grafana_url', '', 'Grafana 监控地址', NOW(), NOW()),
+-- Actuator 入口（留空表示同源 /manage/actuator）
 ('actuator_url', '', 'Actuator 监控地址', NOW(), NOW()),
 ('blog_avatar', '', '站点头像', NOW(), NOW()),
 -- 自定义品牌图（管理后台「站点信息」上传；site_logo 优先于 blog_avatar）
@@ -1844,23 +1842,7 @@ VALUES (5000, 'Actuator监控', 2, 10, 'actuator', 'monitor/actuator/index', '',
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark) VALUES
 (5001, 'Actuator查询', 5000, 1, '', '', '', '', 1, 0, 'F', '0', '0', 'monitor:actuator:query', '#', 'admin', NOW(), '', NULL, '');
 
--- 2、Prometheus监控菜单
-INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
-VALUES (5002, 'Prometheus监控', 2, 11, 'prometheus', 'monitor/prometheus/index', '', '', 1, 0, 'C', '0', '0', 'monitor:prometheus:list', 'chart', 'admin', NOW(), '', NULL, 'Prometheus监控菜单');
-
--- Prometheus监控按钮权限
-INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark) VALUES
-(5003, 'Prometheus查询', 5002, 1, '', '', '', '', 1, 0, 'F', '0', '0', 'monitor:prometheus:query', '#', 'admin', NOW(), '', NULL, '');
-
--- 3、Grafana监控菜单
-INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
-VALUES (5004, 'Grafana监控', 2, 12, 'grafana', 'monitor/grafana/index', '', '', 1, 0, 'C', '0', '0', 'monitor:grafana:list', 'dashboard', 'admin', NOW(), '', NULL, 'Grafana监控菜单');
-
--- Grafana监控按钮权限
-INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark) VALUES
-(5005, 'Grafana查询', 5004, 1, '', '', '', '', 1, 0, 'F', '0', '0', 'monitor:grafana:query', '#', 'admin', NOW(), '', NULL, '');
-
--- 4、登录日志菜单
+-- 2、登录日志菜单
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
 VALUES (5006, '登录日志', 2, 7, 'logininfor', 'monitor/logininfor/index', '', '', 1, 0, 'C', '0', '0', 'monitor:logininfor:list', 'logininfor', 'admin', NOW(), '', NULL, '登录日志菜单');
 
@@ -1871,7 +1853,7 @@ INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, com
 (5009, '登录日志导出', 5006, 3, '', '', '', '', 1, 0, 'F', '0', '0', 'monitor:logininfor:export', '#', 'admin', NOW(), '', NULL, ''),
 (5014, '登录日志解锁', 5006, 4, '', '', '', '', 1, 0, 'F', '0', '0', 'monitor:logininfor:unlock', '#', 'admin', NOW(), '', NULL, '');
 
--- 5、操作日志菜单
+-- 3、操作日志菜单
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
 VALUES (5010, '操作日志', 2, 8, 'operlog', 'monitor/operlog/index', '', '', 1, 0, 'C', '0', '0', 'monitor:operlog:list', 'form', 'admin', NOW(), '', NULL, '操作日志菜单');
 
@@ -1959,10 +1941,15 @@ INSERT IGNORE INTO sys_role_menu (role_id, menu_id) VALUES
 (1, 112), (1, 113),
 (1, 114), (1, 1141), (1, 1142), (1, 1143), (1, 1144), (1, 1145),
 (1, 5000), (1, 5001),
-(1, 5002), (1, 5003),
-(1, 5004), (1, 5005),
 (1, 5006), (1, 5007), (1, 5008), (1, 5009), (1, 5014),
 (1, 5010), (1, 5011), (1, 5012), (1, 5013);
+
+-- ========== 已下线：Prometheus/Grafana 监控栈（移除，仅保留 Actuator） ==========
+-- 存量库清理：菜单、角色关联与监控入口设置（Actuator 入口保留）。全部幂等。
+DELETE FROM sys_role_menu WHERE menu_id IN (5002, 5003, 5004, 5005);
+DELETE FROM sys_menu WHERE menu_id IN (5002, 5003, 5004, 5005);
+DELETE FROM zhi_setting WHERE config_key IN ('prometheus_url', 'grafana_url');
+DELETE FROM sys_config WHERE config_key IN ('prometheus_url', 'grafana_url');
 
 -- 系统工具菜单权限
 INSERT IGNORE INTO sys_role_menu (role_id, menu_id) VALUES
