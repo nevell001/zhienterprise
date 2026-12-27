@@ -986,14 +986,13 @@ INSERT IGNORE INTO `zhi_setting` (`config_key`, `config_value`, `description`, `
 ('nav_tag_enabled', 'true', '导航是否显示标签入口', NOW(), NOW()),
 
 -- 界面样式设置
-('theme_color', '#4f46e5', '主题颜色', NOW(), NOW()),
-
+('theme_color', '#4f46e5', '主题颜色', NOW(), NOW());
 
 -- 博客版遗留死键清理（全仓零消费，2026-12 审计确认）：老库重跑时一并清除
 DELETE FROM sys_role_menu WHERE menu_id IN (20015, 20016, 20017, 20018, 20019);
 DELETE FROM sys_menu WHERE menu_id IN (20015, 20016, 20017, 20018, 20019);
 -- 博客版遗留死键清理（全仓零消费，2026-12 审计确认）：老库重跑时一并清除
-DELETE FROM zhi_setting WHERE setting_key IN (
+DELETE FROM zhi_setting WHERE config_key IN (
     'blog_start_time', 'header_background', 'sidebar_style', 'page_size',
     'hot_article_count', 'recent_comment_count', 'greeting_message'
 );
@@ -1015,7 +1014,8 @@ CREATE TABLE IF NOT EXISTS `zhi_email_log` (
   KEY `idx_email_log_recipient` (`recipient`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='邮件发送日志';
 
--- SEO优化设置
+-- SEO 与邮件模板设置
+INSERT IGNORE INTO `zhi_setting` (`config_key`, `config_value`, `description`, `create_time`, `update_time`) VALUES
 ('seo_title', '知企建站系统 - 企业官网建站平台', 'SEO标题', NOW(), NOW()),
 ('seo_description', '知企建站系统是面向企业的一站式官网建站平台，支持内容管理、产品与服务展示、SEO 优化与安全部署。', 'SEO描述', NOW(), NOW()),
 -- 邮件模板（占位符渲染，整行删除即回退内置默认文案）

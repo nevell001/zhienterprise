@@ -52,6 +52,9 @@ class ArticleControllerTest {
     @MockBean
     private ITagService tagService;
 
+    @MockBean
+    private com.zhi.system.service.IArticleEditLockService editLockService;
+
     private ObjectMapper objectMapper;
     private Article testArticle;
 
