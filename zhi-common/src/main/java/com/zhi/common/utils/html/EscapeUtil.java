@@ -1,5 +1,6 @@
 package com.zhi.common.utils.html;
 
+import java.util.regex.Pattern;
 import com.zhi.common.utils.StringUtils;
 
 /**
@@ -52,13 +53,35 @@ public class EscapeUtil
 
     /**
      * 清除所有HTML标签，但是不删除标签内的内容
-     * 
+     *
      * @param content 文本
      * @return 清除标签后的文本
      */
     public static String clean(String content)
     {
         return new HTMLFilter().filter(content);
+    }
+
+    /** 完整标签形态（&lt; + 可选闭合斜杠 + 字母/! 开头的标签名 + ...&gt;）；孤立的 '&lt;'（如 x&lt;y、I &lt;3 u）不匹配 */
+    private static final Pattern HTML_TAG_PATTERN = Pattern.compile("<\\s*/?\\s*[a-zA-Z!][^>]*>");
+
+    /**
+     * 剥离文本中的完整 HTML 标签（纯文本 UGC 的服务端兜底净化）。
+     *
+     * <p>与 {@link #clean(String)}（HTMLFilter，会转义孤立 &lt; 并重写实体）不同：
+     * 本方法只移除完整标签，"x&lt;y"、"5&lt;6" 这类普通文本原样保留，
+     * 前台文本插值渲染不会出现 "&amp;lt;"；完整标签整体移除后属性也无法注入，且幂等。</p>
+     *
+     * @param text 文本
+     * @return 剥离标签后的文本
+     */
+    public static String stripTags(String text)
+    {
+        if (StringUtils.isEmpty(text))
+        {
+            return text;
+        }
+        return HTML_TAG_PATTERN.matcher(text).replaceAll("").trim();
     }
 
     /**

@@ -101,8 +101,8 @@ public class CommentServiceImpl implements ICommentService
     @Transactional(rollbackFor = Exception.class)
     public int insertComment(Comment comment)
     {
-        // UGC 富文本兜底净化：公开 /api 入口不在 XSS 过滤器覆盖范围内，
-        // 写库前剥离 HTML 标签（与 /system/* 过滤行为一致，幂等）
+        // UGC 兜底净化：公开 /api 入口不在 XSS 过滤器覆盖范围内，
+        // 写库前剥离完整 HTML 标签（stripTags 不转义孤立 <，避免前台文本插值显示 &lt;）
         comment.setNickname(cleanUgc(comment.getNickname()));
         comment.setContent(cleanUgc(comment.getContent()));
         int result = commentMapper.insertComment(comment);
@@ -118,14 +118,10 @@ public class CommentServiceImpl implements ICommentService
         return result;
     }
 
-    /** 剥离 UGC 文本中的 HTML 标签（null 安全） */
+    /** 剥离 UGC 文本中的完整 HTML 标签（null 安全） */
     private String cleanUgc(String text)
     {
-        if (StringUtils.isEmpty(text))
-        {
-            return text;
-        }
-        return EscapeUtil.clean(text).trim();
+        return EscapeUtil.stripTags(text);
     }
 
     /**

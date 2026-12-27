@@ -94,4 +94,30 @@ public class EscapeUtilTest {
         assertTrue(cleaned.contains("src=\"https://img.example.com/b.png\""));
         assertTrue(cleaned.contains("href=\"https://img.example.com/a.png\""));
     }
+
+    @Test
+    public void testStripTagsRemovesCompleteTags() {
+        assertEquals("Hello", EscapeUtil.stripTags("<p>Hello</p>"));
+        assertEquals("alert(1)", EscapeUtil.stripTags("<script>alert(1)</script>"));
+        assertEquals("链接文字", EscapeUtil.stripTags("<a href=\"javascript:evil()\">链接文字</a>"));
+        assertEquals("文本", EscapeUtil.stripTags("<img src=x onerror=alert(1)>文本"));
+        assertEquals("文本", EscapeUtil.stripTags("  文本  "));
+        assertNull(EscapeUtil.stripTags(null));
+        assertEquals("", EscapeUtil.stripTags(""));
+    }
+
+    @Test
+    public void testStripTagsKeepsPlainTextIntact() {
+        // 回归：孤立 < 与普通比较/符号不得被转义或删除（前台文本插值直接展示）
+        assertEquals("x<y", EscapeUtil.stripTags("x<y"));
+        assertEquals("I <3 u", EscapeUtil.stripTags("I <3 u"));
+        assertEquals("1 < 2 && 3 > 2", EscapeUtil.stripTags("1 < 2 && 3 > 2"));
+        assertEquals("a < b", EscapeUtil.stripTags("a < b"));
+    }
+
+    @Test
+    public void testStripTagsIsIdempotent() {
+        String once = EscapeUtil.stripTags("<b>加粗</b> x<y");
+        assertEquals(once, EscapeUtil.stripTags(once));
+    }
 }
