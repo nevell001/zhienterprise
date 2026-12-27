@@ -90,41 +90,6 @@ describe('Site Article API 测试', () => {
     })
   })
 
-  describe('getArticleArchive', () => {
-    it('应该导出 getArticleArchive 函数', () => {
-      expect(articleApi.getArticleArchive).toBeDefined()
-      expect(typeof articleApi.getArticleArchive).toBe('function')
-    })
-
-    it('应该调用文章归档接口', () => {
-      articleApi.getArticleArchive()
-
-      expect(request).toHaveBeenCalledWith({
-        url: '/api/article-archive',
-        method: 'get',
-        headers: { isToken: false }
-      })
-    })
-  })
-
-  describe('getArticlesByArchive', () => {
-    it('应该导出 getArticlesByArchive 函数', () => {
-      expect(articleApi.getArticlesByArchive).toBeDefined()
-      expect(typeof articleApi.getArticlesByArchive).toBe('function')
-    })
-
-    it('应该根据归档月份获取文章列表', () => {
-      articleApi.getArticlesByArchive(2024, 3, { pageNum: 1, pageSize: 10 })
-
-      expect(request).toHaveBeenCalledWith({
-        url: '/api/article/archive-month/2024/3',
-        method: 'get',
-        params: { pageNum: 1, pageSize: 10 },
-        headers: { isToken: false }
-      })
-    })
-  })
-
   describe('searchArticles', () => {
     it('应该导出 searchArticles 函数', () => {
       expect(articleApi.searchArticles).toBeDefined()

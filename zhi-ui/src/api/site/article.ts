@@ -5,7 +5,6 @@ import type {
   QueryResult,
   DataResult,
   ArticleDetailResponse,
-  ArticleArchive,
   ViewCountResponse,
   CommentSubmitResponse
 } from '@/types/api'
@@ -69,33 +68,6 @@ export function updateArticleViewCount(id: number): Promise<ViewCountResponse> {
   return request({
     url: '/api/article/view/' + id,
     method: 'post',
-    headers: { isToken: false }
-  })
-}
-
-/**
- * 获取文章归档
- */
-export function getArticleArchive(): Promise<DataResult<ArticleArchive[]>> {
-  return request({
-    url: '/api/article-archive',
-    method: 'get',
-    headers: { isToken: false }
-  })
-}
-
-/**
- * 根据归档月份获取文章列表
- */
-export function getArticlesByArchive(
-  year: number,
-  month: number,
-  query?: ArticleParams
-): Promise<QueryResult<Article>> {
-  return request({
-    url: `/api/article/archive-month/${year}/${month}`,
-    method: 'get',
-    params: query,
     headers: { isToken: false }
   })
 }

@@ -10,10 +10,10 @@ import com.zhi.system.mapper.LikeMapper;
 import com.zhi.system.service.ILikeService;
 
 /**
- * 点赞Service实现（文章点赞 + 评论点赞）
+ * 点赞Service实现（评论点赞；文章点赞功能已下线）
  *
- * <p>以 zhi_article_like / zhi_comment_like 记录表为准做幂等去重与取消，
- * zhi_article.like_count / zhi_comment.like_count 作为展示计数同步增减。</p>
+ * <p>以 zhi_comment_like 记录表为准做幂等去重与取消，
+ * zhi_comment.like_count 作为展示计数同步增减。</p>
  *
  * @author nevell
  * @date 2026-09-05
@@ -23,58 +23,6 @@ public class LikeServiceImpl implements ILikeService
 {
     @Autowired
     private LikeMapper likeMapper;
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public Map<String, Object> toggleArticleLike(Long userId, Long articleId)
-    {
-        Map<String, Object> result = new HashMap<>();
-        if (userId == null || articleId == null)
-        {
-            result.put("liked", false);
-            result.put("likeCount", 0L);
-            return result;
-        }
-
-        // 文章不存在时不落点赞记录
-        Long current = likeMapper.selectArticleLikeCount(articleId);
-        if (current == null)
-        {
-            result.put("liked", false);
-            result.put("likeCount", 0L);
-            return result;
-        }
-
-        boolean exists = likeMapper.existsArticleLike(articleId, userId) > 0;
-        boolean liked;
-        if (exists)
-        {
-            likeMapper.deleteArticleLike(articleId, userId);
-            likeMapper.changeArticleLikeCount(articleId, -1);
-            liked = false;
-        }
-        else
-        {
-            likeMapper.insertArticleLike(articleId, userId);
-            likeMapper.changeArticleLikeCount(articleId, 1);
-            liked = true;
-        }
-
-        result.put("liked", liked);
-        result.put("likeCount", safeCount(likeMapper.selectArticleLikeCount(articleId)));
-        return result;
-    }
-
-    @Override
-    public Map<String, Object> getArticleLikeStatus(Long userId, Long articleId)
-    {
-        Map<String, Object> result = new HashMap<>();
-        boolean liked = userId != null && articleId != null
-                && likeMapper.existsArticleLike(articleId, userId) > 0;
-        result.put("liked", liked);
-        result.put("likeCount", safeCount(likeMapper.selectArticleLikeCount(articleId)));
-        return result;
-    }
 
     @Override
     @Transactional(rollbackFor = Exception.class)

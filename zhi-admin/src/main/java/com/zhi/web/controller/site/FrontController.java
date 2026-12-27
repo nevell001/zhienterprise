@@ -447,19 +447,6 @@ public class FrontController extends BaseController
     }
 
     /**
-     * 获取文章归档（按年月分组）
-     */
-    @Anonymous
-    @GetMapping("/article-archive")
-    public AjaxResult getArticleArchive()
-    {
-        log.debug("getArticleArchive method called");
-        List<Map<String, Object>> archiveList = articleService.getArticleArchive();
-        log.debug("archiveList size: {}", archiveList != null ? archiveList.size() : "null");
-        return success(archiveList);
-    }
-
-    /**
      * 获取文章列表（前台用，支持分页）
      */
     @Anonymous
@@ -565,27 +552,6 @@ public class FrontController extends BaseController
 
         startPage(); // 启用分页
         List<Article> list = articleService.selectHotArticles(article);
-        return getDataTable(list);
-    }
-
-    /**
-     * 根据归档月份获取文章列表（前台用，支持分页）
-     */
-    @Anonymous
-    @GetMapping("/article/archive-month/{year}/{month}")
-    public TableDataInfo getArticlesByArchive(
-            @PathVariable("year") String year,
-            @PathVariable("month") String month,
-            Article article)
-    {
-        // 设置查询条件
-        String archiveDate = year + "-" + (month.length() == 1 ? "0" + month : month);
-        article.setArchiveDate(archiveDate);
-        article.setStatus(1L); // 只查询已发布的文章
-        article.setDelFlag(0L); // 只查询未删除的文章
-
-        startPage(); // 启用分页
-        List<Article> list = articleService.selectArticlesByArchive(article);
         return getDataTable(list);
     }
 

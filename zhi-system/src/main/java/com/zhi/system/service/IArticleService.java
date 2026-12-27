@@ -175,13 +175,6 @@ public interface IArticleService
     public Article getNextArticle(Long id);
 
     /**
-     * 获取文章归档（按年月分组）
-     * 
-     * @return 归档列表
-     */
-    public List<Map<String, Object>> getArticleArchive();
-
-    /**
      * 搜索文章（根据标题和内容搜索）
      * 
      * @param keyword 搜索关键词
@@ -263,14 +256,6 @@ public interface IArticleService
     public List<Article> selectHotArticles(Article article);
 
     /**
-     * 根据归档月份获取文章列表
-     *
-     * @param article 查询条件（包含archiveDate）
-     * @return 文章列表
-     */
-    public List<Article> selectArticlesByArchive(Article article);
-
-    /**
      * 批量更新文章置顶状态
      *
      * @param ids 文章ID列表
@@ -287,14 +272,6 @@ public interface IArticleService
      * @return 结果
      */
     public int updateArticleRecommendStatus(List<Long> ids, Integer isRecommend);
-
-    /**
-     * 点赞文章
-     *
-     * @param id 文章ID
-     * @return 结果
-     */
-    public int likeArticle(Long id);
 
     /**
      * 获取相关文章（基于相同分类或标签）

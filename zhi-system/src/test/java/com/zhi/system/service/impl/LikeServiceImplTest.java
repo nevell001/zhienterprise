@@ -11,7 +11,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import com.zhi.system.mapper.LikeMapper;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -21,7 +20,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * LikeServiceImpl 单元测试
+ * LikeServiceImpl 单元测试（评论点赞；文章点赞功能已下线）
  *
  * @author nevell
  */
@@ -36,83 +35,7 @@ class LikeServiceImplTest
 
     private static final Long USER_ID = 1L;
 
-    private static final Long ARTICLE_ID = 100L;
-
     private static final Long COMMENT_ID = 200L;
-
-    @Test
-    void testToggleArticleLikeAddsWhenNotLiked()
-    {
-        when(likeMapper.selectArticleLikeCount(ARTICLE_ID)).thenReturn(5L, 6L);
-        when(likeMapper.existsArticleLike(ARTICLE_ID, USER_ID)).thenReturn(0);
-        when(likeMapper.insertArticleLike(ARTICLE_ID, USER_ID)).thenReturn(1);
-
-        Map<String, Object> result = likeService.toggleArticleLike(USER_ID, ARTICLE_ID);
-
-        assertEquals(Boolean.TRUE, result.get("liked"));
-        assertEquals(6L, result.get("likeCount"));
-        verify(likeMapper).insertArticleLike(ARTICLE_ID, USER_ID);
-        verify(likeMapper).changeArticleLikeCount(ARTICLE_ID, 1);
-        verify(likeMapper, never()).deleteArticleLike(anyLong(), anyLong());
-    }
-
-    @Test
-    void testToggleArticleLikeRemovesWhenAlreadyLiked()
-    {
-        when(likeMapper.selectArticleLikeCount(ARTICLE_ID)).thenReturn(5L, 4L);
-        when(likeMapper.existsArticleLike(ARTICLE_ID, USER_ID)).thenReturn(1);
-        when(likeMapper.deleteArticleLike(ARTICLE_ID, USER_ID)).thenReturn(1);
-
-        Map<String, Object> result = likeService.toggleArticleLike(USER_ID, ARTICLE_ID);
-
-        assertEquals(Boolean.FALSE, result.get("liked"));
-        assertEquals(4L, result.get("likeCount"));
-        verify(likeMapper).deleteArticleLike(ARTICLE_ID, USER_ID);
-        verify(likeMapper).changeArticleLikeCount(ARTICLE_ID, -1);
-        verify(likeMapper, never()).insertArticleLike(anyLong(), anyLong());
-    }
-
-    @Test
-    void testToggleArticleLikeSkipsWhenArticleMissing()
-    {
-        when(likeMapper.selectArticleLikeCount(999L)).thenReturn(null);
-
-        Map<String, Object> result = likeService.toggleArticleLike(USER_ID, 999L);
-
-        assertEquals(Boolean.FALSE, result.get("liked"));
-        assertEquals(0L, result.get("likeCount"));
-        verify(likeMapper, never()).insertArticleLike(anyLong(), anyLong());
-        verify(likeMapper, never()).deleteArticleLike(anyLong(), anyLong());
-    }
-
-    @Test
-    void testToggleArticleLikeHandlesNullArgs()
-    {
-        Map<String, Object> result = likeService.toggleArticleLike(null, ARTICLE_ID);
-        assertEquals(Boolean.FALSE, result.get("liked"));
-        assertEquals(0L, result.get("likeCount"));
-
-        Map<String, Object> result2 = likeService.toggleArticleLike(USER_ID, null);
-        assertEquals(Boolean.FALSE, result2.get("liked"));
-        assertEquals(0L, result2.get("likeCount"));
-    }
-
-    @Test
-    void testGetArticleLikeStatus()
-    {
-        when(likeMapper.selectArticleLikeCount(ARTICLE_ID)).thenReturn(5L);
-        when(likeMapper.existsArticleLike(ARTICLE_ID, USER_ID)).thenReturn(1);
-
-        Map<String, Object> liked = likeService.getArticleLikeStatus(USER_ID, ARTICLE_ID);
-        assertTrue((Boolean) liked.get("liked"));
-        assertEquals(5L, liked.get("likeCount"));
-
-        when(likeMapper.existsArticleLike(ARTICLE_ID, USER_ID)).thenReturn(0);
-
-        Map<String, Object> unliked = likeService.getArticleLikeStatus(USER_ID, ARTICLE_ID);
-        assertFalse((Boolean) unliked.get("liked"));
-        assertEquals(5L, unliked.get("likeCount"));
-    }
 
     @Test
     void testToggleCommentLikeAddsWhenNotLiked()

@@ -97,9 +97,6 @@ public class Article extends BaseEntity
     /** 删除标志（0代表存在 2代表删除） */
     private Long delFlag;
 
-    /** 归档日期（非数据库字段，用于查询） */
-    private String archiveDate;
-
     /** 内容类型：news 资讯（默认）、business 核心业务、case 客户案例 */
     private String articleType;
 
@@ -489,16 +486,6 @@ public class Article extends BaseEntity
             this.delFlag = 0L;
         }
         return delFlag;
-    }
-
-    public void setArchiveDate(String archiveDate)
-    {
-        this.archiveDate = archiveDate;
-    }
-
-    public String getArchiveDate()
-    {
-        return archiveDate;
     }
 
     @Override

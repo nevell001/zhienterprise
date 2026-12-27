@@ -140,12 +140,6 @@ public interface ArticleMapper
     List<Article> searchArticlesFullText(@Param("keyword") String keyword, @Param("article") Article article);
 
     /**
-     * 获取文章归档（按年月分组）
-     * @return 归档列表
-     */
-    List<Map<String, Object>> getArticleArchive();
-
-    /**
      * 获取上一篇文章
      * @param id 当前文章ID
      * @return 上一篇文章
@@ -204,14 +198,6 @@ public interface ArticleMapper
     List<Article> selectHotArticles(Article article);
 
     /**
-     * 根据归档月份获取文章列表
-     *
-     * @param article 查询条件（包含archiveDate）
-     * @return 文章列表
-     */
-    List<Article> selectArticlesByArchive(Article article);
-
-    /**
      * 批量更新文章置顶状态
      *
      * @param ids 文章ID列表
@@ -228,14 +214,6 @@ public interface ArticleMapper
      * @return 结果
      */
     int updateArticleRecommendStatus(@Param("ids") List<Long> ids, @Param("isRecommend") Integer isRecommend);
-
-    /**
-     * 点赞文章
-     *
-     * @param id 文章ID
-     * @return 结果
-     */
-    int likeArticle(@Param("id") Long id);
 
     /**
      * 获取相关文章（基于相同分类或标签）

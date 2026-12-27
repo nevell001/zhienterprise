@@ -272,16 +272,6 @@
         order by search_score desc, ba.create_time desc, ba.id desc
     </select>
 
-    <select id="getArticleArchive" resultType="map">
-        SELECT 
-            DATE_FORMAT(create_time, '%Y-%m') as archive_date,
-            COUNT(*) as article_count
-        FROM zhi_article 
-        WHERE status = 1 AND del_flag = 0
-        GROUP BY DATE_FORMAT(create_time, '%Y-%m')
-        ORDER BY archive_date DESC
-    </select>
-
     <select id="getPrevArticle" resultMap="SimpleArticleResult" parameterType="Long">
         SELECT id, title, article_type, slug, status, del_flag FROM zhi_article
         WHERE id &lt; #{id} AND status = 1 AND del_flag = 0 
@@ -377,25 +367,6 @@
         ORDER BY ba.view_count DESC, ba.create_time DESC, ba.id DESC
     </select>
 
-    <!-- 根据归档月份获取文章列表：归档页正文为空时才回退到 content 截断，故保留正文列 -->
-    <select id="selectArticlesByArchive" parameterType="Article" resultMap="ArticleResult">
-        SELECT
-            ba.id, ba.title, ba.summary, ba.content, ba.cover_url, ba.article_type, ba.slug, ba.category_id, ba.author_id,
-            ba.author_name, ba.is_top, ba.is_recommend, ba.status, ba.view_count,
-            ba.like_count, ba.comment_count, ba.create_time, ba.update_time, ba.del_flag,
-            bc.name as category_name
-        FROM zhi_article ba
-        LEFT JOIN zhi_category bc ON ba.category_id = bc.id AND bc.del_flag = 0
-        WHERE ba.del_flag = 0
-        <if test="status != null">
-            AND ba.status = #{status}
-        </if>
-        <if test="archiveDate != null and archiveDate != ''">
-            AND DATE_FORMAT(ba.create_time, '%Y-%m') = #{archiveDate}
-        </if>
-        ORDER BY ba.create_time DESC, ba.id DESC
-    </select>
-
     <!-- 批量更新文章置顶状态 -->
     <update id="updateArticleTopStatus">
         UPDATE zhi_article
@@ -415,14 +386,6 @@
         <foreach collection="ids" item="id" open="(" separator="," close=")">
             #{id}
         </foreach>
-        AND del_flag = 0
-    </update>
-
-    <!-- 点赞文章 -->
-    <update id="likeArticle">
-        UPDATE zhi_article
-        SET like_count = IFNULL(like_count, 0) + 1
-        WHERE id = #{id}
         AND del_flag = 0
     </update>
 

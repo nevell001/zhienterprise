@@ -4,30 +4,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 点赞Service接口（文章点赞 + 评论点赞）
+ * 点赞Service接口（评论点赞；文章点赞功能已下线）
  *
  * @author nevell
  * @date 2026-09-05
  */
 public interface ILikeService {
-
-    /**
-     * 切换文章点赞状态
-     *
-     * @param userId 用户ID
-     * @param articleId 文章ID
-     * @return {liked, likeCount}
-     */
-    public Map<String, Object> toggleArticleLike(Long userId, Long articleId);
-
-    /**
-     * 查询当前用户对文章的点赞状态
-     *
-     * @param userId 用户ID
-     * @param articleId 文章ID
-     * @return {liked, likeCount}
-     */
-    public Map<String, Object> getArticleLikeStatus(Long userId, Long articleId);
 
     /**
      * 切换评论点赞状态

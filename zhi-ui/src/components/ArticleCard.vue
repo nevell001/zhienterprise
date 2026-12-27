@@ -65,7 +65,6 @@ export interface ArticleCardItem {
   isTop?: number
   isRecommend?: number
   viewCount?: number
-  likeCount?: number
   commentCount?: number
   summary?: string
   content?: string

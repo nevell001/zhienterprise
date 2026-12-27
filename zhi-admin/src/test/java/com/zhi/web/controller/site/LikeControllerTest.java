@@ -25,9 +25,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 点赞前台接口单元测试。
  *
  * <p>点赞开关（like_enabled）已随博客功能移除：企业官网定位下去掉了点赞/分享的
- * 设置项与前台按钮，服务端不再做开关拦截。本测试锁定剩余契约：</p>
+ * 设置项与前台按钮，文章点赞接口也已删除。本测试锁定剩余契约：</p>
  * <ul>
- *   <li>已登录用户可直接点赞（文章 / 评论）；</li>
+ *   <li>已登录用户可直接点赞评论；</li>
  *   <li>未登录返回「请先登录」，且不得调用业务层。</li>
  * </ul>
  */
@@ -48,23 +48,6 @@ class LikeControllerTest
     }
 
     @Test
-    void toggleArticleLikeShouldPassThroughWhenLoggedIn() throws Exception
-    {
-        when(likeService.toggleArticleLike(7L, 1L)).thenReturn(Map.of("liked", true));
-
-        try (MockedStatic<SecurityUtils> mocked = mockStatic(SecurityUtils.class))
-        {
-            mocked.when(SecurityUtils::getUserId).thenReturn(7L);
-
-            mockMvc.perform(post("/api/like/article/1"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(200));
-
-            verify(likeService).toggleArticleLike(7L, 1L);
-        }
-    }
-
-    @Test
     void toggleCommentLikeShouldPassThroughWhenLoggedIn() throws Exception
     {
         when(likeService.toggleCommentLike(7L, 2L)).thenReturn(Map.of("liked", true));
@@ -82,18 +65,18 @@ class LikeControllerTest
     }
 
     @Test
-    void toggleArticleLikeShouldRequireLogin() throws Exception
+    void toggleCommentLikeShouldRequireLogin() throws Exception
     {
         try (MockedStatic<SecurityUtils> mocked = mockStatic(SecurityUtils.class))
         {
             mocked.when(SecurityUtils::getUserId).thenReturn(null);
 
-            mockMvc.perform(post("/api/like/article/1"))
+            mockMvc.perform(post("/api/like/comment/2"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(500))
                 .andExpect(jsonPath("$.msg").value("请先登录"));
 
-            verify(likeService, never()).toggleArticleLike(anyLong(), anyLong());
+            verify(likeService, never()).toggleCommentLike(anyLong(), anyLong());
         }
     }
 }

@@ -4,33 +4,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.zhi.system.mapper.LikeMapper">
 
-    <!-- ==================== 文章点赞 ==================== -->
-
-    <insert id="insertArticleLike">
-        INSERT INTO zhi_article_like (article_id, user_id)
-        VALUES (#{articleId}, #{userId})
-    </insert>
-
-    <delete id="deleteArticleLike">
-        DELETE FROM zhi_article_like
-        WHERE article_id = #{articleId} AND user_id = #{userId}
-    </delete>
-
-    <select id="existsArticleLike" resultType="int">
-        SELECT COUNT(*) FROM zhi_article_like
-        WHERE article_id = #{articleId} AND user_id = #{userId}
-    </select>
-
-    <select id="selectArticleLikeCount" resultType="long">
-        SELECT like_count FROM zhi_article WHERE id = #{articleId}
-    </select>
-
-    <update id="changeArticleLikeCount">
-        UPDATE zhi_article
-        SET like_count = GREATEST(like_count + #{delta}, 0)
-        WHERE id = #{articleId}
-    </update>
-
     <!-- ==================== 评论点赞 ==================== -->
 
     <insert id="insertCommentLike">

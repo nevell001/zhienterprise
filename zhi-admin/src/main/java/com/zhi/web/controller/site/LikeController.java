@@ -18,7 +18,7 @@ import com.zhi.common.utils.SecurityUtils;
 import com.zhi.system.service.ILikeService;
 
 /**
- * 站点前台点赞控制器（文章 + 评论，需登录）
+ * 站点前台点赞控制器（评论点赞，需登录；文章点赞功能已下线）
  *
  * @author nevell
  * @date 2026-09-05
@@ -29,31 +29,6 @@ public class LikeController extends BaseController
 {
     @Autowired
     private ILikeService likeService;
-
-    /**
-     * 切换文章点赞
-     */
-    @RateLimiter(key = "zhi:like:", time = 60, count = 30, limitType = LimitType.IP)
-    @PostMapping("/article/{articleId}")
-    public AjaxResult toggleArticleLike(@PathVariable("articleId") Long articleId)
-    {
-        Long userId = SecurityUtils.getUserId();
-        if (userId == null)
-        {
-            return error("请先登录");
-        }
-        return success(likeService.toggleArticleLike(userId, articleId));
-    }
-
-    /**
-     * 查询文章点赞状态
-     */
-    @GetMapping("/article/{articleId}/status")
-    public AjaxResult getArticleLikeStatus(@PathVariable("articleId") Long articleId)
-    {
-        Long userId = SecurityUtils.getUserId();
-        return success(likeService.getArticleLikeStatus(userId, articleId));
-    }
 
     /**
      * 切换评论点赞

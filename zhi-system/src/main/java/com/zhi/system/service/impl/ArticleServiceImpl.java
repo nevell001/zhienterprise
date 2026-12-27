@@ -661,11 +661,6 @@ public class ArticleServiceImpl implements IArticleService
     }
 
     @Override
-    public List<Map<String, Object>> getArticleArchive() {
-        return articleMapper.getArticleArchive();
-    }
-
-    @Override
     public List<Article> selectArticlesByTagId(Long tagId) {
         List<Article> articleList = articleMapper.selectArticlesByTagId(tagId);
         loadTagsForArticles(articleList);
@@ -900,18 +895,6 @@ public class ArticleServiceImpl implements IArticleService
     }
 
     /**
-     * 根据归档月份获取文章列表
-     *
-     * @param article 查询条件（包含archiveDate）
-     * @return 文章列表
-     */
-    @Override
-    public List<Article> selectArticlesByArchive(Article article)
-    {
-        return articleMapper.selectArticlesByArchive(article);
-    }
-
-    /**
      * 批量更新文章置顶状态
      *
      * @param ids 文章ID列表
@@ -945,23 +928,6 @@ public class ArticleServiceImpl implements IArticleService
             return 0;
         }
         return articleMapper.updateArticleRecommendStatus(ids, isRecommend);
-    }
-
-    /**
-     * 点赞文章
-     *
-     * @param id 文章ID
-     * @return 结果
-     */
-    @Override
-    @SiteCacheEvict(keyPattern = "zhi:*")
-    public int likeArticle(Long id)
-    {
-        if (id == null)
-        {
-            return 0;
-        }
-        return articleMapper.likeArticle(id);
     }
 
     /**

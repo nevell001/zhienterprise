@@ -191,15 +191,6 @@ export interface ArticleDetailResponse {
 }
 
 /**
- * 文章归档响应
- */
-export interface ArticleArchive {
-  date: string // YYYY-MM 格式
-  count: number
-  articles?: Article[]
-}
-
-/**
  * 浏览量更新响应
  */
 export interface ViewCountResponse {
