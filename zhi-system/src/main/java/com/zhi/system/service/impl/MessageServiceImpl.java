@@ -7,6 +7,7 @@ import com.zhi.common.exception.ServiceException;
 import com.zhi.common.utils.ModernDateUtils;
 import com.zhi.common.utils.SecurityUtils;
 import com.zhi.common.utils.StringUtils;
+import com.zhi.common.utils.html.EscapeUtil;
 import com.zhi.system.domain.Message;
 import com.zhi.system.mapper.MessageMapper;
 import com.zhi.system.service.IMessageService;
@@ -87,6 +88,10 @@ public class MessageServiceImpl implements IMessageService
     @Override
     public int insertMessage(Message message)
     {
+        // UGC 兜底净化：公开 /api 入口不在 XSS 过滤器覆盖范围内，
+        // 写库前剥离 HTML 标签（与 /system/* 过滤行为一致，幂等）
+        message.setNickname(cleanUgc(message.getNickname()));
+        message.setContent(cleanUgc(message.getContent()));
         if (StringUtils.isEmpty(message.getStatus()))
         {
             message.setStatus(STATUS_PENDING);
@@ -97,6 +102,16 @@ public class MessageServiceImpl implements IMessageService
         }
         message.setCreateTime(ModernDateUtils.now());
         return messageMapper.insertMessage(message);
+    }
+
+    /** 剥离 UGC 文本中的 HTML 标签（null 安全） */
+    private String cleanUgc(String text)
+    {
+        if (StringUtils.isEmpty(text))
+        {
+            return text;
+        }
+        return EscapeUtil.clean(text).trim();
     }
 
     /**

@@ -84,6 +84,7 @@
             复制数据
           </el-button>
           <el-button
+            v-if="canOpenInNewWindow"
             type="success"
             size="small"
             style="margin-bottom: 10px"
@@ -265,6 +266,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { loadMonitorUrl } from '@/utils/monitorConfig'
 import { resolveActuatorEndpointUrl } from '@/utils/monitorUrl'
+import { getToken } from '@/utils/auth'
 import { ElMessage } from '@/plugins/element-plus-service'
 import {
   Link,
@@ -285,6 +287,13 @@ interface ActuatorEndpoint {
 const endpoints = ref<Record<string, ActuatorEndpoint>>({})
 // Actuator 入口：后台设置 → 环境变量 → 同源相对路径（dev 走 Vite 代理、prod 走 Nginx）
 const baseUrl = ref('/manage/actuator')
+
+/** 同源入口附带 JWT：prod 下 metrics 端点已收紧为登录后访问，裸 fetch 会 401 */
+const actuatorHeaders = (): HeadersInit => {
+  const token = getToken()
+  if (!baseUrl.value.startsWith('/') || !token) return {}
+  return { Authorization: `Bearer ${token}` }
+}
 
 /** 入口地址解析（onMounted 里先 await 它，避免首次拉取用不到自定义地址） */
 const baseUrlReady = loadMonitorUrl().then(url => {
@@ -529,7 +538,7 @@ const viewEndpoint = async (url, key) => {
     // 后端返回的 href 指向容器内地址（zhi-admin:8080），只取端点路径后接到解析出的入口地址
     const accessibleUrl = resolveActuatorEndpointUrl(baseUrl.value, url)
 
-    const response = await fetch(accessibleUrl)
+    const response = await fetch(accessibleUrl, { headers: actuatorHeaders() })
     if (!response.ok) {
       throw new Error('获取端点详情失败')
     }
@@ -582,17 +591,19 @@ const openInNewWindow = () => {
   window.open(resolveActuatorEndpointUrl(baseUrl.value, detailUrl.value), '_blank')
 }
 
-// 查看指标详情
+// 查看指标详情（弹窗内查看：请求需附带 JWT，window.open 无法携带认证头）
 const viewMetricDetail = metricName => {
-  // 同源相对路径：dev 由 Vite 代理、prod 由 Nginx 代理，自动跟随当前访问域名
-  window.open(`${baseUrl.value}/metrics/${metricName}`, '_blank')
+  viewEndpoint(`${baseUrl.value}/metrics/${metricName}`, 'metrics-requiredMetricName')
 }
+
+/** metrics 详情需认证，新窗口打开（裸 GET 无认证头）会 401，仅对匿名端点展示该按钮 */
+const canOpenInNewWindow = computed(() => !detailUrl.value.includes('/metrics/'))
 
 // 获取端点列表
 const fetchEndpoints = async () => {
   try {
     loading.value = true
-    const response = await fetch(baseUrl.value)
+    const response = await fetch(baseUrl.value, { headers: actuatorHeaders() })
     if (!response.ok) {
       throw new Error('获取端点列表失败')
     }

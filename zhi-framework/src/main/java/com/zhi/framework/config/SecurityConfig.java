@@ -141,12 +141,12 @@ public class SecurityConfig
                 requests.requestMatchers(
                         org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/error")).permitAll();
                 
-                // Actuator 安全监控端点（所有环境允许访问，不含敏感信息）
+                // Actuator 基础端点（所有环境允许匿名访问，不含敏感信息）
+                // metrics 可能含 URI 维度请求指标，prod 收紧为登录后访问（管理端监控页同源携带 JWT）
                 requests.requestMatchers(
                         org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/manage/actuator"),
                         org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/manage/actuator/health/**"),
-                        org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/manage/actuator/info"),
-                        org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/manage/actuator/metrics/**")
+                        org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/manage/actuator/info")
                 ).permitAll();
 
                 // 开发环境允许访问Swagger和Actuator敏感端点
@@ -157,6 +157,8 @@ public class SecurityConfig
                             org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/v3/api-docs/**"),
                             org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/swagger-resources/**"),
                             org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/webjars/**"),
+                            org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/manage/actuator/metrics"),
+                            org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/manage/actuator/metrics/**"),
                             org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/manage/actuator/env"),
                             org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/manage/actuator/env/**"),
                             org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/manage/actuator/configprops"),

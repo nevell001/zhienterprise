@@ -61,3 +61,12 @@ describe('XSS 豁免面契约（生产不得豁免富文本接口）', () => {
     expect(excludes.length).toBeGreaterThan(0)
   })
 })
+
+describe('前端 v-html 消毒契约（Hero 标题）', () => {
+  it('HeroSection 的 titleHtml 必须经 sanitizeHtml 后才能进入 v-html', () => {
+    const src = readFileSync(resolve(__dirname, 'views/site/sections/HeroSection.vue'), 'utf-8')
+    expect(src).toContain("from '@/utils/sanitize'")
+    // v-html 只允许绑定消毒产物（titleLines/motifSvg），不得直接绑定 titleHtml
+    expect(src).not.toMatch(/v-html="[^"]*titleHtml/)
+  })
+})

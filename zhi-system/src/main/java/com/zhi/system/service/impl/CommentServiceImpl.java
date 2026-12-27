@@ -10,6 +10,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.zhi.common.utils.SiteSwitchUtils;
 import com.zhi.common.utils.StringUtils;
+import com.zhi.common.utils.html.EscapeUtil;
 import com.zhi.common.core.domain.entity.SysUser;
 import com.zhi.system.mapper.ArticleMapper;
 import com.zhi.system.mapper.CommentMapper;
@@ -100,6 +101,10 @@ public class CommentServiceImpl implements ICommentService
     @Transactional(rollbackFor = Exception.class)
     public int insertComment(Comment comment)
     {
+        // UGC 富文本兜底净化：公开 /api 入口不在 XSS 过滤器覆盖范围内，
+        // 写库前剥离 HTML 标签（与 /system/* 过滤行为一致，幂等）
+        comment.setNickname(cleanUgc(comment.getNickname()));
+        comment.setContent(cleanUgc(comment.getContent()));
         int result = commentMapper.insertComment(comment);
         if (result > 0)
         {
@@ -111,6 +116,16 @@ public class CommentServiceImpl implements ICommentService
             afterCommit(() -> sendCommentNotification(comment));
         }
         return result;
+    }
+
+    /** 剥离 UGC 文本中的 HTML 标签（null 安全） */
+    private String cleanUgc(String text)
+    {
+        if (StringUtils.isEmpty(text))
+        {
+            return text;
+        }
+        return EscapeUtil.clean(text).trim();
     }
 
     /**
