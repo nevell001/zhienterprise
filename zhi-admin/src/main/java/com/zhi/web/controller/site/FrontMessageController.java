@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import com.zhi.common.annotation.Anonymous;
+import com.zhi.common.annotation.RepeatSubmit;
 import com.zhi.common.annotation.RateLimiter;
 import com.zhi.common.cache.UnifiedCacheManager;
 import com.zhi.common.core.controller.BaseController;
@@ -128,6 +129,7 @@ public class FrontMessageController extends BaseController
      */
     @Anonymous
     @RateLimiter(key = "zhi:message:", time = 60, count = 5, limitType = LimitType.IP)
+    @RepeatSubmit
     @PostMapping
     public AjaxResult add(@RequestBody Message message, HttpServletRequest request)
     {

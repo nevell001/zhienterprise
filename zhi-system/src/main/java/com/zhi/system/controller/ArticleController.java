@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import com.zhi.common.annotation.Log;
+import com.zhi.common.annotation.RepeatSubmit;
 import com.zhi.common.core.controller.BaseController;
 import com.zhi.common.core.domain.AjaxResult;
 import com.zhi.common.enums.BusinessType;
@@ -166,6 +167,7 @@ public class ArticleController extends BaseController
      */
     @PreAuthorize("@ss.hasPermi('zhi:article:add')")
     @Log(title = "文章管理", businessType = BusinessType.INSERT)
+    @RepeatSubmit
     @PostMapping
     public AjaxResult add(@RequestBody Map<String, Object> params)
     {
@@ -193,6 +195,7 @@ public class ArticleController extends BaseController
      */
     @PreAuthorize("@ss.hasPermi('zhi:article:edit')")
     @Log(title = "文章管理", businessType = BusinessType.UPDATE)
+    @RepeatSubmit
     @PutMapping
     public AjaxResult edit(@RequestBody Map<String, Object> params)
     {

@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import com.zhi.common.annotation.Log;
+import com.zhi.common.annotation.RepeatSubmit;
 import com.zhi.common.core.controller.BaseController;
 import com.zhi.common.core.domain.AjaxResult;
 import com.zhi.common.enums.BusinessType;
@@ -96,6 +97,7 @@ public class MessageController extends BaseController
      */
     @PreAuthorize("@ss.hasPermi('zhi:message:reply')")
     @Log(title = "留言管理", businessType = BusinessType.UPDATE)
+    @RepeatSubmit
     @PutMapping("/reply/{id}")
     public AjaxResult reply(@PathVariable("id") Long id, @RequestBody Message message)
     {

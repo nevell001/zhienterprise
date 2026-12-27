@@ -533,7 +533,12 @@ const data = reactive<Record<string, any>>({
     nickName: [{ required: true, message: '用户昵称不能为空', trigger: 'blur' }],
     password: [
       { required: true, message: '用户密码不能为空', trigger: 'blur' },
-      { min: 5, max: 20, message: '用户密码长度必须介于 5 和 20 之间', trigger: 'blur' },
+      {
+        min: 8,
+        max: 20,
+        message: '用户密码长度必须介于 8 和 20 之间，需包含字母和数字',
+        trigger: 'blur'
+      },
       { pattern: /^[^<>"'|\\]+$/, message: '不能包含非法字符：< > " \' \\ |', trigger: 'blur' }
     ],
     email: [{ type: 'email', message: '请输入正确的邮箱地址', trigger: ['blur', 'change'] }],
@@ -686,7 +691,7 @@ function handleResetPwd(row) {
     cancelButtonText: '取消',
     closeOnClickModal: false,
     inputPattern: /^.{5,20}$/,
-    inputErrorMessage: '用户密码长度必须介于 5 和 20 之间',
+    inputErrorMessage: '用户密码长度必须介于 8 和 20 之间，需包含字母和数字',
     inputValidator: value => {
       if (/<|>|"|'|\||\\/.test(value)) {
         return '不能包含非法字符：< > " \' \\ |'

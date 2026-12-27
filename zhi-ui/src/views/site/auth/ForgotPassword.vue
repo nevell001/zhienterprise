@@ -237,7 +237,7 @@ onUnmounted(() => {
 const passwordRules: FormRules = {
   newPassword: [
     { required: true, message: '请输入新密码', trigger: 'blur' },
-    { min: 5, max: 20, message: '密码长度在5到20个字符', trigger: 'blur' }
+    { min: 8, max: 20, message: '密码长度在8到20个字符，需包含字母和数字', trigger: 'blur' }
   ],
   confirmPassword: [{ required: true, validator: validateConfirmPassword, trigger: 'blur' }]
 }

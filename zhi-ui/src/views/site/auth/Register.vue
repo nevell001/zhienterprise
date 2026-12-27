@@ -90,7 +90,7 @@
               <el-input
                 v-model="registerForm.password"
                 type="password"
-                placeholder="5-20 位"
+                placeholder="8-20 位，含字母与数字"
                 show-password
                 clearable
               >
@@ -225,7 +225,7 @@ const registerRules: FormRules = {
   emailCode: [{ required: true, message: '请输入邮箱验证码', trigger: 'blur' }],
   password: [
     { required: true, message: '请输入密码', trigger: 'blur' },
-    { min: 5, max: 20, message: '密码长度在5到20个字符', trigger: 'blur' }
+    { min: 8, max: 20, message: '密码长度在8到20个字符，需包含字母和数字', trigger: 'blur' }
   ],
   confirmPassword: [{ required: true, validator: validateConfirmPassword, trigger: 'blur' }],
   code: [{ required: true, message: '请输入验证码', trigger: 'blur' }]

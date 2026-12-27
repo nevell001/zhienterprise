@@ -57,7 +57,43 @@ public final class PasswordPolicy
         {
             return "密码不能包含空白字符";
         }
+        if (!hasLetterAndDigit(rawPassword))
+        {
+            return "密码必须同时包含字母和数字";
+        }
+        if (WEAK_PASSWORDS.contains(rawPassword.toLowerCase()))
+        {
+            return "密码过于简单（常见弱口令），请更换";
+        }
         return null;
+    }
+
+    /** 常见弱口令黑名单（小写精确匹配）：覆盖 Top 常用密码与系统惯用组合 */
+    private static final java.util.Set<String> WEAK_PASSWORDS = java.util.Set.of(
+        "123456", "12345678", "123456789", "1234567890", "123123", "654321",
+        "000000", "666666", "888888", "112233", "password", "password1",
+        "passw0rd", "qwerty", "abc123", "abc123456", "a123456", "1234qwer",
+        "qwer1234", "admin123", "admin888", "root123", "test123", "test1234",
+        "1qaz2wsx", "iloveyou", "woaini1314", "qq123456", "aa123456");
+
+    /** 必须同时包含字母与数字（符号为加分项，不强制） */
+    private static boolean hasLetterAndDigit(String s)
+    {
+        boolean hasLetter = false;
+        boolean hasDigit = false;
+        for (int i = 0; i < s.length(); i++)
+        {
+            char c = s.charAt(i);
+            if (Character.isLetter(c))
+            {
+                hasLetter = true;
+            }
+            else if (Character.isDigit(c))
+            {
+                hasDigit = true;
+            }
+        }
+        return hasLetter && hasDigit;
     }
 
     /** 是否全部为同一字符 */
