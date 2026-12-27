@@ -59,7 +59,7 @@ docker compose -f docker-compose.release.yml up -d        # Release artifacts (n
 
 No default `docker-compose.yml` exists - must specify dev, prod or release. Shared infra (mysql / redis + volumes + networks) lives in `docker-compose.base.yml` and is pulled in via `extends`; change it once and validate all four files with `docker compose -f <file> config -q` (CI has a `compose` job for this).
 
-**Monitoring**: Prometheus/Grafana were removed from the project (2026-12). Only Spring Boot Actuator remains: `/manage/actuator/health|info|metrics`; the admin Actuator page reads the `actuator_url` setting (empty = same-origin `/manage/actuator`).
+**Monitoring**: Prometheus/Grafana were removed from the project (2026-12). Only Spring Boot Actuator remains: `/manage/actuator/health|info` are anonymous in all profiles; `/manage/actuator/metrics/**` is anonymous only outside prod (in prod it requires JWT — the admin Actuator page attaches the token automatically for same-origin entry). The admin Actuator page reads the `actuator_url` setting (empty = same-origin `/manage/actuator`); a cross-origin absolute URL cannot carry the site JWT, so metrics details will 401 there — use a same-origin reverse-proxy path instead.
 
 ### Database
 
