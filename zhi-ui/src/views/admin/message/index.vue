@@ -40,6 +40,19 @@
           <el-option label="已拒绝" value="2" />
         </el-select>
       </el-form-item>
+      <el-form-item label="线索" prop="handleStatus">
+        <el-select
+          v-model="queryParams.handleStatus"
+          placeholder="处理状态"
+          clearable
+          class="status-select"
+        >
+          <el-option label="待跟进" value="0" />
+          <el-option label="已跟进" value="1" />
+          <el-option label="已成交" value="2" />
+          <el-option label="已关闭" value="3" />
+        </el-select>
+      </el-form-item>
       <el-form-item label="">
         <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
         <el-button icon="Refresh" @click="resetQuery">重置</el-button>
@@ -151,6 +164,21 @@
           <span>{{ scope.row.replyContent || '-' }}</span>
         </template>
       </el-table-column>
+      <el-table-column label="线索处理" align="center" width="110">
+        <template #default="scope">
+          <el-tooltip :disabled="!scope.row.handleNote && !scope.row.handleBy" placement="top">
+            <template #content>
+              <div v-if="scope.row.handleNote">备注：{{ scope.row.handleNote }}</div>
+              <div v-if="scope.row.handleBy">
+                {{ scope.row.handleBy }} · {{ parseTime(scope.row.handleTime) }}
+              </div>
+            </template>
+            <el-tag :type="handleTagType(scope.row.handleStatus)" size="small">
+              {{ handleText(scope.row.handleStatus) }}
+            </el-tag>
+          </el-tooltip>
+        </template>
+      </el-table-column>
       <el-table-column
         label="操作"
         align="center"
@@ -187,6 +215,16 @@
               icon="ChatDotRound"
               size="small"
               @click="handleReply(scope.row)"
+            />
+          </el-tooltip>
+          <el-tooltip content="线索跟进" placement="top">
+            <el-button
+              v-hasPermi="['zhi:message:edit']"
+              link
+              type="primary"
+              icon="Edit"
+              size="small"
+              @click="openHandle(scope.row)"
             />
           </el-tooltip>
           <el-tooltip content="删除" placement="top">
@@ -239,14 +277,49 @@
         </div>
       </template>
     </el-dialog>
+
+    <!-- 线索跟进对话框 -->
+    <el-dialog v-model="handleOpen" title="线索跟进" width="520px" append-to-body>
+      <el-form label-width="90px">
+        <el-form-item label="处理状态">
+          <el-select v-model="handleForm.handleStatus" style="width: 100%">
+            <el-option label="待跟进" value="0" />
+            <el-option label="已跟进" value="1" />
+            <el-option label="已成交" value="2" />
+            <el-option label="已关闭" value="3" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="跟进备注">
+          <el-input
+            v-model="handleForm.handleNote"
+            type="textarea"
+            :rows="4"
+            :maxlength="500"
+            show-word-limit
+            placeholder="记录沟通情况、客户意向等（选填）"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="handleOpen = false">取消</el-button>
+        <el-button type="primary" :loading="handleSubmitting" @click="submitHandle">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts" name="SiteMessage">
-import { listMessage, auditMessage, replyMessage, delMessage } from '@/api/admin/message'
+import {
+  listMessage,
+  auditMessage,
+  replyMessage,
+  delMessage,
+  handleMessage
+} from '@/api/admin/message'
 import type {
   SiteMessage,
   MessageAuditStatus,
+  MessageHandleStatus,
   MessageQueryParams,
   MessageStatus
 } from '@/api/admin/message'
@@ -280,6 +353,7 @@ const replyForm = ref<ReplyForm>({
 })
 
 const queryParams = ref<MessageQueryParams>({
+  handleStatus: undefined,
   pageNum: 1,
   pageSize: 10,
   nickname: undefined,
@@ -473,6 +547,69 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('resize', handleResize)
 })
+
+/* ---------- 线索跟进 ---------- */
+const handleOpen = ref(false)
+const handleSubmitting = ref(false)
+const handleTarget = ref<SiteMessage | null>(null)
+const handleForm = ref<{ handleStatus: MessageHandleStatus; handleNote: string }>({
+  handleStatus: '1',
+  handleNote: ''
+})
+
+const handleText = (status?: string): string => {
+  switch (status) {
+    case '1':
+      return '已跟进'
+    case '2':
+      return '已成交'
+    case '3':
+      return '已关闭'
+    default:
+      return '待跟进'
+  }
+}
+
+const handleTagType = (status?: string): 'warning' | 'primary' | 'success' | 'info' => {
+  switch (status) {
+    case '1':
+      return 'primary'
+    case '2':
+      return 'success'
+    case '3':
+      return 'info'
+    default:
+      return 'warning'
+  }
+}
+
+const openHandle = (row: SiteMessage) => {
+  handleTarget.value = row
+  handleForm.value = {
+    handleStatus: (row.handleStatus as MessageHandleStatus) || '0',
+    handleNote: row.handleNote || ''
+  }
+  handleOpen.value = true
+}
+
+const submitHandle = async () => {
+  if (!handleTarget.value?.id) return
+  handleSubmitting.value = true
+  try {
+    await handleMessage(
+      handleTarget.value.id,
+      handleForm.value.handleStatus,
+      handleForm.value.handleNote || undefined
+    )
+    proxy.$modal.msgSuccess('跟进记录已保存')
+    handleOpen.value = false
+    getList()
+  } catch {
+    // 失败提示由请求拦截器统一处理
+  } finally {
+    handleSubmitting.value = false
+  }
+}
 </script>
 
 <style scoped>

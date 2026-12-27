@@ -72,4 +72,12 @@ public interface MessageMapper
      * @return 影响行数
      */
     public int deleteMessageByIds(Long[] ids);
+
+    /**
+     * 更新留言线索处理信息
+     *
+     * @param message 携带 id/handleStatus/handleNote/handleBy
+     * @return 结果
+     */
+    public int updateMessageHandle(Message message);
 }

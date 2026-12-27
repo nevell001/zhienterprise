@@ -123,6 +123,28 @@ public class MessageServiceImpl implements IMessageService
         return messageMapper.updateMessage(message);
     }
 
+    /** 线索处理状态白名单 */
+    private static final java.util.Set<String> HANDLE_STATUSES = java.util.Set.of("0", "1", "2", "3");
+
+    @Override
+    public int updateMessageHandle(Long id, String handleStatus, String handleNote)
+    {
+        if (id == null)
+        {
+            return 0;
+        }
+        if (handleStatus == null || !HANDLE_STATUSES.contains(handleStatus))
+        {
+            throw new ServiceException("无效的处理状态");
+        }
+        Message update = new Message();
+        update.setId(id);
+        update.setHandleStatus(handleStatus);
+        update.setHandleNote(StringUtils.isEmpty(handleNote) ? null : handleNote.trim());
+        update.setHandleBy(SecurityUtils.getUsername());
+        return messageMapper.updateMessageHandle(update);
+    }
+
     /**
      * 审核留言（status：0待审核 1已发布 2已拒绝）
      * 

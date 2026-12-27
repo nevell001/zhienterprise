@@ -58,6 +58,16 @@ public interface IMessageService
     public int updateMessage(Message message);
 
     /**
+     * 更新留言线索处理信息（处理人取当前登录管理员，处理时间取当前时间）
+     *
+     * @param id 留言ID
+     * @param handleStatus 处理状态（0待跟进 1已跟进 2已成交 3已关闭）
+     * @param handleNote 跟进备注
+     * @return 结果
+     */
+    public int updateMessageHandle(Long id, String handleStatus, String handleNote);
+
+    /**
      * 审核留言（status：0待审核 1已发布 2已拒绝）
      * 
      * @param id 留言ID

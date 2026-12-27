@@ -29,7 +29,17 @@ export interface SiteMessage {
   userAgent?: string
   createTime?: string
   updateTime?: string
+  /** 线索处理状态：0待跟进 1已跟进 2已成交 3已关闭 */
+  handleStatus?: MessageHandleStatus
+  handleNote?: string
+  handleBy?: string
+  handleTime?: string
 }
+
+/**
+ * 线索处理状态：0待跟进 1已跟进 2已成交 3已关闭
+ */
+export type MessageHandleStatus = '0' | '1' | '2' | '3'
 
 /**
  * 留言查询参数
@@ -38,6 +48,7 @@ export interface MessageQueryParams extends PageParams {
   nickname?: string
   content?: string
   status?: MessageStatus
+  handleStatus?: MessageHandleStatus
 }
 
 /**
@@ -69,6 +80,21 @@ export function replyMessage(id: number, replyContent: string): Promise<OperResu
     url: `/system/message/reply/${id}`,
     method: 'put',
     data: { replyContent }
+  })
+}
+
+/**
+ * 更新线索处理信息（处理人/时间由后端按当前管理员自动记录）
+ */
+export function handleMessage(
+  id: number,
+  handleStatus: MessageHandleStatus,
+  handleNote?: string
+): Promise<OperResult> {
+  return request({
+    url: `/system/message/handle/${id}`,
+    method: 'put',
+    data: { handleStatus, handleNote }
   })
 }
 

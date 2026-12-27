@@ -22,6 +22,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="updateBy"    column="update_by"    />
         <result property="updateTime"    column="update_time"    />
         <result property="delFlag"    column="del_flag"    />
+        <result property="handleStatus"    column="handle_status"    />
+        <result property="handleNote"    column="handle_note"    />
+        <result property="handleBy"    column="handle_by"    />
+        <result property="handleTime"    column="handle_time"    />
     </resultMap>
 
     <sql id="selectPublishedMessageVo">
@@ -41,6 +45,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="nickname != null and nickname != ''"> and nickname like concat('%', #{nickname}, '%')</if>
             <if test="content != null and content != ''"> and content like concat('%', #{content}, '%')</if>
             <if test="status != null and status != ''"> and status = #{status}</if>
+            <if test="handleStatus != null and handleStatus != ''"> and handle_status = #{handleStatus}</if>
             and del_flag = '0'
         </where>
         order by id desc
@@ -128,4 +133,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{id}
         </foreach>
     </delete>
+    <!-- 线索跟进：仅更新处理字段，处理人/时间由服务层写入 -->
+    <update id="updateMessageHandle">
+        update zhi_message
+        set handle_status = #{handleStatus},
+            handle_note = #{handleNote},
+            handle_by = #{handleBy},
+            handle_time = NOW()
+        where id = #{id} and del_flag = '0'
+    </update>
 </mapper>

@@ -60,6 +60,18 @@ public class Message extends BaseEntity
     /** 删除标志（0代表存在 1代表删除） */
     private String delFlag;
 
+    /** 线索处理状态（0待跟进 1已跟进 2已成交 3已关闭） */
+    private String handleStatus;
+
+    /** 跟进备注 */
+    private String handleNote;
+
+    /** 处理人（操作管理员） */
+    private String handleBy;
+
+    /** 处理时间 */
+    private java.util.Date handleTime;
+
     /** 图形验证码（仅接收前端参数，不落库） */
     private String code;
 
@@ -236,5 +248,45 @@ public class Message extends BaseEntity
             .append("updateTime", getUpdateTime())
             .append("delFlag", getDelFlag())
             .toString();
+    }
+
+    public void setHandleStatus(String handleStatus)
+    {
+        this.handleStatus = handleStatus;
+    }
+
+    public String getHandleStatus()
+    {
+        return handleStatus;
+    }
+
+    public void setHandleNote(String handleNote)
+    {
+        this.handleNote = handleNote;
+    }
+
+    public String getHandleNote()
+    {
+        return handleNote;
+    }
+
+    public void setHandleBy(String handleBy)
+    {
+        this.handleBy = handleBy;
+    }
+
+    public String getHandleBy()
+    {
+        return handleBy;
+    }
+
+    public void setHandleTime(java.util.Date handleTime)
+    {
+        this.handleTime = handleTime;
+    }
+
+    public java.util.Date getHandleTime()
+    {
+        return handleTime;
     }
 }

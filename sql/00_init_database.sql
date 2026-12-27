@@ -772,6 +772,10 @@ CREATE TABLE IF NOT EXISTS `zhi_message` (
   `update_by` varchar(64) DEFAULT '' COMMENT '更新者',
   `update_time` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `del_flag` tinyint DEFAULT '0' COMMENT '删除标志（0代表存在 1代表删除）',
+  `handle_status` char(1) DEFAULT '0' COMMENT '线索处理状态（0待跟进 1已跟进 2已成交 3已关闭）',
+  `handle_note` varchar(500) DEFAULT NULL COMMENT '跟进备注',
+  `handle_by` varchar(64) DEFAULT NULL COMMENT '处理人',
+  `handle_time` datetime DEFAULT NULL COMMENT '处理时间',
   PRIMARY KEY (`id`),
   KEY `idx_message_status` (`status`),
   KEY `idx_message_create_time` (`create_time`)
@@ -2531,6 +2535,34 @@ CREATE TABLE IF NOT EXISTS zhi_comment_like (
     UNIQUE KEY uk_comment_user (comment_id, user_id),
     KEY idx_comment_like_user (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='评论点赞记录表';
+
+-- 老库升级：补齐 zhi_message 线索跟进列（幂等，2026-12 线索闭环）
+SET @has_msg_handle := (SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'zhi_message' AND COLUMN_NAME = 'handle_status');
+SET @add_msg_handle := IF(@has_msg_handle = 0,
+    'ALTER TABLE `zhi_message` ADD COLUMN `handle_status` char(1) DEFAULT ''0'' COMMENT ''线索处理状态（0待跟进 1已跟进 2已成交 3已关闭）''',
+    'SELECT 1');
+PREPARE add_msg_handle_stmt FROM @add_msg_handle;
+EXECUTE add_msg_handle_stmt;
+DEALLOCATE PREPARE add_msg_handle_stmt;
+
+SET @has_msg_note := (SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'zhi_message' AND COLUMN_NAME = 'handle_note');
+SET @add_msg_note := IF(@has_msg_note = 0,
+    'ALTER TABLE `zhi_message` ADD COLUMN `handle_note` varchar(500) DEFAULT NULL COMMENT ''跟进备注''',
+    'SELECT 1');
+PREPARE add_msg_note_stmt FROM @add_msg_note;
+EXECUTE add_msg_note_stmt;
+DEALLOCATE PREPARE add_msg_note_stmt;
+
+SET @has_msg_by := (SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'zhi_message' AND COLUMN_NAME = 'handle_by');
+SET @add_msg_by := IF(@has_msg_by = 0,
+    'ALTER TABLE `zhi_message` ADD COLUMN `handle_by` varchar(64) DEFAULT NULL COMMENT '''', ADD COLUMN `handle_time` datetime DEFAULT NULL COMMENT ''处理时间''',
+    'SELECT 1');
+PREPARE add_msg_by_stmt FROM @add_msg_by;
+EXECUTE add_msg_by_stmt;
+DEALLOCATE PREPARE add_msg_by_stmt;
 
 -- 老库升级：补齐 zhi_comment.like_count 列（幂等）
 SET @has_comment_like_count := (SELECT COUNT(*) FROM information_schema.COLUMNS

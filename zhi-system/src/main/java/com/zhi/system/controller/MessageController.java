@@ -82,6 +82,18 @@ public class MessageController extends BaseController
     }
 
     /**
+     * 更新线索处理信息（处理状态 + 跟进备注，处理人/时间自动记录）
+     */
+    @PreAuthorize("@ss.hasPermi('zhi:message:edit')")
+    @Log(title = "留言管理", businessType = BusinessType.UPDATE)
+    @RepeatSubmit
+    @PutMapping("/handle/{id}")
+    public AjaxResult handle(@PathVariable("id") Long id, @RequestBody Message message)
+    {
+        return toAjax(messageService.updateMessageHandle(id, message.getHandleStatus(), message.getHandleNote()));
+    }
+
+    /**
      * 审核留言（status：0待审核 1已发布 2已拒绝）
      */
     @PreAuthorize("@ss.hasPermi('zhi:message:edit')")
