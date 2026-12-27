@@ -14,6 +14,20 @@
         window.location.href = '/html/ie.html'
       </script>
     <![endif]-->
+    <script>
+      // 首屏前同步后台主题模式（stores/settings 的唯一写入键 admin-theme-mode，
+      // 默认跟随系统），避免深色用户刷新时整页白闪。
+      // 稍后 settings store 初始化会按同一口径重新执行一次 toggle。
+      try {
+        var mode = localStorage.getItem('admin-theme-mode') || 'system'
+        var dark =
+          mode === 'dark' ||
+          (mode === 'system' &&
+            window.matchMedia &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.classList.toggle('dark', dark)
+      } catch (e) {}
+    </script>
     <style>
       html,
       body,

@@ -31,4 +31,19 @@ describe('app loading state', () => {
     ).toBe(true)
     expect(isIgnorableStartupError(new Error('bootstrap failed'))).toBe(false)
   })
+
+  it('启动错误屏跟随当前主题模式（html.dark 用暗色配色）', () => {
+    // jsdom 会把 style 颜色归一化为 rgb()：#101828 → rgb(16, 24, 40)，#f8fafc → rgb(248, 250, 252)
+    document.documentElement.classList.add('dark')
+    document.body.innerHTML = '<div id="app"></div>'
+    renderStartupError(new Error('dark boom'), document)
+    const panel = document.querySelector('.app-startup-error') as HTMLElement
+    expect(panel.style.background).toContain('rgb(16, 24, 40)')
+
+    document.documentElement.classList.remove('dark')
+    document.body.innerHTML = '<div id="app"></div>'
+    renderStartupError(new Error('light boom'), document)
+    const lightPanel = document.querySelector('.app-startup-error') as HTMLElement
+    expect(lightPanel.style.background).toContain('rgb(248, 250, 252)')
+  })
 })

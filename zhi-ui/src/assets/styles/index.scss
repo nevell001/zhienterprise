@@ -164,6 +164,13 @@ aside {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
+  // 深色模式兜底：历史元素选择器写死了浅色（现役使用方各自带类级覆盖，
+  // 这里防止无覆盖的 <aside> 在深色下出现亮块）
+  html.dark & {
+    background: var(--el-fill-color-dark, #1d2939);
+    color: var(--el-text-color-primary, #e6eaf2);
+  }
+
   a {
     color: #337ab7;
     cursor: pointer;
