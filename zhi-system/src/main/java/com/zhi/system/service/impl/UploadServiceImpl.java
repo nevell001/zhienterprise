@@ -211,4 +211,19 @@ public class UploadServiceImpl implements IUploadService
             log.warn("删除上传物理文件失败: url={}, error={}", record.getUrl(), e.getMessage());
         }
     }
+
+    @Override
+    public List<Upload> selectUnreferencedUploads()
+    {
+        List<Upload> all = uploadMapper.selectUploadAll();
+        List<Upload> unreferenced = new ArrayList<>();
+        for (Upload record : all)
+        {
+            if (selectReferences(record).isEmpty())
+            {
+                unreferenced.add(record);
+            }
+        }
+        return unreferenced;
+    }
 }

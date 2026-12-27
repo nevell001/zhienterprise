@@ -29,6 +29,22 @@
       <el-form-item>
         <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
         <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+        <el-button
+          :type="viewMode === 'unreferenced' ? 'warning' : 'default'"
+          icon="DeleteFilled"
+          :loading="scanning"
+          @click="toggleUnreferenced"
+        >
+          {{ viewMode === 'unreferenced' ? '返回全部' : '未引用文件' }}
+        </el-button>
+        <el-button
+          v-if="viewMode === 'unreferenced' && list.length > 0"
+          type="danger"
+          icon="Delete"
+          @click="deleteAllUnreferenced"
+        >
+          全部删除（{{ list.length }}）
+        </el-button>
         <el-upload
           class="media-upload"
           action="#"
@@ -95,7 +111,7 @@
     </el-table>
 
     <pagination
-      v-show="total > 0"
+      v-show="total > 0 && viewMode === 'all'"
       v-model:page="queryParams.pageNum"
       v-model:limit="queryParams.pageSize"
       :total="total"
@@ -115,7 +131,8 @@ import {
   getMediaReferences,
   uploadMedia,
   type MediaItem,
-  type MediaReference
+  type MediaReference,
+  listUnreferencedMedia
 } from '@/api/admin/media'
 
 const loading = ref(false)
@@ -212,6 +229,55 @@ const getList = async () => {
     const response = await listMedia({ ...queryParams })
     list.value = response.rows || []
     total.value = response.total || 0
+  } finally {
+    loading.value = false
+  }
+}
+
+/* ---------- 未引用文件（孤儿治理） ---------- */
+const viewMode = ref<'all' | 'unreferenced'>('all')
+const scanning = ref(false)
+
+const toggleUnreferenced = async () => {
+  if (viewMode.value === 'unreferenced') {
+    viewMode.value = 'all'
+    getList()
+    return
+  }
+  scanning.value = true
+  loading.value = true
+  try {
+    // 引用判定按文件名跨内容/页面/设置/友链/头像逐条比对，文件多时耗时明显
+    const response = await listUnreferencedMedia()
+    list.value = Array.isArray(response?.data) ? response.data : []
+    total.value = list.value.length
+    viewMode.value = 'unreferenced'
+  } finally {
+    scanning.value = false
+    loading.value = false
+  }
+}
+
+const deleteAllUnreferenced = async () => {
+  const count = list.value.length
+  try {
+    await ElMessageBox.confirm(
+      `将删除全部 ${count} 个未被引用的文件（含物理文件），且不可恢复。确定继续吗？`,
+      '批量删除',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+  loading.value = true
+  try {
+    // 复用后端引用保护：并发新增引用的文件会被拒绝并在错误信息中列出
+    await delMedia(list.value.map(item => item.id))
+    ElMessage.success(`已删除 ${count} 个未引用文件`)
+    viewMode.value = 'all'
+    getList()
+  } catch {
+    // 失败提示由请求拦截器统一处理（含被引用拦截清单）
   } finally {
     loading.value = false
   }

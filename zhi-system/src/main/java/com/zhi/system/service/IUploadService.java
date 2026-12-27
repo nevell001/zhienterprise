@@ -43,4 +43,11 @@ public interface IUploadService
      * @return 删除的记录数
      */
     public int deleteUploads(Long[] ids);
+
+    /**
+     * 扫描未被任何内容引用的上传文件（媒体库孤儿治理）
+     *
+     * @return 未引用的上传记录（按上传时间倒序）
+     */
+    List<Upload> selectUnreferencedUploads();
 }

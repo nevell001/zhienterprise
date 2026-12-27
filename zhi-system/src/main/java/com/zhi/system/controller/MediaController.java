@@ -40,6 +40,16 @@ public class MediaController extends BaseController
     }
 
     /**
+     * 查询未被任何内容引用的上传文件（孤儿治理）
+     */
+    @PreAuthorize("@ss.hasPermi('zhi:media:list')")
+    @GetMapping("/unreferenced")
+    public AjaxResult unreferenced()
+    {
+        return success(uploadService.selectUnreferencedUploads());
+    }
+
+    /**
      * 查询文件被哪些内容引用
      */
     @PreAuthorize("@ss.hasPermi('zhi:media:list')")

@@ -1,5 +1,5 @@
 import request from '@/utils/request'
-import type { AjaxResult, PageParams, QueryResult } from '@/types'
+import type { DataResult, AjaxResult, PageParams, QueryResult } from '@/types'
 
 export interface MediaItem {
   id: number
@@ -54,6 +54,16 @@ export function uploadMedia(file: File): Promise<any> {
     url: '/common/upload',
     method: 'post',
     data
+  })
+}
+
+/**
+ * 查询未被任何内容引用的上传文件（孤儿治理）
+ */
+export function listUnreferencedMedia(): Promise<DataResult<MediaItem[]>> {
+  return request({
+    url: '/system/media/unreferenced',
+    method: 'get'
   })
 }
 

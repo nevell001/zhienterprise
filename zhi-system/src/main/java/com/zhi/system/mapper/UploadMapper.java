@@ -18,4 +18,7 @@ public interface UploadMapper
     public int insertUpload(Upload upload);
 
     public int deleteUploadById(Long id);
+
+    /** 全量上传记录（媒体库「未引用」扫描用，不分页；调用方自行判引用） */
+    public List<Upload> selectUploadAll();
 }

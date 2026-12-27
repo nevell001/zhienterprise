@@ -45,4 +45,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <delete id="deleteUploadById" parameterType="Long">
         delete from zhi_upload where id = #{id}
     </delete>
+    <select id="selectUploadAll" resultMap="UploadResult">
+        <include refid="selectUploadVo"/>
+    </select>
 </mapper>
