@@ -51,8 +51,9 @@ class PermissionStringsContractTest
     private static final Set<String> KNOWN_UNUSED_MENU_PERMS = Set.of(
         // 监控：RuoYi 内置，前端为外链/只读页面
         "monitor:actuator:list", "monitor:actuator:query",
-        "monitor:cache:add", "monitor:cache:clean", "monitor:cache:edit",
-        "monitor:cache:query", "monitor:cache:remove",
+        // cache:add/edit 无对应后端端点（RuoYi 遗留）；query/remove/clean 已接入
+        // CacheController 按钮级校验，不再属于本清单
+        "monitor:cache:add", "monitor:cache:edit",
         "monitor:druid:list",
         "monitor:job:detail", "monitor:job:execute",
         "monitor:logininfor:query", "monitor:online:batchLogout", "monitor:online:query",

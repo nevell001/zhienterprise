@@ -116,7 +116,7 @@ mysql -u root -p zhienterprise < sql/00_init_database.sql
 - 企业官网模板: `home_layout` (`business`=区块化企业首页, 优先级低于 `home_page_slug`), `business_label` (核心业务栏目名，导航/首页区块共用), `contact_phone`/`contact_address`；模板模式会向前台 `<html>` 挂 `theme-enterprise` 类（`themes/enterprise.scss` 重映射 `--mo-*` 色板为稳重蓝系）
 - 文章伪静态: `zhi_article.slug`（可空、未删除范围内唯一），前台详情按「数字 ID 或 slug」统一解析，sitemap 优先输出别名
 - 分类伪静态: `zhi_category.alias`，`/api/category/{key}` 与 `/api/article/category/{key}` 按「数字 ID 或 alias」统一解析（alias 仅命中启用且未删除的分类），前台链接 alias 优先
-- 文章内容类型: `zhi_article.article_type` (`news` 资讯 / `business` 核心业务 / `case` 客户案例)；后两类的规范入口是 `/api/business`，管理端「核心业务管理」菜单复用文章管理组件并按路由固定类型
+- 文章内容类型: `zhi_article.article_type` (`news` 资讯 / `business` 核心业务 / `case` 客户案例 / `solution` 解决方案)；后三类的规范前台入口是 SPA 路由 `/business`、`/solutions`（数据走 `/api/article/list?article_type=...`，详情链接 alias 优先，见 `utils/articlePath.ts`）；business 详情页对 news 类型有守卫会跳回规范入口；管理端「核心业务管理」菜单复用文章管理组件并按路由固定类型
 - 文章级 TDK: `zhi_article.seo_title/seo_keywords/seo_description`（详情页 SEO 与 JSON-LD 优先使用，回退标题/摘要）；JSON-LD 注入走 `utils/jsonld.ts`（Organization 在 SiteLayout、Article 在详情页，卸载时移除）
 
 **Public vs Admin API Pattern**:

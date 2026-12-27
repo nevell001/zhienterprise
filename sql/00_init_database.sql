@@ -558,6 +558,13 @@ CREATE TABLE IF NOT EXISTS sys_job (
     PRIMARY KEY (job_id)
 ) ENGINE=InnoDB AUTO_INCREMENT=100 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='定时任务调度表';
 
+-- 演示任务（默认暂停 status='1'）：真实业务调度走 @Scheduled（zhi-admin/web/task/*），
+-- 切勿把那些方法注册进 sys_job —— 会与 @Scheduled 双重执行
+INSERT IGNORE INTO sys_job (job_id, job_name, job_group, invoke_target, cron_expression, misfire_policy, concurrent, status, create_by, create_time, remark) VALUES
+(1, '系统默认（无参）', 'DEFAULT', 'ryTask.ryNoParams', '0/10 * * * * ?', '3', '1', '1', 'admin', NOW(), '演示任务，默认暂停'),
+(2, '系统默认（有参）', 'DEFAULT', 'ryTask.ryParams(''ry'')', '0/20 * * * * ?', '3', '1', '1', 'admin', NOW(), '演示任务，默认暂停'),
+(3, '系统默认（多参）', 'DEFAULT', 'ryTask.ryMultipleParams(''ry'', true, 2000L, 316.50, 102)', '0/30 * * * * ?', '3', '1', '1', 'admin', NOW(), '演示任务，默认暂停');
+
 -- 定时任务执行日志表
 CREATE TABLE IF NOT EXISTS sys_job_log (
     job_log_id bigint(20) NOT NULL AUTO_INCREMENT COMMENT '任务日志ID',
