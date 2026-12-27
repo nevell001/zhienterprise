@@ -58,6 +58,9 @@ public class ArticleServiceImpl implements IArticleService
     @Autowired
     private com.zhi.common.core.redis.RedisCache redisCache;
 
+    @Autowired
+    private com.zhi.common.cache.UnifiedCacheManager cacheManager;
+
     @Autowired(required = false)
     private DataSource dataSource;
 
@@ -816,12 +819,19 @@ public class ArticleServiceImpl implements IArticleService
     /**
      * 定时发布：将已到发布时间的定时文章（status=2）置为已发布
      *
+     * <p>本方法每分钟被调度一次，不能像其他写路径那样无条件 {@code @SiteCacheEvict(keyPattern="zhi:*")}：
+     * 全清会打穿浏览量缓冲（zhi:article:view:*）、PV/UV 去重键、接口限流键和搜索/热门缓存。
+     * 仅在确有文章被发布时才清前台缓存。</p>
+     *
      * @return 发布的文章数量
      */
     @Override
-    @SiteCacheEvict(keyPattern = "zhi:*")
     public int publishScheduledArticles() {
-        return articleMapper.publishScheduledArticles();
+        int published = articleMapper.publishScheduledArticles();
+        if (published > 0) {
+            cacheManager.deleteByPattern("zhi:*");
+        }
+        return published;
     }
 
     /**

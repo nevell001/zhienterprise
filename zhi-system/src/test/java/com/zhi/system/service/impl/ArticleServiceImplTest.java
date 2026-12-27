@@ -61,6 +61,9 @@ class ArticleServiceImplTest {
     @Mock
     private RedisCache redisCache;
 
+    @Mock
+    private com.zhi.common.cache.UnifiedCacheManager cacheManager;
+
     @InjectMocks
     private ArticleServiceImpl articleService;
 
@@ -74,6 +77,21 @@ class ArticleServiceImplTest {
         testArticle.setTitle("测试文章标题");
         testArticle.setContent("测试文章内容");
         testArticle.setStatus(0L);
+    }
+
+    /**
+     * 定时发布只在确有文章发布时清前台缓存：
+     * 该方法每分钟被调度，无条件 zhi:* 全清会打穿浏览量缓冲、去重键与限流键。
+     */
+    @Test
+    void publishScheduledArticlesEvictsCacheOnlyWhenPublished() {
+        when(articleMapper.publishScheduledArticles()).thenReturn(0);
+        articleService.publishScheduledArticles();
+        verify(cacheManager, never()).deleteByPattern(anyString());
+
+        when(articleMapper.publishScheduledArticles()).thenReturn(2);
+        articleService.publishScheduledArticles();
+        verify(cacheManager).deleteByPattern("zhi:*");
     }
 
     /**
@@ -255,7 +273,7 @@ class ArticleServiceImplTest {
     @Test
     void writeMethodsMustBeTransactional() {
         // 只覆盖「一次调用内写多张表、必须原子」的方法（文章 + 标签关联）。
-        // 单语句的 updateArticleTopStatus/likeArticle 等由 DB 单语句原子性保证，不在此列。
+        // 单语句的 updateArticleTopStatus 等由 DB 单语句原子性保证，不在此列。
         String[] writeMethods = { "insertArticle", "updateArticle", "deleteArticleByIds",
             "deleteArticleById", "restoreArticleByIds", "purgeArticleByIds",
             "insertArticleTagRelations", "updateArticleTagRelations",
@@ -696,27 +714,6 @@ class ArticleServiceImplTest {
     }
 
     /**
-     * 测试获取文章归档
-     */
-    @Test
-    void testGetArticleArchive() {
-        // 模拟数据
-        List<java.util.Map<String, Object>> archiveList = Arrays.asList(
-            java.util.Map.of("archiveDate", "2025-01", "count", 10),
-            java.util.Map.of("archiveDate", "2024-12", "count", 5)
-        );
-        when(articleMapper.getArticleArchive()).thenReturn(archiveList);
-
-        // 执行测试
-        List<java.util.Map<String, Object>> result = articleService.getArticleArchive();
-
-        // 验证结果
-        assertNotNull(result);
-        assertEquals(2, result.size());
-        verify(articleMapper).getArticleArchive();
-    }
-
-    /**
      * 测试根据标签ID查询文章
      */
     @Test
@@ -899,45 +896,6 @@ class ArticleServiceImplTest {
         assertNotNull(result);
         assertTrue(result.isEmpty());
         verify(articleMapper).selectHotArticles(any(Article.class));
-    }
-
-    /**
-     * 测试根据归档月份获取文章列表
-     */
-    @Test
-    void testSelectArticlesByArchive() {
-        // 准备数据
-        Article query = new Article();
-        query.setArchiveDate("2025-01");
-        List<Article> articleList = Arrays.asList(testArticle);
-        when(articleMapper.selectArticlesByArchive(any(Article.class))).thenReturn(articleList);
-
-        // 执行测试
-        List<Article> result = articleService.selectArticlesByArchive(query);
-
-        // 验证结果
-        assertNotNull(result);
-        assertEquals(1, result.size());
-        verify(articleMapper).selectArticlesByArchive(any(Article.class));
-    }
-
-    /**
-     * 测试根据归档月份获取文章列表 - 空结果
-     */
-    @Test
-    void testSelectArticlesByArchive_Empty() {
-        // 准备数据
-        Article query = new Article();
-        query.setArchiveDate("2025-01");
-        when(articleMapper.selectArticlesByArchive(any(Article.class))).thenReturn(Collections.emptyList());
-
-        // 执行测试
-        List<Article> result = articleService.selectArticlesByArchive(query);
-
-        // 验证结果
-        assertNotNull(result);
-        assertTrue(result.isEmpty());
-        verify(articleMapper).selectArticlesByArchive(any(Article.class));
     }
 
     /**
@@ -1400,35 +1358,6 @@ class ArticleServiceImplTest {
         // 验证结果
         assertEquals(0, result);
         verify(articleMapper, never()).updateArticleRecommendStatus(anyList(), any());
-    }
-
-    /**
-     * 测试点赞文章 - 成功
-     */
-    @Test
-    void testLikeArticle_Success() {
-        // 准备数据
-        when(articleMapper.likeArticle(1L)).thenReturn(1);
-
-        // 执行测试
-        int result = articleService.likeArticle(1L);
-
-        // 验证结果
-        assertEquals(1, result);
-        verify(articleMapper).likeArticle(1L);
-    }
-
-    /**
-     * 测试点赞文章 - null ID
-     */
-    @Test
-    void testLikeArticle_Null() {
-        // 执行测试
-        int result = articleService.likeArticle(null);
-
-        // 验证结果
-        assertEquals(0, result);
-        verify(articleMapper, never()).likeArticle(anyLong());
     }
 
     /**

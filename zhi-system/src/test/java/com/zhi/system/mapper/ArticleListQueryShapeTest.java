@@ -58,7 +58,7 @@ class ArticleListQueryShapeTest
     {
         String xml = readXml();
         for (String id : List.of("selectArticleList", "searchArticles", "searchArticlesFullText",
-            "selectHotArticles", "selectArticlesByArchive"))
+            "selectHotArticles"))
         {
             assertFalse(selectBlock(xml, id).contains("zhi_article_tag"),
                 id + " 不使用标签表，JOIN 纯属浪费（标签由 loadTagsForArticles 单独批量查）");
@@ -70,15 +70,13 @@ class ArticleListQueryShapeTest
     }
 
     @Test
-    @DisplayName("热门列表不投影正文；归档页要留正文（无摘要时前端回退截断）")
-    void hotDropsContentButArchiveKeepsIt() throws Exception
+    @DisplayName("热门列表不投影正文")
+    void hotDropsContent() throws Exception
     {
         String xml = readXml();
 
         assertFalse(selectBlock(xml, "selectHotArticles").contains("ba.content"),
             "热门文章只出标题/摘要，侧栏与相关推荐都不读正文");
-        assertTrue(selectBlock(xml, "selectArticlesByArchive").contains("ba.content"),
-            "归档页用 summary || content 截断做预览，正文不能去掉");
     }
 
     @Test
@@ -87,7 +85,7 @@ class ArticleListQueryShapeTest
     {
         String xml = readXml();
         for (String id : List.of("selectArticleList", "selectArticlesByTagId", "searchArticles",
-            "searchArticlesFullText", "selectHotArticles", "selectRelatedArticles", "selectArticlesByArchive"))
+            "searchArticlesFullText", "selectHotArticles", "selectRelatedArticles"))
         {
             String block = selectBlock(xml, id);
             assertTrue(block.contains("ba.article_type"),

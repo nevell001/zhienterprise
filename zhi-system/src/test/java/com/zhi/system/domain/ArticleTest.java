@@ -135,7 +135,6 @@ class ArticleTest {
         article.setViewCount(100L);
         article.setLikeCount(50L);
         article.setCommentCount(10L);
-        article.setArchiveDate("2026-01");
 
         assertEquals(1L, article.getId());
         assertEquals("测试文章", article.getTitle());
@@ -153,7 +152,6 @@ class ArticleTest {
         assertEquals(100L, article.getViewCount());
         assertEquals(50L, article.getLikeCount());
         assertEquals(10L, article.getCommentCount());
-        assertEquals("2026-01", article.getArchiveDate());
     }
 
     /**

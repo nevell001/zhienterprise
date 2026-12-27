@@ -38,8 +38,11 @@ class ArticleCacheEvictionContractTest
         "insertArticle", "updateArticle", "deleteArticleByIds", "deleteArticleById",
         "restoreArticleByIds", "purgeArticleByIds",
         "updateArticleStatus", "updateArticleTopStatus", "updateArticleRecommendStatus",
-        "publishScheduledArticles", "restoreArticleRevision"
+        "restoreArticleRevision"
     };
+    // publishScheduledArticles 不在本契约内：它每分钟被调度，改为「实际发布行数>0 时
+    // 程序化 deleteByPattern("zhi:*")」，无条件注解全清会打穿浏览量缓冲/去重/限流键，
+    // 行为由 ArticleServiceImplTest#publishScheduledArticlesEvictsCacheOnlyWhenPublished 锁定
 
     @Test
     void writeMethodsMustEvictCachesCoveringEveryCacheablePrefix()
