@@ -22,18 +22,9 @@ declare module '*.vue' {
 declare global {
   interface Window {
     hljs?: any
-    on?: any
     webkitRequestAnimationFrame?: typeof requestAnimationFrame
     mozRequestAnimationFrame?: typeof requestAnimationFrame
     testDatabaseConnection?: () => Promise<void>
-  }
-
-  interface Document {
-    on?: any
-  }
-
-  interface Object {
-    on?: any
   }
 }
 

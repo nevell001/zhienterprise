@@ -81,11 +81,6 @@
                 {{ article.summary || '这篇文章暂时没有摘要，点击进入阅读全文。' }}
               </p>
               <div class="meta">
-                <span class="author">
-                  <span class="avatar-sm">{{ (article.authorName || '作').charAt(0) }}</span>
-                  {{ article.authorName || '作者' }}
-                </span>
-                <span class="dot-sep">·</span>
                 <span>{{ formatDate(article.createTime) }}</span>
                 <span class="dot-sep">·</span>
                 <span>👁 {{ article.viewCount || 0 }}</span>
@@ -508,33 +503,6 @@ onMounted(async () => {
   font-size: var(--mo-fs-xs);
 }
 
-.mo-home-page .article-card .meta .author {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--mo-n600);
-  font-weight: 500;
-}
-.mo-home-page .article-card .meta .author.clickable {
-  cursor: pointer;
-}
-.mo-home-page .article-card .meta .author.clickable:hover {
-  color: var(--mo-p600);
-}
-
-.mo-home-page .avatar-sm {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--mo-p100);
-  color: var(--mo-p600);
-  font-size: 10px;
-  font-weight: 600;
-}
-
 .mo-home-page .dot-sep {
   color: var(--mo-n500);
 }
@@ -833,10 +801,6 @@ html.dark .mo-home-page .article-card .meta {
   color: var(--mo-n500);
 }
 
-html.dark .mo-home-page .article-card .meta .author {
-  color: var(--mo-n400);
-}
-
 html.dark .mo-home-page .widget-title {
   color: var(--mo-n100);
 }
@@ -895,7 +859,6 @@ html.dark .mo-home-page .search-result-note button {
 }
 
 /* p600 不参与深色重映射（Mo-Blog 下仍是深靛蓝），深色下强调色文字改用 p300 */
-html.dark .mo-home-page .avatar-sm,
 html.dark .mo-home-page .rank.top {
   color: var(--mo-p300);
 }

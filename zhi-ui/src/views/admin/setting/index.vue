@@ -1325,7 +1325,6 @@ const tabTitle = computed(() => {
     basic: '站点信息',
     theme: '界面主题',
     features: '功能设置',
-    author: '个人信息',
     legal: '协议页面',
     mail: '邮件服务',
     seo: 'SEO优化'

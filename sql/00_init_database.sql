@@ -2512,35 +2512,13 @@ SELECT '2. 优化大表查询：使用分页和索引' AS tip2;
 SELECT '3. 启用Redis缓存：减轻数据库压力' AS tip3;
 SELECT '4. 定期备份数据：mysqldump -u root -p zhienterprise > backup.sql' AS tip4;
 
--- ===============================================================
--- 📌 文章收藏表
--- ===============================================================
-CREATE TABLE IF NOT EXISTS zhi_bookmark (
-    id          BIGINT(20)      NOT NULL AUTO_INCREMENT    COMMENT '主键ID',
-    user_id     BIGINT(20)      NOT NULL                    COMMENT '用户ID',
-    article_id  BIGINT(20)      NOT NULL                    COMMENT '文章ID',
-    tenant_id   BIGINT(20)      DEFAULT 0                   COMMENT '租户ID',
-    create_time DATETIME        DEFAULT CURRENT_TIMESTAMP    COMMENT '创建时间',
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_user_article (user_id, article_id),
-    KEY idx_user_id (user_id),
-    KEY idx_article_id (article_id),
-    KEY idx_create_time (create_time)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='文章收藏表';
+-- 说明：zhi_bookmark（收藏）与 zhi_article_like（文章点赞）功能已下线，
+-- 新库不再创建对应表；老库如仍存在可自行归档后 DROP。
+-- zhi_comment_like（评论点赞）仍在使用，保留。
 
 -- ===============================================================
--- 📌 文章点赞记录表 / 评论点赞记录表（点赞体系）
+-- 📌 评论点赞记录表
 -- ===============================================================
-CREATE TABLE IF NOT EXISTS zhi_article_like (
-    id          BIGINT(20)      NOT NULL AUTO_INCREMENT    COMMENT '主键ID',
-    article_id  BIGINT(20)      NOT NULL                    COMMENT '文章ID',
-    user_id     BIGINT(20)      NOT NULL                    COMMENT '用户ID',
-    create_time DATETIME        DEFAULT CURRENT_TIMESTAMP    COMMENT '点赞时间',
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_article_user (article_id, user_id),
-    KEY idx_article_like_user (user_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='文章点赞记录表';
-
 CREATE TABLE IF NOT EXISTS zhi_comment_like (
     id          BIGINT(20)      NOT NULL AUTO_INCREMENT    COMMENT '主键ID',
     comment_id  BIGINT(20)      NOT NULL                    COMMENT '评论ID',
