@@ -990,6 +990,9 @@ INSERT IGNORE INTO `zhi_setting` (`config_key`, `config_value`, `description`, `
 
 
 -- 博客版遗留死键清理（全仓零消费，2026-12 审计确认）：老库重跑时一并清除
+DELETE FROM sys_role_menu WHERE menu_id IN (20015, 20016, 20017, 20018, 20019);
+DELETE FROM sys_menu WHERE menu_id IN (20015, 20016, 20017, 20018, 20019);
+-- 博客版遗留死键清理（全仓零消费，2026-12 审计确认）：老库重跑时一并清除
 DELETE FROM zhi_setting WHERE setting_key IN (
     'blog_start_time', 'header_background', 'sidebar_style', 'page_size',
     'hot_article_count', 'recent_comment_count', 'greeting_message'
@@ -1575,12 +1578,9 @@ INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, com
 (20011, '文章新增', 2001, 2, '', '', '', '', 1, 0, 'F', '0', '0', 'zhi:article:add', '#', 'admin', NOW(), '', NULL, ''),
 (20012, '文章修改', 2001, 3, '', '', '', '', 1, 0, 'F', '0', '0', 'zhi:article:edit', '#', 'admin', NOW(), '', NULL, ''),
 (20013, '文章删除', 2001, 4, '', '', '', '', 1, 0, 'F', '0', '0', 'zhi:article:remove', '#', 'admin', NOW(), '', NULL, ''),
-(20014, '文章导出', 2001, 5, '', '', '', '', 1, 0, 'F', '0', '0', 'zhi:article:export', '#', 'admin', NOW(), '', NULL, ''),
-(20015, '文章标签查询', 2001, 6, '', '', '', '', 1, 0, 'F', '0', '0', 'zhi:articleTag:list', '#', 'admin', NOW(), '', NULL, ''),
-(20016, '文章标签详情', 2001, 7, '', '', '', '', 1, 0, 'F', '0', '0', 'zhi:articleTag:query', '#', 'admin', NOW(), '', NULL, ''),
-(20017, '文章标签新增', 2001, 8, '', '', '', '', 1, 0, 'F', '0', '0', 'zhi:articleTag:add', '#', 'admin', NOW(), '', NULL, ''),
-(20018, '文章标签修改', 2001, 9, '', '', '', '', 1, 0, 'F', '0', '0', 'zhi:articleTag:edit', '#', 'admin', NOW(), '', NULL, ''),
-(20019, '文章标签删除', 2001, 10, '', '', '', '', 1, 0, 'F', '0', '0', 'zhi:articleTag:remove', '#', 'admin', NOW(), '', NULL, '');
+(20014, '文章导出', 2001, 5, '', '', '', '', 1, 0, 'F', '0', '0', 'zhi:article:export', '#', 'admin', NOW(), '', NULL, '');
+-- (20015-20019 文章标签按钮权限已随 ArticleTagController 删除（标签关联由文章保存维护），
+--  老库清理见下方 sys_menu DELETE 语句)
 
 -- 分类管理按钮权限
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark) VALUES
