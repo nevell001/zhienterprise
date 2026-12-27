@@ -959,7 +959,6 @@ INSERT IGNORE INTO `zhi_setting` (`config_key`, `config_value`, `description`, `
 -- 自定义品牌图（管理后台「站点信息」上传；site_logo 优先于 blog_avatar）
 ('site_logo', '', '站点 Logo（留空回退站点头像）', NOW(), NOW()),
 ('site_banner', '', '首页 Banner 轮播图（最多 5 张，逗号分隔；留空显示默认母题插画）', NOW(), NOW()),
-('blog_start_time', '2025-01-01', '站点创建时间', NOW(), NOW()),
 
 -- 社交媒体设置
 
@@ -984,16 +983,13 @@ INSERT IGNORE INTO `zhi_setting` (`config_key`, `config_value`, `description`, `
 
 -- 界面样式设置
 ('theme_color', '#4f46e5', '主题颜色', NOW(), NOW()),
-('header_background', '#ffffff', '头部背景色', NOW(), NOW()),
-('sidebar_style', 'dark', '侧边栏样式', NOW(), NOW()),
 
--- 显示数量设置
-('page_size', '10', '每页显示文章数量', NOW(), NOW()),
-('hot_article_count', '5', '热门文章显示数量', NOW(), NOW()),
-('recent_comment_count', '5', '最新评论显示数量', NOW(), NOW()),
 
--- 内容设置
-('greeting_message', '欢迎光临，很高兴为您服务！', '欢迎信息', NOW(), NOW()),
+-- 博客版遗留死键清理（全仓零消费，2026-12 审计确认）：老库重跑时一并清除
+DELETE FROM zhi_setting WHERE setting_key IN (
+    'blog_start_time', 'header_background', 'sidebar_style', 'page_size',
+    'hot_article_count', 'recent_comment_count', 'greeting_message'
+);
 
 -- SEO优化设置
 ('seo_title', '知企建站系统 - 企业官网建站平台', 'SEO标题', NOW(), NOW()),

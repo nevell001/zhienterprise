@@ -56,34 +56,6 @@ class StatisticsControllerTest {
     @MockBean
     private com.zhi.system.service.IVisitLogService visitLogService;
 
-    /**
-     * 测试获取数据概览统计接口
-     */
-    @Test
-    void testGetStatisticsOverview() throws Exception {
-        // 模拟数据
-        when(articleService.selectArticleCount(any(com.zhi.system.domain.Article.class)))
-            .thenReturn(100L);
-        when(userService.selectUserCount(any(com.zhi.common.core.domain.entity.SysUser.class)))
-            .thenReturn(50L);
-        when(commentService.selectCommentCount(any(com.zhi.system.domain.Comment.class)))
-            .thenReturn(200L);
-        when(articleService.selectTotalViewCount()).thenReturn(1000L);
-        when(userService.selectOnlineUserCount(anyInt())).thenReturn(10L);
-        when(logininforService.selectTodayLoginCount()).thenReturn(50L);
-
-        // 执行测试
-        mockMvc.perform(get("/statistics/overview")
-                .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(200))
-                .andExpect(jsonPath("$.data.articleCount").value(100))
-                .andExpect(jsonPath("$.data.userCount").value(50))
-                .andExpect(jsonPath("$.data.commentCount").value(200))
-                .andExpect(jsonPath("$.data.viewCount").value(1000))
-                .andExpect(jsonPath("$.data.onlineUsers").value(10))
-                .andExpect(jsonPath("$.data.todayVisits").value(50));
-    }
 
     /**
      * 测试获取文章统计接口

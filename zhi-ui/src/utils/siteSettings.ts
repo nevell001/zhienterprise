@@ -37,11 +37,10 @@ export async function initSiteSettings(): Promise<void> {
 
     // 获取站点个性化设置（silent: 无权限时不弹通知，站点前台有自己的公开设置接口）
     const silentCfg = { silent: true }
-    const [themeColor, customLogo, logoUrl, sidebarStyle, customCss] = await Promise.all([
+    const [themeColor, customLogo, logoUrl, customCss] = await Promise.all([
       getConfigKey('theme_color', silentCfg).catch(() => ({})),
       getConfigKey('site_logo', silentCfg).catch(() => ({})),
       getConfigKey('blog_avatar', silentCfg).catch(() => ({})),
-      getConfigKey('sidebar_style', silentCfg).catch(() => ({})),
       getConfigKey('custom_css', silentCfg).catch(() => ({}))
     ])
 
@@ -58,12 +57,6 @@ export async function initSiteSettings(): Promise<void> {
     const effectiveLogo = readConfigValue(customLogo) || readConfigValue(logoUrl)
     if (effectiveLogo) {
       applyLogo(effectiveLogo)
-    }
-
-    // 应用侧边栏样式
-    const sidebarStyleValue = readConfigValue(sidebarStyle)
-    if (sidebarStyleValue) {
-      applySidebarStyle(sidebarStyleValue)
     }
 
     // 应用自定义CSS
@@ -89,26 +82,6 @@ function applyLogo(logoUrl: string): void {
     imgElement.style.height = '32px' // 设置合适的高度
     imgElement.style.width = 'auto' // 自动宽度
   })
-}
-
-/**
- * 应用侧边栏样式
- * @param style 侧边栏样式 (dark/light)
- */
-function applySidebarStyle(style: string): void {
-  const sidebarElement = document.querySelector('.sidebar-container')
-  if (sidebarElement) {
-    if (style === 'dark') {
-      sidebarElement.classList.add('theme-dark')
-      sidebarElement.classList.remove('theme-light')
-    } else {
-      sidebarElement.classList.add('theme-light')
-      sidebarElement.classList.remove('theme-dark')
-    }
-
-    const settingsStore = useSettingsStore()
-    settingsStore.changeSetting({ key: 'sideTheme', value: `theme-${style}` })
-  }
 }
 
 /**

@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import com.zhi.common.annotation.Anonymous;
+import com.zhi.common.annotation.RepeatSubmit;
 import com.zhi.common.utils.SiteSwitchUtils;
 import com.zhi.common.utils.SecurityUtils;
 import com.zhi.common.utils.ip.IpUtils;
@@ -112,59 +113,6 @@ public class FrontController extends BaseController
     private ISysConfigService sysConfigService;
 
     /**
-     * 获取站点设置（前台用）
-     */
-    @Anonymous
-    @GetMapping("/setting")
-    public AjaxResult getSettings()
-    {
-        // 创建一个Map来存储所有设置项，键为configKey，值为configValue
-        Map<String, Object> settingsMap = new HashMap<>();
-
-        try {
-            // 与 /common/site/setting 同口径：zhi_setting（站点设置）优先，sys_config 仅补缺
-            List<SysConfig> configList = null;
-            try {
-                configList = sysConfigService.selectConfigList(new SysConfig());
-            } catch (Exception e) {
-                log.debug("sys_config表查询失败: {}", e.getMessage());
-            }
-
-            // 1) zhi_setting 表优先（后台「站点设置」配置的数据）
-            Setting setting = new Setting();
-            setting.setDelFlag("0"); // 只查询未删除的设置
-            List<Setting> siteSettingList = settingService.selectSettingList(setting);
-            if (siteSettingList != null) {
-                for (Setting item : siteSettingList) {
-                    // 空值视为未配置，留给 sys_config 补缺或走默认值（与 /common/site/setting 同口径）
-                    if (isConfigKey(item.getSettingKey())
-                            && item.getSettingValue() != null && !item.getSettingValue().trim().isEmpty()) {
-                        putConvertedSetting(settingsMap, item.getSettingKey(), item.getSettingValue());
-                    }
-                }
-            }
-
-            // 2) sys_config 表只补 zhi_setting 没有的键（仅白名单内）
-            for (SysConfig config : configList != null ? configList : java.util.Collections.<SysConfig>emptyList()) {
-                if (isConfigKey(config.getConfigKey()) && !settingsMap.containsKey(config.getConfigKey())) {
-                    putConvertedSetting(settingsMap, config.getConfigKey(), config.getConfigValue());
-                }
-            }
-
-            // 确保必要的设置项都有默认值
-            applyDefaultSettings(settingsMap);
-
-        } catch (Exception e) {
-            log.error("获取站点设置出错: {}", e.getMessage(), e);
-
-            // 如果出错，返回默认设置
-            applyDefaultSettings(settingsMap);
-        }
-
-        return success(settingsMap);
-    }
-
-    /**
      * 获取前台公开展示的统计概览（匿名可访问）
      *
      * <p>只返回站点内容维度的公开计数（已发布文章/分类/标签/已通过评论/总浏览量），
@@ -198,83 +146,6 @@ public class FrontController extends BaseController
         data.put("viewCount", totalViews);
 
         return success(data);
-    }
-
-    /**
-     * 将设置项做类型转换后放入Map（布尔值、头像URL特殊处理）
-     */
-    private void putConvertedSetting(Map<String, Object> settingsMap, String key, String value) {
-        if (key == null) {
-            return;
-        }
-
-        // 处理特殊类型转换
-        Object convertedValue = value;
-
-        // 布尔值转换
-        if ("true".equals(value)) {
-            convertedValue = true;
-        } else if ("false".equals(value)) {
-            convertedValue = false;
-        }
-
-        // 头像URL特殊处理
-        if ("blog_avatar".equals(key) && value != null && !value.isEmpty()) {
-            // 如果是完整的HTTP URL，转换为相对路径
-            if (value.startsWith("http")) {
-                try {
-                    java.net.URL url = new java.net.URL(value);
-                    String path = url.getPath();
-                    if (path.startsWith("/profile/")) {
-                        convertedValue = path; // 保留/profile/开头的相对路径
-                    } else {
-                        convertedValue = value; // 其他情况保持原样
-                    }
-                } catch (Exception e) {
-                    convertedValue = value; // 转换失败保持原样
-                }
-            } else if (!value.startsWith("data:") && !value.startsWith("/")) {
-                convertedValue = "/" + value; // 添加前导斜杠
-            }
-        }
-
-        settingsMap.put(key, convertedValue);
-    }
-
-    /**
-     * 确保必要的设置项都有默认值
-     */
-    private void applyDefaultSettings(Map<String, Object> settingsMap) {
-        setDefaultSetting(settingsMap, "blog_avatar", "");
-        setDefaultSetting(settingsMap, "blog_name", "知企建站系统");
-        setDefaultSetting(settingsMap, "blog_desc", "欢迎来到我的站点");
-        setDefaultSetting(settingsMap, "contact_email", "");
-        // 与前端 store、SQL 种子、FrontSettingController 同口径：缺省即区块化企业首页
-        setDefaultSetting(settingsMap, "home_layout", "business");
-    }
-
-    /**
-     * 判断键是否在白名单内
-     */
-    private boolean isConfigKey(String key) {
-        if (key == null) {
-            return false;
-        }
-        for (String configKey : FrontConfigKeys.CONFIG_KEYS) {
-            if (configKey.equals(key)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * 设置默认值
-     */
-    private void setDefaultSetting(Map<String, Object> settingsMap, String key, String defaultValue) {
-        if (!settingsMap.containsKey(key) || settingsMap.get(key) == null || "".equals(settingsMap.get(key))) {
-            settingsMap.put(key, defaultValue);
-        }
     }
 
     /**
@@ -725,6 +596,7 @@ public class FrontController extends BaseController
      */
     @Anonymous
     @RateLimiter(key = "zhi:comment:", time = 60, count = 10, limitType = LimitType.IP)
+    @RepeatSubmit
     @PostMapping("/comment")
     public AjaxResult addComment(@RequestBody Comment comment)
     {

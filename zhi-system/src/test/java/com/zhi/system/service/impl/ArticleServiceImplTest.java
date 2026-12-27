@@ -6,7 +6,6 @@ import com.zhi.system.mapper.ArticleMapper;
 import com.zhi.system.mapper.ArticleRevisionMapper;
 import com.zhi.system.mapper.ArticleTagMapper;
 import com.zhi.system.mapper.TagMapper;
-import com.zhi.system.service.IArticleTagService;
 import com.zhi.common.core.redis.RedisCache;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,9 +53,6 @@ class ArticleServiceImplTest {
 
     @Mock
     private TagMapper tagMapper;
-
-    @Mock
-    private IArticleTagService articleTagService;
 
     @Mock
     private RedisCache redisCache;
