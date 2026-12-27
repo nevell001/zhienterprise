@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zhi.system.mapper.EmailLogMapper">
+
+    <resultMap type="EmailLog" id="EmailLogResult">
+        <result property="id"    column="id"    />
+        <result property="recipient"    column="recipient"    />
+        <result property="subject"    column="subject"    />
+        <result property="content"    column="content"    />
+        <result property="template"    column="template"    />
+        <result property="status"    column="status"    />
+        <result property="error"    column="error"    />
+        <result property="retryCount"    column="retry_count"    />
+        <result property="sendTime"    column="send_time"    />
+        <result property="createTime"    column="create_time"    />
+    </resultMap>
+
+    <insert id="insertEmailLog" parameterType="EmailLog" useGeneratedKeys="true" keyProperty="id">
+        insert into zhi_email_log (recipient, subject, content, template, status, error, retry_count, send_time, create_time)
+        values (#{recipient}, #{subject}, #{content}, #{template}, #{status}, #{error}, #{retryCount}, #{sendTime}, NOW())
+    </insert>
+
+    <select id="selectRetryableNotifyLogs" resultMap="EmailLogResult">
+        select id, recipient, subject, content, template, status, error, retry_count, send_time, create_time
+        from zhi_email_log
+        where status = '0' and template = 'notify' and retry_count &lt; #{maxRetry}
+        order by id asc
+    </select>
+
+    <update id="updateRetryResult">
+        update zhi_email_log
+        set status = #{status},
+            error = #{error},
+            retry_count = #{retryCount},
+            send_time = case when #{status} = '1' then NOW() else send_time end
+        where id = #{id}
+    </update>
+
+</mapper>

@@ -73,6 +73,13 @@ public interface IEmailService
     boolean sendNotificationMail(String email, String subject, String content);
 
     /**
+     * 重试失败的通知邮件（定时任务调用；验证码邮件有时效性，不重试）
+     *
+     * @return 本次实际重试的条数
+     */
+    int retryFailedNotifyMails();
+
+    /**
      * 检查邮箱频率限制
      *
      * @param email 邮箱地址

@@ -856,6 +856,74 @@
               </el-button>
               <el-button :loading="mailTesting" @click="handleTestMail">测试连接</el-button>
             </el-form-item>
+
+            <el-divider content-position="left">
+              邮件模板（正文可自定义，占位符自动替换）
+            </el-divider>
+            <el-form-item label="验证码模板">
+              <el-input
+                v-model="settingsMap.mail_template_verify_code"
+                type="textarea"
+                :rows="3"
+                :maxlength="1000"
+                placeholder="您的验证码是：{code}\n有效期：{expire} 分钟\n请勿将验证码告诉他人。"
+              />
+              <div class="setting-tip">
+                占位符：{code} 验证码、{expire} 有效分钟数、{site_name}
+                站点名称；留空回退内置默认文案
+              </div>
+            </el-form-item>
+            <el-form-item label="评论通知模板">
+              <el-input
+                v-model="settingsMap.mail_template_comment_notify"
+                type="textarea"
+                :rows="3"
+                :maxlength="1000"
+                placeholder="{sender} 评论了你的文章《{article_title}》：\n{content}"
+              />
+              <div class="setting-tip">
+                占位符：{sender} 评论者、{article_title} 文章标题、{content} 评论内容、{site_name}
+                站点名称
+              </div>
+            </el-form-item>
+            <el-form-item label="回复通知模板">
+              <el-input
+                v-model="settingsMap.mail_template_reply_notify"
+                type="textarea"
+                :rows="3"
+                :maxlength="1000"
+                placeholder="{sender} 回复了你的评论：\n{content}"
+              />
+              <div class="setting-tip">
+                占位符：{sender} 回复者、{content} 回复内容、{site_name} 站点名称
+              </div>
+            </el-form-item>
+            <el-form-item label="审核结果模板">
+              <el-input
+                v-model="settingsMap.mail_template_audit_notify"
+                type="textarea"
+                :rows="3"
+                :maxlength="1000"
+                placeholder="你在《{article_title}》下的评论{content}"
+              />
+              <div class="setting-tip">
+                占位符：{article_title} 文章标题、{content} 评论摘要（含审核结果后缀）、{site_name}
+                站点名称
+              </div>
+            </el-form-item>
+            <el-form-item>
+              <el-button
+                type="primary"
+                plain
+                :loading="templateSaving"
+                @click="handleSaveMailTemplates"
+              >
+                保存邮件模板
+              </el-button>
+              <span class="setting-tip" style="margin: 0">
+                通知类邮件发送失败会记录到 zhi_email_log 并由后台任务自动重试（最多 3 次）
+              </span>
+            </el-form-item>
           </el-form>
         </el-tab-pane>
       </el-tabs>
@@ -1027,6 +1095,13 @@ const activeTab = ref('basic')
 /** 官网内容子标签：首页内容 / 荣誉与历程 / 联系与问答 / 页面文案 */
 const contentTab = ref('home')
 const settingsMap = ref<Record<string, any>>({})
+
+const MAIL_TEMPLATE_KEYS = [
+  'mail_template_verify_code',
+  'mail_template_comment_notify',
+  'mail_template_reply_notify',
+  'mail_template_audit_notify'
+] as const
 const originalSettings = ref<Record<string, any>>({})
 
 // 邮件服务（SMTP）配置：独立于通用设置，走专用接口，只写 blog_setting、不进 sys_config
@@ -1286,6 +1361,10 @@ const managedKeys = [
   'contact_phone',
   'contact_address',
   'site_template',
+  'mail_template_verify_code',
+  'mail_template_comment_notify',
+  'mail_template_reply_notify',
+  'mail_template_audit_notify',
   'site_metrics',
   'site_outcomes',
   'home_solutions',
@@ -1700,6 +1779,29 @@ async function handleSaveMail() {
     ElMessage.error(error?.msg || error?.message || '邮件配置保存失败')
   } finally {
     mailSaving.value = false
+  }
+}
+
+/** 保存邮件模板（独立于 SMTP 配置通道：逐键提交 zhi_setting 并清前台缓存） */
+const templateSaving = ref(false)
+const handleSaveMailTemplates = async () => {
+  templateSaving.value = true
+  try {
+    let saved = 0
+    for (const key of MAIL_TEMPLATE_KEYS) {
+      const value = String(settingsMap.value[key] ?? '').trim()
+      const response = await updateSettingValueByKey(key, value)
+      if (response?.code !== 200) {
+        throw new Error(`保存失败：${key}`)
+      }
+      saved++
+    }
+    clearSiteCache().catch(() => {})
+    ElMessage.success(`已保存 ${saved} 个邮件模板`)
+  } catch (error: any) {
+    ElMessage.error(`邮件模板保存失败: ${error?.message || '请稍后重试'}`)
+  } finally {
+    templateSaving.value = false
   }
 }
 

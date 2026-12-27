@@ -5,8 +5,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -19,6 +21,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import com.zhi.common.utils.SiteSwitchUtils;
 import com.zhi.common.utils.StringUtils;
 import com.zhi.common.utils.html.EscapeUtil;
+import com.zhi.common.utils.text.PlaceholderRenderer;
 import com.zhi.common.core.domain.entity.SysUser;
 import com.zhi.system.mapper.ArticleMapper;
 import com.zhi.system.mapper.CommentMapper;
@@ -209,10 +212,24 @@ public class CommentServiceImpl implements ICommentService
             notificationService.createNotification(notification);
             logger.info("评论通知已发送: recipientId={}, type={}, articleId={}", recipientId, type, comment.getArticleId());
 
-            // 邮件通知（受 email_notify_enabled 开关控制）
-            String mailBody = type.equals("reply")
-                    ? senderName + " 回复了你的评论：\n" + contentPreview
-                    : senderName + " 评论了你的文章《" + article.getTitle() + "》：\n" + contentPreview;
+            // 邮件通知（受 email_notify_enabled 开关控制；正文走可配置模板，
+            // 占位符 {sender}/{article_title}/{content}/{site_name}，后台「邮件服务」页签可改）
+            String mailBody;
+            Map<String, String> vars = new HashMap<>();
+            vars.put("sender", senderName);
+            vars.put("article_title", article.getTitle() == null ? "" : article.getTitle());
+            vars.put("content", contentPreview);
+            vars.put("site_name", readSiteName());
+            if (type.equals("reply"))
+            {
+                mailBody = renderMailTemplate("mail_template_reply_notify",
+                        "{sender} 回复了你的评论：\n{content}", vars);
+            }
+            else
+            {
+                mailBody = renderMailTemplate("mail_template_comment_notify",
+                        "{sender} 评论了你的文章《{article_title}》：\n{content}", vars);
+            }
             sendNotificationEmail(recipientId, title, mailBody);
         }
         catch (Exception e)
@@ -436,9 +453,14 @@ public class CommentServiceImpl implements ICommentService
             logger.info("审核结果通知已发送: recipientId={}, approved={}, commentId={}",
                     comment.getUserId(), approved, commentId);
 
-            // 邮件通知审核结果（受 email_notify_enabled 开关控制）
+            // 邮件通知审核结果（受 email_notify_enabled 开关控制；正文走可配置模板）
+            Map<String, String> auditVars = new HashMap<>();
+            auditVars.put("article_title", articleTitle);
+            auditVars.put("content", contentPreview);
+            auditVars.put("site_name", readSiteName());
             sendNotificationEmail(comment.getUserId(), title,
-                    "你在《" + articleTitle + "》下的评论" + contentPreview);
+                    renderMailTemplate("mail_template_audit_notify",
+                            "你在《{article_title}》下的评论{content}", auditVars));
         }
         catch (Exception e)
         {
@@ -515,6 +537,39 @@ public class CommentServiceImpl implements ICommentService
         catch (Exception e)
         {
             logger.warn("邮件通知发送失败: recipientId={}, error={}", recipientId, e.getMessage());
+        }
+    }
+
+    /** 渲染邮件模板：zhi_setting 的 mail_template_* 键，缺省/读取失败回退内置文案 */
+    private String renderMailTemplate(String key, String defaultBody, Map<String, String> vars)
+    {
+        String template = null;
+        try
+        {
+            template = settingService == null ? null : settingService.selectSettingValueByKey(key);
+        }
+        catch (Exception e)
+        {
+            logger.debug("读取邮件模板失败，回退内置文案: key={}", key);
+        }
+        if (StringUtils.isEmpty(template))
+        {
+            template = defaultBody;
+        }
+        return PlaceholderRenderer.render(template, vars);
+    }
+
+    private String readSiteName()
+    {
+        try
+        {
+            String name = settingService == null ? null
+                    : settingService.selectSettingValueByKey("blog_name");
+            return StringUtils.isEmpty(name) ? "知企建站系统" : name;
+        }
+        catch (Exception e)
+        {
+            return "知企建站系统";
         }
     }
 

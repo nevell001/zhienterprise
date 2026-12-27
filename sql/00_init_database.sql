@@ -995,9 +995,31 @@ DELETE FROM zhi_setting WHERE setting_key IN (
     'hot_article_count', 'recent_comment_count', 'greeting_message'
 );
 
+-- 邮件发送日志（可靠性：记录成功/失败，通知类失败自动重试）
+CREATE TABLE IF NOT EXISTS `zhi_email_log` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `recipient` varchar(255) NOT NULL COMMENT '收件邮箱',
+  `subject` varchar(200) DEFAULT NULL COMMENT '邮件主题',
+  `content` text COMMENT '邮件正文（重试时按此重发）',
+  `template` varchar(32) DEFAULT NULL COMMENT '邮件类型（verify_code=验证码 notify=通知）',
+  `status` char(1) DEFAULT '0' COMMENT '发送状态（0失败 1成功）',
+  `error` varchar(500) DEFAULT NULL COMMENT '失败原因',
+  `retry_count` int DEFAULT '0' COMMENT '重试次数',
+  `send_time` datetime DEFAULT NULL COMMENT '成功发送时间',
+  `create_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  KEY `idx_email_log_retry` (`status`, `retry_count`),
+  KEY `idx_email_log_recipient` (`recipient`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='邮件发送日志';
+
 -- SEO优化设置
 ('seo_title', '知企建站系统 - 企业官网建站平台', 'SEO标题', NOW(), NOW()),
 ('seo_description', '知企建站系统是面向企业的一站式官网建站平台，支持内容管理、产品与服务展示、SEO 优化与安全部署。', 'SEO描述', NOW(), NOW()),
+-- 邮件模板（占位符渲染，整行删除即回退内置默认文案）
+('mail_template_verify_code', '您的验证码是：{code}\n有效期：{expire} 分钟\n请勿将验证码告诉他人。', '验证码邮件正文模板（{code}/{expire}/{site_name}）', NOW(), NOW()),
+('mail_template_comment_notify', '{sender} 评论了你的文章《{article_title}》：\n{content}', '评论通知邮件正文模板（{sender}/{article_title}/{content}/{site_name}）', NOW(), NOW()),
+('mail_template_reply_notify', '{sender} 回复了你的评论：\n{content}', '回复通知邮件正文模板（{sender}/{content}/{site_name}）', NOW(), NOW()),
+('mail_template_audit_notify', '你在《{article_title}》下的评论{content}', '审核结果邮件正文模板（{article_title}/{content}/{site_name}）', NOW(), NOW()),
 ('seo_canonical_url', '', '规范URL（留空则用当前访问域名）', NOW(), NOW()),
 ('seo_robots', 'index,follow', 'Robots规则', NOW(), NOW()),
 ('seo_favicon', '/favicon.ico', '网站图标', NOW(), NOW());

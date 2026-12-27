@@ -3,9 +3,13 @@ package com.zhi.system.service.impl;
 import com.zhi.common.config.EmailCodeConfig;
 import com.zhi.common.utils.ModernDateUtils;
 import com.zhi.common.utils.StringUtils;
+import com.zhi.common.utils.text.PlaceholderRenderer;
 import com.zhi.system.domain.EmailCode;
+import com.zhi.system.domain.EmailLog;
 import com.zhi.system.mapper.EmailCodeMapper;
+import com.zhi.system.mapper.EmailLogMapper;
 import com.zhi.system.service.IEmailService;
+import com.zhi.system.service.ISettingService;
 import com.zhi.system.service.MailConfigService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,6 +21,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.TimeUnit;
 
@@ -54,6 +61,18 @@ public class EmailServiceImpl implements IEmailService
 
     @Autowired
     private RedisTemplate<String, Object> redisTemplate;
+
+    @Autowired
+    private EmailLogMapper emailLogMapper;
+
+    @Autowired(required = false)
+    private ISettingService settingService;
+
+    /** 邮件模板设置键 */
+    public static final String KEY_MAIL_TEMPLATE_VERIFY_CODE = "mail_template_verify_code";
+
+    /** 验证码邮件最大重试次数不适用：验证码有时效性，失败不重试 */
+    public static final int NOTIFY_MAX_RETRY = 3;
 
     /**
      * 发送注册验证码
@@ -94,6 +113,14 @@ public class EmailServiceImpl implements IEmailService
     @Override
     public boolean sendNotificationMail(String email, String subject, String content)
     {
+        boolean success = doSend(email, subject, content);
+        recordEmailLog(email, subject, content, EmailLog.TEMPLATE_NOTIFY, success, null);
+        return success;
+    }
+
+    /** 实际投递（不发日志），供发送与失败重试共用 */
+    private boolean doSend(String email, String subject, String content)
+    {
         if (StringUtils.isEmpty(email))
         {
             return false;
@@ -119,6 +146,73 @@ public class EmailServiceImpl implements IEmailService
             log.error("通知邮件发送失败：email={}, subject={}, error={}", email, subject, e.getMessage());
             return false;
         }
+    }
+
+    /** 记录发送日志（失败时留存正文供重试） */
+    private void recordEmailLog(String email, String subject, String content, String template,
+            boolean success, String error)
+    {
+        try
+        {
+            EmailLog entry = new EmailLog();
+            entry.setRecipient(email);
+            entry.setSubject(subject);
+            // 通知类失败邮件需要留正文供重试；成功或验证码邮件不落正文，减小日志表体积
+            if (!success && EmailLog.TEMPLATE_NOTIFY.equals(template))
+            {
+                entry.setContent(content);
+            }
+            entry.setTemplate(template);
+            entry.setStatus(success ? EmailLog.STATUS_SUCCESS : EmailLog.STATUS_FAILED);
+            // 失败原因截断到 500（对齐 zhi_email_log.error 列宽）
+            entry.setError(success ? null
+                    : (error == null ? null : (error.length() > 500 ? error.substring(0, 500) : error)));
+            entry.setRetryCount(0);
+            if (success)
+            {
+                entry.setSendTime(ModernDateUtils.now());
+            }
+            emailLogMapper.insertEmailLog(entry);
+        }
+        catch (Exception logError)
+        {
+            // 日志失败不能影响主流程
+            log.warn("邮件发送日志写入失败: email={}, error={}", email, logError.getMessage());
+        }
+    }
+
+    /**
+     * 重试失败的通知邮件（定时任务调用）：每次重试计数 +1，成功置为已发送，
+     * 超过 {@link #NOTIFY_MAX_RETRY} 次不再重试（避免死信无限堆积）。
+     *
+     * @return 本次实际重试的条数
+     */
+    @Override
+    public int retryFailedNotifyMails()
+    {
+        List<EmailLog> failed = emailLogMapper.selectRetryableNotifyLogs(NOTIFY_MAX_RETRY);
+        if (failed.isEmpty())
+        {
+            return 0;
+        }
+        if (!mailConfigService.isReady())
+        {
+            log.debug("邮件重试跳过：未配置或未启用邮件服务");
+            return 0;
+        }
+        int retried = 0;
+        for (EmailLog entry : failed)
+        {
+            boolean success = doSend(entry.getRecipient(), entry.getSubject(), entry.getContent());
+            int nextRetry = (entry.getRetryCount() == null ? 0 : entry.getRetryCount()) + 1;
+            emailLogMapper.updateRetryResult(entry.getId(),
+                    success ? EmailLog.STATUS_SUCCESS : EmailLog.STATUS_FAILED,
+                    success ? null : "重试发送失败", nextRetry);
+            retried++;
+            log.info("通知邮件重试{}：id={}, email={}, 第{}次",
+                    success ? "成功" : "失败", entry.getId(), entry.getRecipient(), nextRetry);
+        }
+        return retried;
     }
 
     /**
@@ -188,20 +282,30 @@ public class EmailServiceImpl implements IEmailService
                 return true;
             }
 
-            // 生产环境：发送邮件
+            // 生产环境：发送邮件（正文走可配置模板，占位符 {code}/{expire}/{site_name}）
             if (mailConfigService.isReady())
             {
+                String body = renderVerifyCodeTemplate(code);
+                String fullSubject = subject + " - 验证码";
                 SimpleMailMessage message = new SimpleMailMessage();
                 message.setFrom(mailConfigService.getFrom());
                 message.setTo(email);
-                message.setSubject(subject + " - 验证码");
-                message.setText("您的验证码是：" + code + "\n" +
-                        "有效期：" + emailCodeConfig.getExpireMinutes() + " 分钟\n" +
-                        "请勿将验证码告诉他人。");
+                message.setSubject(fullSubject);
+                message.setText(body);
 
-                mailConfigService.getSender().send(message);
-                log.info("验证码邮件发送成功：email={}, type={}", email, codeType);
-                return true;
+                try
+                {
+                    mailConfigService.getSender().send(message);
+                    recordEmailLog(email, fullSubject, null, EmailLog.TEMPLATE_VERIFY_CODE, true, null);
+                    log.info("验证码邮件发送成功：email={}, type={}", email, codeType);
+                    return true;
+                }
+                catch (Exception sendError)
+                {
+                    recordEmailLog(email, fullSubject, null, EmailLog.TEMPLATE_VERIFY_CODE, false,
+                            sendError.getMessage());
+                    throw sendError;
+                }
             }
             else
             {
@@ -385,6 +489,44 @@ public class EmailServiceImpl implements IEmailService
      * @param ipAddress IP地址
      * @return true=允许发送, false=频率限制
      */
+    /** 渲染验证码邮件正文：zhi_setting 的 mail_template_verify_code，缺省回退内置文案 */
+    private String renderVerifyCodeTemplate(String code)
+    {
+        String template = null;
+        try
+        {
+            template = settingService == null ? null
+                    : settingService.selectSettingValueByKey(KEY_MAIL_TEMPLATE_VERIFY_CODE);
+        }
+        catch (Exception e)
+        {
+            log.debug("读取验证码邮件模板失败，回退内置文案: {}", e.getMessage());
+        }
+        if (StringUtils.isEmpty(template))
+        {
+            template = "您的验证码是：{code}\n有效期：{expire} 分钟\n请勿将验证码告诉他人。";
+        }
+        Map<String, String> vars = new HashMap<>();
+        vars.put("code", code);
+        vars.put("expire", String.valueOf(emailCodeConfig.getExpireMinutes()));
+        vars.put("site_name", readSiteName());
+        return PlaceholderRenderer.render(template, vars);
+    }
+
+    private String readSiteName()
+    {
+        try
+        {
+            String name = settingService == null ? null
+                    : settingService.selectSettingValueByKey("blog_name");
+            return StringUtils.isEmpty(name) ? "知企建站系统" : name;
+        }
+        catch (Exception e)
+        {
+            return "知企建站系统";
+        }
+    }
+
     @Override
     public boolean checkIpRateLimit(String ipAddress)
     {
