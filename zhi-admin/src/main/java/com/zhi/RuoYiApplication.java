@@ -21,6 +21,7 @@ import com.zhi.common.config.ImageCompressConfig;
 @ComponentScan(basePackages = {"com.zhi", "com.zhi.system.controller"})
 @EnableConfigurationProperties({ImageCompressConfig.class})
 @org.springframework.scheduling.annotation.EnableScheduling
+@org.springframework.scheduling.annotation.EnableAsync
 public class RuoYiApplication
 {
     public static void main(String[] args)

@@ -1,7 +1,7 @@
 import { getConfigKey } from '@/api/system/config'
 import { useSettingsStore } from '@/stores/settings'
 import { handleThemeStyle } from '@/utils/theme'
-import { getToken } from '@/utils/auth'
+import { getAuthHint } from '@/utils/auth'
 import { normalizeUploadUrl } from '@/utils/uploadUrl'
 
 /**
@@ -30,7 +30,7 @@ export function readConfigValue(response: unknown): string {
 export async function initSiteSettings(): Promise<void> {
   try {
     // 检查是否有token，只有有token时才发起API请求
-    if (!getToken()) {
+    if (!getAuthHint()) {
       // 未登录状态，使用默认配置，不发起API请求
       return
     }

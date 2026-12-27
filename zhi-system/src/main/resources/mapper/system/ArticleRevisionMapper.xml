@@ -26,6 +26,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="specTable"      column="spec_table"      />
         <result property="gallery"        column="gallery"         />
         <result property="processSteps"   column="process_steps"   />
+        <result property="tagIds"         column="tag_ids"         />
         <result property="status"         column="status"          />
         <result property="isTop"          column="is_top"          />
         <result property="isRecommend"    column="is_recommend"    />
@@ -38,7 +39,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         id, article_id, revision_no, title, summary, content, content_md, format, cover_url,
         category_id, article_type, industry, scenario, seo_title, seo_keywords, seo_description,
         slug, selling_points, spec_table, gallery, process_steps, status, is_top, is_recommend,
-        editor_id, editor_name, create_time
+        tag_ids, editor_id, editor_name, create_time
     </sql>
 
     <!-- 列表不返回正文大字段，避免打开抽屉时拉取几十份全文 -->
@@ -68,13 +69,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         insert into zhi_article_revision
         (article_id, revision_no, title, summary, content, content_md, format, cover_url, category_id,
          article_type, industry, scenario, seo_title, seo_keywords, seo_description, slug,
-         selling_points, spec_table, gallery, process_steps, status, is_top, is_recommend,
+         selling_points, spec_table, gallery, process_steps, tag_ids, status, is_top, is_recommend,
          editor_id, editor_name, create_time)
         values
         (#{articleId}, #{revisionNo}, #{title}, #{summary}, #{content}, #{contentMd}, #{format},
          #{coverUrl}, #{categoryId}, #{articleType}, #{industry}, #{scenario}, #{seoTitle},
          #{seoKeywords}, #{seoDescription}, #{slug}, #{sellingPoints}, #{specTable}, #{gallery},
-         #{processSteps}, #{status}, #{isTop}, #{isRecommend}, #{editorId}, #{editorName}, #{createTime})
+         #{processSteps}, #{tagIds}, #{status}, #{isTop}, #{isRecommend}, #{editorId}, #{editorName}, #{createTime})
     </insert>
 
     <delete id="deleteRevisionsUpTo">
@@ -89,4 +90,30 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{id}
         </foreach>
     </delete>
+
+    <!-- 单个文件是否被历史版本引用（历史版本里只改了正文/封面等，旧图片可能不再出现在当前文章中） -->
+    <select id="selectMediaReferences" resultType="MediaReference">
+        SELECT 'article_revision' AS reference_type, id AS reference_id, title AS reference_title
+        FROM zhi_article_revision
+        WHERE content LIKE CONCAT('%', #{keyword}, '%')
+           OR content_md LIKE CONCAT('%', #{keyword}, '%')
+           OR cover_url LIKE CONCAT('%', #{keyword}, '%')
+           OR gallery LIKE CONCAT('%', #{keyword}, '%')
+           OR selling_points LIKE CONCAT('%', #{keyword}, '%')
+           OR spec_table LIKE CONCAT('%', #{keyword}, '%')
+        ORDER BY id DESC
+        LIMIT 100
+    </select>
+
+    <!-- 媒体引用批量扫描：一次读一批历史版本快照文本，由服务层统一匹配多个文件名 -->
+    <select id="selectMediaReferenceSources" resultType="MediaReferenceSource">
+        SELECT 'article_revision' AS reference_type, id AS reference_id, title AS reference_title,
+               CONCAT_WS(CHAR(10), content, content_md, cover_url, gallery, selling_points, spec_table) AS text
+        FROM zhi_article_revision
+        <where>
+            <if test="maxId != null">and id &lt; #{maxId}</if>
+        </where>
+        ORDER BY id DESC
+        LIMIT #{limit}
+    </select>
 </mapper>

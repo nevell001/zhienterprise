@@ -25,17 +25,39 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectRetryableNotifyLogs" resultMap="EmailLogResult">
         select id, recipient, subject, content, template, status, error, retry_count, send_time, create_time
         from zhi_email_log
-        where status = '0' and template = 'notify' and retry_count &lt; #{maxRetry}
+        where template = 'notify' and IFNULL(retry_count, 0) &lt; #{maxRetry}
+          and (status = '0'
+               or (status = '2' and claim_time &lt; DATE_SUB(NOW(), INTERVAL 15 MINUTE)))
         order by id asc
+        limit #{limit}
     </select>
 
-    <update id="updateRetryResult">
+    <!-- 原子认领：多实例/重叠调度下只有一个执行者能从“可重试”改成“发送中”并占用一次重试次数 -->
+    <update id="claimRetry">
+        update zhi_email_log
+        set status = '2',
+            claim_time = NOW(),
+            retry_count = IFNULL(retry_count, 0) + 1,
+            error = '发送中'
+        where id = #{id}
+          and template = 'notify'
+          and IFNULL(retry_count, 0) &lt; #{maxRetry}
+          and (status = '0'
+               or (status = '2' and claim_time &lt; DATE_SUB(NOW(), INTERVAL 15 MINUTE)))
+    </update>
+
+    <update id="finishRetry">
         update zhi_email_log
         set status = #{status},
             error = #{error},
-            retry_count = #{retryCount},
+            claim_time = NULL,
             send_time = case when #{status} = '1' then NOW() else send_time end
-        where id = #{id}
+        where id = #{id} and status = '2'
     </update>
+
+    <delete id="deleteLogsBefore">
+        delete from zhi_email_log
+        where create_time &lt; DATE_SUB(NOW(), INTERVAL #{days} DAY)
+    </delete>
 
 </mapper>

@@ -35,11 +35,14 @@ public class CacheCleanupInitializer implements ApplicationRunner
 
             int clearedCount = 0;
 
-            // 清除所有站点相关缓存
+            // 只清内容缓存命名空间：不能清 zhi:*，那会连带清掉尚未落库的浏览量缓冲、
+            // 24h 去重以及限流/冷却键（重启不应造成计数或安全限制丢失）
             try {
-                unifiedCacheManager.deleteByPattern("zhi:*");
+                unifiedCacheManager.deleteByPattern("sitecache:*");
+                unifiedCacheManager.delete(com.zhi.common.constant.CacheConstants.SETTINGS_ALL);
+                unifiedCacheManager.delete(com.zhi.common.constant.CacheConstants.FRIEND_LINK_LIST);
                 clearedCount++;
-                log.info("✓ 已清除所有站点缓存 (zhi:*)");
+                log.info("✓ 已清除内容/设置/友链缓存 (sitecache:* 等)");
             } catch (Exception e) {
                 log.warn("清除站点缓存失败: {}", e.getMessage());
             }

@@ -46,6 +46,16 @@ describe('TemplateShowcase 行业模板大图卡片', () => {
     expect(otherBtn!.attributes('data-disabled')).toBe('false')
   })
 
+  it('保存中时所有模板切换按钮都禁用，避免并发提交', () => {
+    const wrapper = mount(TemplateShowcase, {
+      props: { modelValue: 'consult', disabled: true },
+      global: { stubs }
+    })
+    const useButtons = wrapper.findAll('button').filter(b => b.text().includes('使用此模板'))
+    expect(useButtons.length).toBe(SITE_TEMPLATES.length)
+    expect(useButtons.every(b => b.attributes('data-disabled') === 'true')).toBe(true)
+  })
+
   it('大图标题仅放行换行与行内强调标签（与前台 Hero 同一消毒口径）', () => {
     const wrapper = mountShowcase()
     const titles = wrapper.findAll('.shot-title')

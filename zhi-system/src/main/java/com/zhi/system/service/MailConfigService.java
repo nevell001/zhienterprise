@@ -13,7 +13,9 @@ import org.springframework.stereotype.Service;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Properties;
+import com.zhi.common.exception.ServiceException;
 
 /**
  * 邮件服务配置：站点设置里配置的 SMTP 覆盖环境变量，保存后热更新到活的 {@link JavaMailSenderImpl}，无需重启。
@@ -149,9 +151,23 @@ public class MailConfigService
      */
     public Map<String, Object> save(MailConfigForm form)
     {
-        upsert(KEY_HOST, form.getHost() == null ? "" : form.getHost().trim());
+        String newHost = form.getHost() == null ? "" : form.getHost().trim();
+        String newUsername = form.getUsername() == null ? "" : form.getUsername().trim();
+        String currentHost = valueOrEmpty(effective(KEY_HOST, baselineHost));
+        String currentUsername = valueOrEmpty(effective(KEY_USERNAME, baselineUsername));
+        String currentPassword = valueOrEmpty(effective(KEY_PASSWORD, baselinePassword));
+        // 密码与 host/username 绑定：换了 SMTP 目标却沿用旧密码，等于把邮箱授权码
+        // 交给新主机（恶意设置编辑者可借此把已存凭据发往自控服务器）
+        if (StringUtils.isEmpty(form.getPassword())
+                && StringUtils.isNotEmpty(currentPassword)
+                && StringUtils.isNotEmpty(newHost)
+                && (!Objects.equals(newHost, currentHost) || !Objects.equals(newUsername, currentUsername)))
+        {
+            throw new ServiceException("修改 SMTP 主机或用户名时必须重新填写邮箱密码/授权码");
+        }
+        upsert(KEY_HOST, newHost);
         upsert(KEY_PORT, form.getPort() == null ? "" : String.valueOf(form.getPort()).trim());
-        upsert(KEY_USERNAME, form.getUsername() == null ? "" : form.getUsername().trim());
+        upsert(KEY_USERNAME, newUsername);
         if (StringUtils.isNotEmpty(form.getPassword()))
         {
             // 仅在提交了新密码时更新，空值保留原密码
@@ -208,14 +224,25 @@ public class MailConfigService
     {
         // 先归一化再取值：实参会被提前求值，`form != null && ...` 的短路保护不住后面的 form.getX()
         MailConfigForm form = request == null ? new MailConfigForm() : request;
-        String host = pick(StringUtils.isNotEmpty(form.getHost()), form.getHost(),
-                effective(KEY_HOST, baselineHost));
+        String formHost = form.getHost() == null ? "" : form.getHost().trim();
+        String formUsername = form.getUsername() == null ? "" : form.getUsername().trim();
+        String currentHost = valueOrEmpty(effective(KEY_HOST, baselineHost));
+        String currentUsername = valueOrEmpty(effective(KEY_USERNAME, baselineUsername));
+        String currentPassword = valueOrEmpty(effective(KEY_PASSWORD, baselinePassword));
+        String host = pick(StringUtils.isNotEmpty(formHost), formHost, currentHost);
         int port = form.getPort() != null ? form.getPort() : effectivePort();
-        String username = pick(StringUtils.isNotEmpty(form.getUsername()), form.getUsername(),
-                effective(KEY_USERNAME, baselineUsername));
+        String username = pick(StringUtils.isNotEmpty(formUsername), formUsername, currentUsername);
+        // 同 save：换了主机/用户名但密码留空时绝不能拿已存密码去认证新目标
+        if (StringUtils.isEmpty(form.getPassword())
+                && StringUtils.isNotEmpty(currentPassword)
+                && StringUtils.isNotEmpty(host)
+                && (!Objects.equals(host, currentHost) || !Objects.equals(username, currentUsername)))
+        {
+            return "修改 SMTP 主机或用户名时必须重新填写邮箱密码/授权码";
+        }
         // 密码：表单填了就测填的，否则用已保存/环境变量里的
         String password = StringUtils.isNotEmpty(form.getPassword())
-                ? form.getPassword() : effective(KEY_PASSWORD, baselinePassword);
+                ? form.getPassword() : currentPassword;
         boolean ssl = form.getSsl() != null ? form.getSsl() : effectiveSwitch(KEY_SSL, baselineSsl);
         boolean starttls = starttlsOf(ssl, form.getStarttls() != null
                 ? form.getStarttls() : effectiveSwitch(KEY_STARTTLS, baselineStarttls));
@@ -253,6 +280,11 @@ public class MailConfigService
     private static String pick(boolean useValue, String value, String fallback)
     {
         return useValue ? value : fallback;
+    }
+
+    private static String valueOrEmpty(String value)
+    {
+        return value == null ? "" : value;
     }
 
     /** 取异常链最底层、最有信息量的报错；连接类失败给出常见成因提示 */

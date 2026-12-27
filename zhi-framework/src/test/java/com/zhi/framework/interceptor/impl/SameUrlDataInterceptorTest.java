@@ -18,6 +18,7 @@ import com.zhi.common.annotation.RepeatSubmit;
 import com.zhi.common.cache.UnifiedCacheManager;
 import com.zhi.common.constant.CacheConstants;
 import com.zhi.common.filter.RepeatedlyRequestWrapper;
+import com.zhi.common.utils.ip.IpUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.never;
@@ -27,7 +28,8 @@ import static org.mockito.Mockito.verify;
  * 同 URL 同参数防重复提交单元测试。
  *
  * <p>判定依据是「请求体/参数指纹 + 间隔时间」：命中重复要拒绝且**不能**续期缓存窗口
- * （否则连续重复提交会被无限延长），文章 JSON 接口则整体绕过（读请求体会干扰 Jackson 解析）。</p>
+ * （否则连续重复提交会被无限延长）。JSON 请求的请求体由 RepeatableFilter 的可重复读包装提供，
+ * 文章接口同样参与检查，不能再靠 URL 白名单绕过。</p>
  */
 class SameUrlDataInterceptorTest
 {
@@ -49,6 +51,12 @@ class SameUrlDataInterceptorTest
     private final SameUrlDataInterceptor interceptor = new SameUrlDataInterceptor();
 
     private final UnifiedCacheManager cacheManager = Mockito.mock(UnifiedCacheManager.class);
+
+    /** 匿名请求没有 Authorization 头，键里带客户端 IP，避免不同访客互相误判 */
+    private static String keyFor(MockHttpServletRequest request, String url)
+    {
+        return CacheConstants.REPEAT_SUBMIT_KEY + url + "ip:" + IpUtils.getIpAddr(request);
+    }
 
     @BeforeEach
     void setUp()
@@ -88,7 +96,7 @@ class SameUrlDataInterceptorTest
         ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Object> value = ArgumentCaptor.forClass(Object.class);
         verify(cacheManager).set(key.capture(), value.capture(), Mockito.eq(10000L), Mockito.eq(TimeUnit.MILLISECONDS));
-        assertThat(key.getValue()).isEqualTo(CacheConstants.REPEAT_SUBMIT_KEY + "/system/user");
+        assertThat(key.getValue()).isEqualTo(keyFor(request, "/system/user"));
         assertThat(value.getValue().toString()).contains("system/user").contains("userName");
     }
 
@@ -98,8 +106,8 @@ class SameUrlDataInterceptorTest
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/system/user");
         request.addParameter("userName", "zhangsan");
         String fingerprint = com.alibaba.fastjson2.JSON.toJSONString(request.getParameterMap());
-        preloadCache(CacheConstants.REPEAT_SUBMIT_KEY + "/system/user", "/system/user", fingerprint,
-                System.currentTimeMillis());
+        preloadCache(keyFor(request, "/system/user"), "/system/user", fingerprint,
+            System.currentTimeMillis());
 
         assertThat(interceptor.isRepeatSubmit(request, annotation())).isTrue();
         verify(cacheManager, never()).set(Mockito.anyString(), Mockito.any(), Mockito.anyLong(), Mockito.any());
@@ -111,8 +119,8 @@ class SameUrlDataInterceptorTest
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/system/user");
         request.addParameter("userName", "zhangsan");
         String fingerprint = com.alibaba.fastjson2.JSON.toJSONString(request.getParameterMap());
-        preloadCache(CacheConstants.REPEAT_SUBMIT_KEY + "/system/user", "/system/user", fingerprint,
-                System.currentTimeMillis() - 30000L);
+        preloadCache(keyFor(request, "/system/user"), "/system/user", fingerprint,
+            System.currentTimeMillis() - 30000L);
 
         assertThat(interceptor.isRepeatSubmit(request, annotation())).isFalse();
         verify(cacheManager).set(Mockito.anyString(), Mockito.any(), Mockito.eq(10000L),
@@ -124,8 +132,8 @@ class SameUrlDataInterceptorTest
     {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/system/user");
         request.addParameter("userName", "lisi");
-        preloadCache(CacheConstants.REPEAT_SUBMIT_KEY + "/system/user", "/system/user", "{\"userName\":[\"zhangsan\"]}",
-                System.currentTimeMillis());
+        preloadCache(keyFor(request, "/system/user"), "/system/user", "{\"userName\":[\"zhangsan\"]}",
+            System.currentTimeMillis());
 
         assertThat(interceptor.isRepeatSubmit(request, annotation())).isFalse();
     }
@@ -136,32 +144,33 @@ class SameUrlDataInterceptorTest
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/system/user");
         request.addParameter("userName", "zhangsan");
         String fingerprint = com.alibaba.fastjson2.JSON.toJSONString(request.getParameterMap());
-        preloadCache(CacheConstants.REPEAT_SUBMIT_KEY + "/system/user", "/system/role", fingerprint,
-                System.currentTimeMillis());
+        preloadCache(keyFor(request, "/system/user"), "/system/role", fingerprint,
+            System.currentTimeMillis());
 
         assertThat(interceptor.isRepeatSubmit(request, annotation())).isFalse();
     }
 
     @Test
-    void articleJsonRequestsBypassTheCheckWithoutTouchingTheCache() throws Exception
+    void articleJsonRequestsAreChecked() throws Exception
     {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/system/article/article");
         request.setContentType("application/json");
         request.setContent("{\"title\":\"标题\"}".getBytes(StandardCharsets.UTF_8));
 
         assertThat(interceptor.isRepeatSubmit(request, annotation())).isFalse();
-        verify(cacheManager, never()).get(Mockito.anyString(), Mockito.any());
-        verify(cacheManager, never()).set(Mockito.anyString(), Mockito.any(), Mockito.anyLong(), Mockito.any());
+        verify(cacheManager).get(keyFor(request, "/system/article/article"), Object.class);
+        verify(cacheManager).set(Mockito.eq(keyFor(request, "/system/article/article")),
+            Mockito.any(), Mockito.eq(10000L), Mockito.eq(TimeUnit.MILLISECONDS));
     }
 
     @Test
-    void articleJsonRequestsAlsoBypass() throws Exception
+    void apiArticleJsonRequestsAreChecked() throws Exception
     {
         MockHttpServletRequest request = new MockHttpServletRequest("PUT", "/api/article");
         request.setContentType("application/json");
 
         assertThat(interceptor.isRepeatSubmit(request, annotation())).isFalse();
-        verify(cacheManager, never()).get(Mockito.anyString(), Mockito.any());
+        verify(cacheManager).get(keyFor(request, "/api/article"), Object.class);
     }
 
     @Test
@@ -172,7 +181,7 @@ class SameUrlDataInterceptorTest
         request.setContent("{\"userName\":\"zhangsan\"}".getBytes(StandardCharsets.UTF_8));
 
         assertThat(interceptor.isRepeatSubmit(request, annotation())).isFalse();
-        verify(cacheManager).get(CacheConstants.REPEAT_SUBMIT_KEY + "/system/user", Object.class);
+        verify(cacheManager).get(keyFor(request, "/system/user"), Object.class);
     }
 
     @Test

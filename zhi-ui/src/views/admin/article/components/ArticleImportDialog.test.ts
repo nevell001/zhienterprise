@@ -143,6 +143,12 @@ describe('ArticleImportDialog 批量导入', () => {
     expect(wrapper.text()).toContain('文章标题已存在')
     expect(wrapper.emitted('imported')).toHaveLength(1)
     expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    // 只保留失败文件，避免“重试”时再次提交已成功的文件
+    const remaining = wrapper
+      .findComponent(UploadStub)
+      .props('fileList')
+      .map((file: any) => file.name)
+    expect(remaining).toEqual(['dup.md'])
   })
 
   it('固定栏目传入类型时按该栏目提交', async () => {

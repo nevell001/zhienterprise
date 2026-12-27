@@ -3,6 +3,7 @@ package com.zhi.web.controller.auth;
 import com.zhi.common.core.domain.entity.SysUser;
 import com.zhi.common.core.domain.model.LoginUser;
 import com.zhi.framework.web.service.SysLoginService;
+import com.zhi.framework.web.service.AuthCookieService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,14 +34,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class UnifiedAuthControllerTest {
 
     private SysLoginService loginService;
+    private AuthCookieService authCookieService;
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
         loginService = mock(SysLoginService.class);
+        authCookieService = mock(AuthCookieService.class);
 
         UnifiedAuthController controller = new UnifiedAuthController();
         ReflectionTestUtils.setField(controller, "loginService", loginService);
+        ReflectionTestUtils.setField(controller, "authCookieService", authCookieService);
 
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
@@ -60,6 +64,8 @@ class UnifiedAuthControllerTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.code").value(200))
             .andExpect(jsonPath("$.data.token").value("token-123"));
+
+        verify(authCookieService).issue(any(), any(), eq("token-123"), eq(false));
     }
 
     @Test

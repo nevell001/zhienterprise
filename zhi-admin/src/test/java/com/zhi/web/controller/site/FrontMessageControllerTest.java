@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -488,6 +489,39 @@ class FrontMessageControllerTest
         perform(message).andExpect(jsonPath("$.code").value(200));
 
         verify(captchaService).validateAndGetAgeSeconds("A1B2", "uuid-abc");
+    }
+
+    @Test
+    void addShouldReleaseCooldownWhenCaptchaValidationThrows() throws Exception
+    {
+        when(captchaService.validateAndGetAgeSeconds(any(), any()))
+            .thenThrow(new com.zhi.common.exception.user.CaptchaException());
+
+        assertThrows(Exception.class, () -> perform(validMessage()));
+
+        // 输错验证码不是真正的提交，必须释放冷却占位，否则访客要白等 60 秒
+        verify(unifiedCacheManager).delete(
+            argThat((String key) -> key != null && key.startsWith("zhi:message:cooldown:")));
+        verify(messageService, never()).insertMessage(any(Message.class));
+    }
+
+    @Test
+    void addShouldIgnoreClientSuppliedUserIdForAnonymousVisitor() throws Exception
+    {
+        SecurityContextHolder.clearContext();
+        when(settingService.selectSettingValueByKey("comment_review")).thenReturn("false");
+        when(messageService.insertMessage(any(Message.class))).thenReturn(1);
+
+        Message message = validMessage();
+        message.setUserId(123L);
+
+        perform(message).andExpect(jsonPath("$.code").value(200));
+
+        verify(messageService).insertMessage(argThat(m -> m.getUserId() == null));
+        // 冷却键必须来自服务端 IP，不能是客户端伪造的 u123
+        verify(unifiedCacheManager).setIfAbsent(
+            argThat(key -> key != null && key.startsWith("zhi:message:cooldown:ip")),
+            any(), anyLong(), any(TimeUnit.class));
     }
 
     @Test

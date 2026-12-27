@@ -3,9 +3,8 @@ import { setActivePinia, createPinia } from 'pinia'
 
 // Mock auth - 使用 hoisted 确保在导入 store 之前执行
 vi.mock('@/utils/auth', () => ({
-  getToken: vi.fn(() => 'initial-token'),
-  setToken: vi.fn(),
-  removeToken: vi.fn()
+  getAuthHint: vi.fn(() => true),
+  clearAuthHint: vi.fn()
 }))
 
 // Mock unifiedAuth API - 使用 hoisted 确保在导入 store 之前执行
@@ -23,11 +22,7 @@ vi.mock('@/api/login', () => ({
 import { useUserStore } from '@/stores/user'
 
 // Import mock functions
-import {
-  getToken as mockGetToken,
-  setToken as mockSetToken,
-  removeToken as mockRemoveToken
-} from '@/utils/auth'
+import { getAuthHint as mockGetAuthHint, clearAuthHint as mockClearAuthHint } from '@/utils/auth'
 import { logout as mockLogout } from '@/api/login'
 import { getUserInfo as mockGetUserInfo, unifiedLogin as mockUnifiedLogin } from '@/api/unifiedAuth'
 
@@ -38,7 +33,7 @@ describe('User Store 测试', () => {
     // 重置 pinia
     setActivePinia(createPinia())
     // 重置 mock
-    mockGetToken.mockReturnValue('initial-token')
+    mockGetAuthHint.mockReturnValue(true)
     vi.clearAllMocks()
     // 创建新的 store 实例
     userStore = useUserStore()
@@ -57,11 +52,14 @@ describe('User Store 测试', () => {
       expect(userStore.permissions).toEqual([])
     })
 
-    it('应该从 getToken 获取初始 token', () => {
-      mockGetToken.mockReturnValue('test-token')
+    it('应该从登录提示 Cookie 判断初始登录态', () => {
+      mockGetAuthHint.mockReturnValue(true)
       setActivePinia(createPinia())
-      const newUserStore = useUserStore()
-      expect(newUserStore.token).toBe('test-token')
+      expect(useUserStore().token).toBe('cookie-session')
+
+      mockGetAuthHint.mockReturnValue(false)
+      setActivePinia(createPinia())
+      expect(useUserStore().token).toBe('')
     })
   })
 
@@ -73,7 +71,7 @@ describe('User Store 测试', () => {
         code: '1234',
         uuid: 'uuid-123'
       }
-      const mockResponse = { data: { token: 'new-token' } }
+      const mockResponse = { code: 200, data: {} }
       mockUnifiedLogin.mockResolvedValue(mockResponse)
 
       await expect(userStore.login(userInfo)).resolves.toBeUndefined()
@@ -85,8 +83,8 @@ describe('User Store 测试', () => {
         uuid: 'uuid-123',
         rememberMe: undefined
       })
-      expect(mockSetToken).toHaveBeenCalledWith('new-token', undefined)
-      expect(userStore.token).toBe('new-token')
+      // 不再把 JWT 写入 JS；登录态由 HttpOnly Cookie + 非敏感标记表示
+      expect(userStore.token).toBe('cookie-session')
     })
 
     it('应该处理登录失败', async () => {
@@ -107,7 +105,6 @@ describe('User Store 测试', () => {
         uuid: 'uuid-123',
         rememberMe: undefined
       })
-      expect(mockSetToken).not.toHaveBeenCalled()
     })
 
     it('应该去除用户名首尾空格', async () => {
@@ -221,7 +218,7 @@ describe('User Store 测试', () => {
       expect(userStore.token).toBe('')
       expect(userStore.roles).toEqual([])
       expect(userStore.permissions).toEqual([])
-      expect(mockRemoveToken).toHaveBeenCalled()
+      expect(mockClearAuthHint).toHaveBeenCalled()
     })
 
     it('应该处理登出失败', async () => {
@@ -241,10 +238,10 @@ describe('User Store 测试', () => {
         code: '1234',
         uuid: 'uuid-123'
       }
-      mockUnifiedLogin.mockResolvedValue({ data: { token: 'login-token' } })
+      mockUnifiedLogin.mockResolvedValue({ code: 200, data: {} })
       await userStore.login(userInfo)
 
-      expect(userStore.token).toBe('login-token')
+      expect(userStore.token).toBe('cookie-session')
 
       // 获取用户信息
       const mockResponse = {

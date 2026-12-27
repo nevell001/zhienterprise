@@ -59,16 +59,16 @@
       </p>
       <h3 class="rev-detail-title">{{ detail.title }}</h3>
       <p v-if="detail.summary" class="rev-detail-summary">{{ detail.summary }}</p>
+      <div v-if="diffError" class="rev-diff-error">{{ diffError }}</div>
 
       <template v-if="compareMode">
-        <div v-if="diffError" class="rev-diff-error">{{ diffError }}</div>
-        <template v-else>
+        <template v-if="!diffError">
           <p class="rev-diff-stats">
             修订版
             <span class="stat-del">−{{ diffStat.removed }}</span>
             /
             <span class="stat-add">+{{ diffStat.added }}</span>
-            行（相对当前已发布内容；红=修订版独有，绿=当前版本独有）
+            行（相对当前版本；红=修订版独有，绿=当前版本独有）
           </p>
           <div class="rev-diff">
             <div
@@ -137,30 +137,54 @@ const diffLinesList = ref<DiffLine[]>([])
 const diffGroups = computed(() => groupDiffLines(diffLinesList.value))
 const diffStat = computed(() => diffStats(diffLinesList.value))
 
+/** 超过该行数乘积不做 O(n×m) diff：真实长文（数千行）会在主线程分配数千万数字导致页面卡死 */
+const MAX_DIFF_CELLS = 4_000_000
+
+let loadSeq = 0
+let detailSeq = 0
+let compareSeq = 0
+
 const toggleCompare = async () => {
   if (compareMode.value) {
     compareMode.value = false
     return
   }
   if (!props.articleId || !detail.value) return
+  const seq = ++compareSeq
   diffLoading.value = true
   diffError.value = ''
   try {
     const response = await getArticle(Number(props.articleId))
+    if (seq !== compareSeq) return
     const current = response?.data
     if (!current) {
       diffError.value = '无法加载当前版本（文章可能已被删除）'
       return
     }
-    diffLinesList.value = diffLines(
-      htmlToLines(detail.value.content || '').join('\n'),
-      htmlToLines(current.content || '').join('\n')
-    )
+    const oldLines = htmlToLines(detail.value.content || '')
+    const newLines = htmlToLines(current.content || '')
+    if (oldLines.length * newLines.length > MAX_DIFF_CELLS) {
+      diffError.value = '正文过长，为避免页面卡顿暂不支持逐行对比（内容仍可在上方查看）'
+      return
+    }
+    if (
+      oldLines.join('\n') === newLines.join('\n') &&
+      String(detail.value.content || '') !== String(current.content || '')
+    ) {
+      // 行级对比只看纯文本：仅调整图片、链接、样式等结构时文本相同，不能误报“内容一致”
+      diffError.value = '纯文本内容一致，但 HTML 结构或样式有差异（逐行对比仅比较文本）'
+      return
+    }
+    diffLinesList.value = diffLines(oldLines.join('\n'), newLines.join('\n'))
     compareMode.value = true
   } catch {
-    diffError.value = '加载当前版本失败'
+    if (seq === compareSeq) {
+      diffError.value = '加载当前版本失败，请稍后重试'
+    }
   } finally {
-    diffLoading.value = false
+    if (seq === compareSeq) {
+      diffLoading.value = false
+    }
   }
 }
 
@@ -169,21 +193,40 @@ async function load() {
     revisions.value = []
     return
   }
+  const seq = ++loadSeq
   loading.value = true
   try {
     const response = await listArticleRevisions(Number(props.articleId))
+    if (seq !== loadSeq) return
     revisions.value = response.data || []
+  } catch {
+    if (seq === loadSeq) {
+      revisions.value = []
+      ElMessage.error('加载修订历史失败，请稍后重试')
+    }
   } finally {
-    loading.value = false
+    if (seq === loadSeq) {
+      loading.value = false
+    }
   }
 }
 
 async function openDetail(row: ArticleRevision) {
+  const seq = ++detailSeq
+  const activeArticleId = props.articleId
   compareMode.value = false
   diffError.value = ''
-  const response = await getArticleRevision(row.id)
-  detail.value = response.data || null
-  detailVisible.value = true
+  compareSeq++
+  try {
+    const response = await getArticleRevision(row.id)
+    if (seq !== detailSeq || props.articleId !== activeArticleId) return
+    detail.value = response.data || null
+    detailVisible.value = true
+  } catch {
+    if (seq === detailSeq) {
+      ElMessage.error('加载历史版本失败，请稍后重试')
+    }
+  }
 }
 
 async function handleRestore(row: ArticleRevision) {

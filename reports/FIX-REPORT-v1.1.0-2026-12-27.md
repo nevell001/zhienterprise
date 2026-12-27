@@ -1,0 +1,117 @@
+# ZhiEnterprise v1.1.0 审查问题修复记录
+
+> 日期：2026-12-27　基线：审查报告 `reports/AUDIT-REPORT-v1.1.0-2026-12-27.md`（HEAD `39012edc`）
+> 范围：先修 7 个高优先级问题（第一波），再处理可安全落地的中优先级问题（第二波）。
+> 所有改动均在当前工作区，未提交 Git。未启动真实 MySQL/Redis/SMTP 做端到端验证；SQL 变更经 H2 Mapper 测试与静态检查，升级前请在有备份的环境重跑 `sql/00_init_database.sql`。
+
+## 一、最终验证
+
+| 检查 | 结果 |
+| --- | --- |
+| 后端 `mvn test` | **1532 tests，0 failures / 0 errors / 0 skipped** |
+| 前端 `npm run test` | **230 文件 / 2031 tests 全过** |
+| 前端 `npm run typecheck` | 通过 |
+| 前端 `npm run lint:check` | 通过（仅 1 个不影响退出码的 warning） |
+| 前端 `npm run build:prod` | 成功 |
+| 后端 `mvn checkstyle:check` | 通过 |
+| `git diff --check` | 通过 |
+
+> 相比修复前：后端 +41 条测试，前端 +11 条测试；均为本次回归新增。
+
+## 二、第一波：高优先级（全部完成）
+
+| 编号 | 修复内容 | 关键文件 |
+| --- | --- | --- |
+| H-1 | 区分 SMTP 配置键与 `mail_template_*`：模板键允许走通用保存入口且不镜像 sys_config；SMTP 键仍只能走专用接口。邮件模板现可保存。 | SettingController、SettingControllerTest |
+| H-2 | `selectMessageVo` 补齐 `handle_status/handle_note/handle_by/handle_time`；线索列表/详情可回读。 | MessageMapper.xml、MessageMapperHandleColumnsContractTest |
+| H-3 | 登录前置校验只保留口令上限；管理员新增/重置用户接入 `PasswordPolicy`（注册/改密/重置原有策略不变）。存量短口令账号可正常登录。 | SysLoginService、SysUserController、SysLoginServicePreCheckTest、SysUserControllerTokenInvalidationTest |
+| H-4 | 内容缓存统一迁移到独立命名空间 `sitecache:*`（搜索、热门、分类、标签、文章写路径、关停清理）；`zhi:*` 下的浏览量缓冲/去重/限流/冷却键不再被文章写路径误清。 | ArticleServiceImpl、CategoryServiceImpl、TagServiceImpl、SiteCacheManager、CacheCleanupInitializer、相关测试 |
+| H-5 | `custom_js` 改为专用接口 `POST /system/setting/custom-js`，要求独立权限 `zhi:setting:customjs`；通用设置入口拒写；SQL 新增菜单按钮 20054（仅授予 role 1）；前端改为专用 API 并用 `v-hasPermi` 隐藏入口。 | SettingController、sql、api/admin/setting.ts、setting/index.vue |
+| H-6 | `deleteUploads` / `selectUnreferencedUploads` 改为「每个来源表按批读取一次 + 内存多文件名匹配」，不再逐文件执行 LIKE；引用检查新增文章修订历史；物理文件删除延后到事务提交后；摘要、页面、设置、友链、用户头像、修订六类来源全部覆盖。 | UploadServiceImpl、MediaReferenceSource、6 个 Mapper 及 XML、UploadServiceImplTest、MediaReferenceQueryTest |
+| H-7 | `save` / `testConnection` 在 host 或 username 变更且密码留空时拒绝沿用已存密码，必须重填。 | MailConfigService、MailConfigServiceTest |
+
+附带修复（与 H-4 同根）：`CacheAspect` 不再在业务异常时重跑目标方法；缓存读写失败只降级/记日志。见 `CacheAspect`、`CacheAspectTest`。
+
+## 三、第二波：中优先级（已完成）
+
+| 报告条目 | 修复内容 | 关键文件 |
+| --- | --- | --- |
+| M-1 | 通知邮件异步发送：`@EnableAsync` + `sendNotificationMail` `@Async("threadPoolTaskExecutor")`，留言/评论请求线程不再等待 SMTP；重试任务也改为异步触发。 | RuoYiApplication、EmailServiceImpl、IEmailService、EmailRetryTask |
+| M-2 | 重试先原子认领（`claimRetry`）再发信，`finishRetry` 仅从发送中回写；批次上限 50；stale 发送中 15 分钟可回收；按 `template/status/retry_count/id` 建索引；每日清理 90 天前的邮件日志（含正文 PII）。 | EmailLogMapper、XML、EmailServiceImpl、EmailCodeCleanTask、sql、EmailRetryClaimTest |
+| M-3 | 同 H-4 附带修复。 | CacheAspect、CacheAspectTest |
+| M-4 | 修订新增标签快照 `tag_ids`（升序逗号分隔，参与判重）；回滚恢复标签（旧版本为 null 时保留当前标签）；文章正文与标签更新合并到同一 service 事务，并在标签更新后保存快照；修正分类/标签语义注释。 | ArticleRevision、ArticleServiceImpl、ArticleController、ArticleRevisionMapper.xml、sql、测试 schema、ArticleRevisionServiceTest、ArticleServiceImplTest |
+| M-5 | slug 查重改为查询「未删除、不限状态」的文章，新增/回滚/回收站恢复都拦截草稿占用；**数据库唯一索引暂缓**（需先清理历史重复，见 §四）。 | ArticleMapper、ArticleServiceImpl、测试 |
+| M-6 | 编辑锁获取改为 `SET NX EX` 原子抢占；续期/释放用 Lua CAS 校验持锁值，避免并发双持锁与误删新持锁人的键。 | UnifiedCacheManager、ArticleEditLockServiceImpl、测试 |
+| M-7 | 移除 JSON 文章请求对 RepeatableFilter/SameUrlDataInterceptor 的豁免，`@RepeatSubmit` 对文章新增/编辑真正生效；文章即使用可重复读包装；匿名重复键加入客户端 IP，避免不同访客互相误判。 | RepeatableFilter、SameUrlDataInterceptor、测试 |
+| M-8 | 彻底删除文章时同事务清理：评论点赞、评论、指向该文章的全部通知、按日 PV/UV、文章访问明细；再删标签关联、修订、文章。 | ArticleServiceImpl、5 个 Mapper、ArticleServiceImplTest |
+| M-9 | 物理文件删除移到事务提交后；引用检查覆盖历史修订（同 H-6）。 | UploadServiceImpl |
+| M-10 | 修订对比失败提示不再只在对比模式显示；加载列表/详情/对比加错误处理与陈旧响应序号守卫；超过 400 万单元格拒绝对比并提示；纯文本相同但 HTML 不同明确提示；文案改为「当前版本」。 | ArticleRevisionDrawer、测试 |
+| M-11 | 线索通知接收人从「全部启用后台用户」收紧为超管或拥有 `zhi:message:list/query` 权限的启用后台用户（按角色-菜单权限过滤）。 | SysUserMapper.xml |
+| M-12 | 站点前台 401：读请求仍降级为空数据，写请求（POST/PUT/DELETE/PATCH）改为 reject，留言/咨询不再误报成功。 | request.ts、request.test.ts |
+| M-13 | 留言冷却占位在验证码错误/过期、设置读取异常、落库前异常时统一释放；匿名请求忽略客户端伪造的 userId（冷却键/通知跳过只信服务端登录用户或 IP）。 | FrontMessageController、测试 |
+| M-15 | 模板卡「使用此模板」只保存 `site_template` 一个键，失败回滚、保存中禁用全部模板按钮；不再顺带提交其它页签未保存内容。 | setting/index.vue、TemplateShowcase.vue、测试 |
+| M-16 | 图片上传失败时对称递减计数、尝试清理失败项并正确处理异步拒绝；失败后下一次上传成功仍能写入表单。 | ImageUpload、测试 |
+| M-17 | 媒体库「未引用」视图下搜索/重置会退出该视图；批量删除只允许在未引用模式执行；加列表请求序号守卫；历史版本引用类型文案补齐。 | media/index.vue、测试 |
+| M-18 | 暗色模板下 Element Plus 主色改用提亮档 `--tpl-p-d` 派生；移动端 CTA 前景色改用 `--mo-on-primary`（不再误用 Hero 文本令牌）。 | site-templates.scss、EnterpriseNav.vue |
+| M-19 | Banner 轨道可按 Tab 聚焦（方向键可用）；搜索结果卡增加 `role=link`、tabindex、Enter/Space 触发。其余低项见 §四。 | BannerCarousel、search/index.vue |
+| M-20 | 评论级联删除改为按层批量查询（`selectCommentsByIds` / `selectCommentIdsByParentIds`），查询次数与层级相关而非节点数。 | CommentMapper、CommentServiceImpl、测试 |
+| M-22 | Banner 首屏只给当前图赋 `src`，其余在即将展示前才加载；首图稳定后 1.2s 预取下一张。 | BannerCarousel、测试 |
+| M-14（部分） | 生产 Actuator `/manage/actuator/**`（已匿名放行的 health/info 除外）只允许 `*:*:*` 或 `monitor:actuator:query` 的后台 principal 访问；自助注册站点用户 JWT 不再可读 metrics。 | SecurityConfig |
+| M-23（部分） | 新增 `zhi_message(handle_status, del_flag)` 索引；文章标签关系写入清 `sitecache:tag:*`。 | sql、ArticleServiceImpl |
+
+## 四、继续修复批次（2026-12-27 续）
+
+### 本批已修复
+
+- **前端失败态/体验**：solutions 加载失败提示 + 重试 + 陈旧响应守卫；预览权限失败文案与公开「文章不存在」区分；模板预览（`?preview_template=`）不执行 `custom_js`；导入部分失败只保留失败文件；时间轴只过滤缺标题事件而不丢整段；模板包应用失败提示并刷新；搜索卡片与轮播键盘可达（前批）；暗色模板 Element 主色/移动 CTA 对比度（前批）。
+- **性能/部署**：sitemap 生成结果缓存 5 分钟（并入 `sitecache:*`，文章写入自动失效）+ `Cache-Control` + `ETag`/304；nginx 开启 `gzip_static` 并补 `image/svg+xml`；留言线索索引（前批）。
+- **安全低项**：Druid 监控未配密码时不再生成/打印密码（直接不注册页面）；头像同步 `sys_config` 失败不再吞掉（事务回滚 + 明确报错）；`/common/upload*` 全部要求 `zhi:media:list`；生产 Actuator 指标权限（前批）。
+- **数据约束**：`sql/00_init_database.sql` 增加 slug 未删除范围函数唯一索引的幂等迁移；存在重复时只输出告警、不自动改数据也不中断脚本，清理重复后重跑即可建索引。
+
+### 仍未处理（需要后续批次/决策）
+
+2. **权限收紧与产品决策**：`SysDictType/SysPost/SysMenu` 下拉/树辅助端点目前仍按测试白名单允许「登录即可读」；重置密码是否受注册开关约束需产品确认。
+3. **旧低危项**：开发态 `/system/article` XSS 豁免、SQL 种子弱口令哈希、GRANT 写死库名、collation 混用、19 条冗余权限串、`CacheAspect` 朴素 SpEL/`.hashCode()` 键、LikeService 竞态、SiteLayout 静默默认值、旧 `SiteCacheManager` 辅助方法清理。
+4. **前端低项**：设置页未保存离开提示、模板包/部分保存的真正跨接口回滚、`ContentFieldsEditor` 校验、企业模板搜索入口、预览返回路径、`tabTitle` 补全等。
+5. **性能低项**：Druid 连接池与 Tomcat 线程数匹配、Banner 上传端强制压缩/响应式尺寸、修订历史时长/体积保留策略、部分定时任务仅日志无指标。
+
+## 五、升级注意（SQL）
+
+`sql/00_init_database.sql` 本次新增/调整：
+
+- `sys_menu` 20054 `zhi:setting:customjs`，仅授予 role 1；`sys_role_menu (1,20054)`；
+- `zhi_email_log.claim_time` + 幂等 ALTER + `idx_email_log_retry_claim` 索引；
+- `zhi_article_revision.tag_ids` + 幂等 ALTER；
+- `zhi_message` 的 `idx_message_handle_status` 索引（建表定义 + 幂等 CALL）；
+- 修订标签快照列在 `zhi_article_revision` 建表定义中，旧库通过幂等 ALTER 补齐。
+- `zhi_article.slug` 未删除范围函数唯一索引 `uk_article_slug_alive`（存在重复时输出 WARN 并跳过，不自动改数据）。
+
+有既有环境的部署：备份数据库 → 直接重跑 `sql/00_init_database.sql`（脚本设计为幂等）。本次未在真实 MySQL 上复跑验证，建议先在预发环境执行并检查无重复菜单/索引错误。
+
+
+## 六、HttpOnly 登录改造与真实 MySQL 验证（2026-12-27 续二）
+
+### 已完成
+
+- **后端**：新增 `AuthCookieService`，登录下发 `Zhi-Token`（HttpOnly JWT，SameSite=Lax，HTTPS 加 Secure）与 `Zhi-Auth=1`（非敏感登录提示）；退出清理 `Zhi-Token`、旧 `Admin-Token`、`Site-Token` 与提示。`TokenService` 支持 Cookie 读取，保留 Authorization 头兼容，读取顺序为 头 → `Zhi-Token` → 旧 `Admin-Token` → `Site-Token`。`UnifiedAuthController` 登录时下发 Cookie，响应体 token 仅保留给 API 客户端兼容。
+- **CSRF 防护**：新增 `CsrfOriginFilter`（已注册到安全链），生产环境对 POST/PUT/DELETE/PATCH 校验 `Origin`（缺省用 `Referer`）与请求 `Host` 同源，或命中 `security.cors.allowed-origins`；无 Origin/Referer 的 API 客户端放行；非生产跳过以保留本地跨端口调试。
+- **前端**：JWT 不再写入 JS 可读 Cookie；`stores/user` 的 token 改为 `cookie-session` 登录标记（真实 JWT 在 HttpOnly Cookie）；`request.ts` 不再读取/拼接 Authorization 头；路由守卫、站点设置初始化改读非敏感 `Zhi-Auth` 提示；启动时清理旧版可读 `Admin-Token`/`Site-Token`；上传、下载、Actuator 页面依赖同源 Cookie 自动携带。
+- **升级行为**：旧版 JS 可读 Token 会在前端启动/登录/退出时被清理，旧会话需要重新登录一次以换取 HttpOnly Cookie。
+- **测试**：新增 `AuthCookieServiceTest`、`CsrfOriginFilterTest`；更新 `TokenServiceTest`、`SecurityHandlersTest`、`UnifiedAuthControllerTest` 以及前端 auth/user/permission/request/siteSettings 测试。
+
+### 真实 MySQL 8.4 升级验证（临时容器，不触碰现有库）
+
+- 临时 `mysql:8.4` 容器新建 `zhi_sql_test`，执行 `sql/00_init_database.sql`：
+  - 全新库执行 **exit 0**：50 张表、171 个菜单；
+  - 再次执行 **exit 0**：表/菜单/文章/角色菜单/设置行数与首次一致，无重复；
+  - `uk_article_slug_alive` 唯一索引存在；
+  - 删除该索引并插入两条同 slug 文章后重跑：**exit 0**，输出 `WARN: zhi_article 存在重复 slug（未删除范围），未创建 uk_article_slug_alive…`，索引未创建、重复数据未被改动；
+  - 清理重复后重跑：索引创建成功；
+  - `zhi_email_log.claim_time`、`zhi_article_revision.tag_ids`、`sys_menu 20054` 均存在。
+- 结论：SQL 升级脚本在 MySQL 8.4 上满足幂等与「重复 slug 只告警」的预期；正式升级前仍建议按运维流程备份。
+
+### 仍建议后续处理
+
+- 旧低危清单中的以下项目仍未改：`SysDictType/SysPost/SysMenu` 辅助端点权限、重置密码注册开关（产品决策）、开发态 `/system/article` XSS 豁免、SQL 种子弱口令哈希、GRANT 写死库名、collation 混用、冗余权限串、`CacheAspect` 粗糙 SpEL、LikeService 竞态、SiteLayout 静默默认值、旧 `SiteCacheManager` 清理。
+- 前端低项：设置页未保存离开提示、模板包/部分保存真正回滚、`ContentFieldsEditor` 校验、企业模板搜索入口、预览返回路径等。
+- 性能低项：Druid 连接池参数、Banner 上传端压缩、修订历史保留策略、定时任务指标。

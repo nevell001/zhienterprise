@@ -8,7 +8,6 @@
       :on-error="handleUploadError"
       name="file"
       :show-file-list="false"
-      :headers="headers"
       class="editor-img-uploader"
     >
       <i ref="uploadRef" class="editor-img-uploader"></i>
@@ -34,7 +33,6 @@ import { getCurrentInstance } from 'vue'
 import axios from 'axios'
 import { QuillEditor } from '@vueup/vue-quill'
 import '@vueup/vue-quill/dist/vue-quill.snow.css'
-import { getToken } from '@/utils/auth'
 import { compressImage } from '@/utils/imageUtils'
 
 defineOptions({
@@ -47,9 +45,6 @@ const quillEditorRef = ref<any>()
 // 添加安全检查，防止环境变量未定义
 const baseApi = import.meta.env?.VITE_APP_BASE_API || '/dev-api'
 const uploadUrl = ref(baseApi + '/common/upload/compressed') // 使用压缩上传接口，与头像上传一致的 Thumbnailator 方案
-const headers = ref({
-  Authorization: 'Bearer ' + getToken()
-})
 
 const props = defineProps({
   /* 编辑器的内容 */
@@ -332,7 +327,7 @@ async function uploadToSite(file: File): Promise<string | null> {
   formData.append('file', file)
   try {
     const res = await axios.post(uploadUrl.value, formData, {
-      headers: { 'Content-Type': 'multipart/form-data', Authorization: headers.value.Authorization }
+      headers: { 'Content-Type': 'multipart/form-data' }
     })
     const data = res.data
     if (data && data.code === 200 && data.fileName) {

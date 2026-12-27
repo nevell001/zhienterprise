@@ -6,6 +6,7 @@ import org.apache.ibatis.annotations.Param;
 import com.zhi.system.domain.Article;
 import com.zhi.system.domain.ArticleRevision;
 import com.zhi.system.domain.MediaReference;
+import com.zhi.system.domain.MediaReferenceSource;
 
 /**
  * 博客文章Mapper接口
@@ -107,6 +108,14 @@ public interface ArticleMapper
      * @return 博客文章
      */
     public Article selectArticleBySlug(String slug);
+
+    /**
+     * 按别名查询未删除文章（不限发布状态，仅用于唯一性校验：草稿/定时稿同样占用 slug）
+     *
+     * @param slug 文章别名
+     * @return 任意未删除文章
+     */
+    public Article selectAnyArticleBySlug(String slug);
 
     /**
      * 文章浏览量+1
@@ -247,6 +256,16 @@ public interface ArticleMapper
      * @return 引用位置
      */
     List<MediaReference> selectMediaReferences(@Param("keyword") String keyword);
+
+    /**
+     * 媒体引用扫描：按 id 倒序分批读取内容文本，供一次扫描多个文件名
+     *
+     * @param maxId 上一批最后一条主键；null 表示从头开始
+     * @param limit 每批行数
+     * @return 内容来源行
+     */
+    List<MediaReferenceSource> selectMediaReferenceSources(@Param("maxId") Long maxId,
+            @Param("limit") int limit);
 
     /**
      * 用历史版本恢复文章内容字段（类型/状态/置顶/推荐/发布时间保持不变）

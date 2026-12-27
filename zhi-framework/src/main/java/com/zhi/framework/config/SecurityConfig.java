@@ -19,6 +19,7 @@ import org.springframework.security.web.authentication.logout.LogoutFilter;
 import org.springframework.web.filter.CorsFilter;
 import com.zhi.framework.config.properties.PermitAllUrlProperties;
 import com.zhi.framework.security.filter.JwtAuthenticationTokenFilter;
+import com.zhi.framework.security.filter.CsrfOriginFilter;
 import com.zhi.framework.security.handle.AuthenticationEntryPointImpl;
 import com.zhi.framework.security.handle.LogoutSuccessHandlerImpl;
 
@@ -60,6 +61,9 @@ public class SecurityConfig
      */
     @Autowired
     private CorsFilter corsFilter;
+
+    @Autowired
+    private CsrfOriginFilter csrfOriginFilter;
 
     /**
      * 允许匿名访问的地址
@@ -165,6 +169,26 @@ public class SecurityConfig
                     ).permitAll();
                 }
 
+                // 生产环境 Actuator 指标/管理端点：仅超管或显式拥有监控权限的后台账号可读。
+                // anyRequest().authenticated() 会把自助注册站点用户的 JWT 也放进来，
+                // 而 health/info 已在上面显式 permitAll。
+                if ("prod".equals(activeProfile)) {
+                    requests.requestMatchers(
+                            org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/manage/actuator/**")
+                    ).access((authentication, context) -> {
+                        org.springframework.security.core.Authentication auth = authentication.get();
+                        Object principal = auth == null ? null : auth.getPrincipal();
+                        boolean allowed = false;
+                        if (principal instanceof com.zhi.common.core.domain.model.LoginUser loginUser) {
+                            java.util.Set<String> permissions = loginUser.getPermissions();
+                            allowed = permissions != null
+                                    && (permissions.contains("*:*:*")
+                                        || permissions.contains("monitor:actuator:query"));
+                        }
+                        return new org.springframework.security.authorization.AuthorizationDecision(allowed);
+                    });
+                }
+
                 // 站点前台接口：@Anonymous注解机制自动处理匿名访问
                 // 不使用 /api/** 和 /common/site/** 全路径permitAll，
                 // 以确保写操作（如修改设置、清除缓存）需要认证
@@ -184,6 +208,7 @@ public class SecurityConfig
             // 添加CORS filter
             .addFilterBefore(corsFilter, JwtAuthenticationTokenFilter.class)
             .addFilterBefore(corsFilter, LogoutFilter.class)
+            .addFilterBefore(csrfOriginFilter, JwtAuthenticationTokenFilter.class)
             .build();
     }
 

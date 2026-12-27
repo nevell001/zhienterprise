@@ -8,6 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -82,6 +83,7 @@ public class CommonController
      * 通用上传请求（单个）
      */
     @RateLimiter(key = "common:upload:", time = 60, count = 20, limitType = LimitType.IP)
+    @PreAuthorize("@ss.hasPermi('zhi:media:list')")
     @PostMapping("/upload")
     public AjaxResult uploadFile(MultipartFile file) throws Exception
     {
@@ -110,6 +112,7 @@ public class CommonController
      * 通用上传请求（带图片压缩）
      */
     @RateLimiter(key = "common:upload:", time = 60, count = 20, limitType = LimitType.IP)
+    @PreAuthorize("@ss.hasPermi('zhi:media:list')")
     @PostMapping("/upload/compressed")
     public AjaxResult uploadFileCompressed(MultipartFile file) throws Exception
     {
@@ -142,6 +145,7 @@ public class CommonController
      * 头像上传接口（专门压缩为头像尺寸）
      */
     @RateLimiter(key = "common:upload:", time = 60, count = 20, limitType = LimitType.IP)
+    @PreAuthorize("@ss.hasPermi('zhi:media:list')")
     @PostMapping("/upload/avatar")
     public AjaxResult uploadAvatar(MultipartFile file) throws Exception
     {
@@ -174,6 +178,7 @@ public class CommonController
      * 缩略图上传接口
      */
     @RateLimiter(key = "common:upload:", time = 60, count = 20, limitType = LimitType.IP)
+    @PreAuthorize("@ss.hasPermi('zhi:media:list')")
     @PostMapping("/upload/thumbnail")
     public AjaxResult uploadThumbnail(MultipartFile file) throws Exception
     {
@@ -206,6 +211,7 @@ public class CommonController
      * 文章封面图上传接口
      */
     @RateLimiter(key = "common:upload:", time = 60, count = 20, limitType = LimitType.IP)
+    @PreAuthorize("@ss.hasPermi('zhi:media:list')")
     @PostMapping("/upload/article-cover")
     public AjaxResult uploadArticleCover(MultipartFile file) throws Exception
     {
@@ -238,6 +244,7 @@ public class CommonController
      * 移动端图片上传接口
      */
     @RateLimiter(key = "common:upload:", time = 60, count = 20, limitType = LimitType.IP)
+    @PreAuthorize("@ss.hasPermi('zhi:media:list')")
     @PostMapping("/upload/mobile")
     public AjaxResult uploadMobileImage(MultipartFile file) throws Exception
     {
@@ -270,6 +277,7 @@ public class CommonController
      * 带水印图片上传接口
      */
     @RateLimiter(key = "common:upload:", time = 60, count = 20, limitType = LimitType.IP)
+    @PreAuthorize("@ss.hasPermi('zhi:media:list')")
     @PostMapping("/upload/watermark")
     public AjaxResult uploadWatermarkImage(MultipartFile file, String watermarkText) throws Exception
     {

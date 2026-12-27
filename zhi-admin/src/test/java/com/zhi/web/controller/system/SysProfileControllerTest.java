@@ -5,6 +5,7 @@ import com.zhi.common.constant.CacheConstants;
 import com.zhi.common.core.domain.AjaxResult;
 import com.zhi.common.core.domain.entity.SysUser;
 import com.zhi.common.core.domain.model.LoginUser;
+import com.zhi.common.exception.ServiceException;
 import com.zhi.common.utils.SecurityUtils;
 import com.zhi.framework.web.service.TokenService;
 import com.zhi.system.domain.SysConfig;
@@ -23,10 +24,12 @@ import java.util.Collections;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -94,6 +97,18 @@ class SysProfileControllerTest
         assertThat(configCaptor.getValue().getConfigKey()).isEqualTo("blog_avatar");
         assertThat(configCaptor.getValue().getConfigValue()).isEqualTo(AVATAR);
         verify(cacheManager).delete(CacheConstants.SETTINGS_ALL);
+    }
+
+    @Test
+    void systemUserAvatarSyncFailureIsNotSilentlyReportedAsSuccess()
+    {
+        LoginUser loginUser = loginUser(1L, "00");
+        when(configService.selectConfigList(any(SysConfig.class))).thenReturn(Collections.emptyList());
+        doThrow(new RuntimeException("db down")).when(configService).insertConfig(any(SysConfig.class));
+
+        assertThatThrownBy(() -> controller.syncGlobalAvatarIfSystemUser(loginUser, AVATAR))
+            .isInstanceOf(ServiceException.class)
+            .hasMessageContaining("头像同步到站点配置失败");
     }
 
     @Test

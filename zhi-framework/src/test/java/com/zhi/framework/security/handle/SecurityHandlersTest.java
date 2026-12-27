@@ -24,12 +24,14 @@ import com.zhi.common.core.domain.entity.SysUser;
 import com.zhi.common.core.domain.model.LoginUser;
 import com.zhi.framework.testsupport.SpringContextStub;
 import com.zhi.framework.web.service.TokenService;
+import com.zhi.framework.web.service.AuthCookieService;
 import com.zhi.system.service.ISysLogininforService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -113,6 +115,8 @@ class SecurityHandlersTest
     {
         LogoutSuccessHandlerImpl handler = new LogoutSuccessHandlerImpl();
         ReflectionTestUtils.setField(handler, "tokenService", tokenService);
+        AuthCookieService cookieService = mock(AuthCookieService.class);
+        ReflectionTestUtils.setField(handler, "authCookieService", cookieService);
         LoginUser loginUser = session("zhangsan", "uuid-logout");
         when(tokenService.getLoginUser(any())).thenReturn(loginUser);
         ISysLogininforService logininfor = SpringContextStub.bean(ISysLogininforService.class);
@@ -122,6 +126,7 @@ class SecurityHandlersTest
                 new UsernamePasswordAuthenticationToken(loginUser, null));
 
         verify(tokenService).delLoginUser("uuid-logout");
+        verify(cookieService).clear(any(), any());
         assertThat(bodyOf(response).getInteger("code")).isEqualTo(HttpStatus.SUCCESS);
         // 退出日志走 AsyncManager（10ms 后调度），必须真的落到登录日志服务
         await(() -> verify(logininfor, atLeastOnce()).insertLogininfor(any()));
@@ -132,6 +137,8 @@ class SecurityHandlersTest
     {
         LogoutSuccessHandlerImpl handler = new LogoutSuccessHandlerImpl();
         ReflectionTestUtils.setField(handler, "tokenService", tokenService);
+        AuthCookieService cookieService = mock(AuthCookieService.class);
+        ReflectionTestUtils.setField(handler, "authCookieService", cookieService);
         when(tokenService.getLoginUser(any())).thenReturn(null);
         MockHttpServletResponse response = new MockHttpServletResponse();
 
@@ -139,6 +146,7 @@ class SecurityHandlersTest
 
         assertThat(bodyOf(response).getInteger("code")).isEqualTo(HttpStatus.SUCCESS);
         verify(tokenService, never()).delLoginUser(anyString());
+        verify(cookieService).clear(any(), any());
     }
 
     private void await(java.util.concurrent.Callable<Void> assertion) throws Exception

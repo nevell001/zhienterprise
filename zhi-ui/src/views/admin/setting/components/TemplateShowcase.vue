@@ -52,7 +52,8 @@
             <el-button
               size="small"
               type="primary"
-              :disabled="t.id === modelValue"
+              :disabled="disabled || t.id === modelValue"
+              :loading="loadingId === t.id"
               @click="emit('select', t.id)"
             >
               使用此模板
@@ -82,7 +83,8 @@
         <el-button @click="openInNewWindow">在新窗口打开</el-button>
         <el-button
           type="primary"
-          :disabled="!previewTemplate || previewTemplate.id === modelValue"
+          :disabled="disabled || !previewTemplate || previewTemplate.id === modelValue"
+          :loading="!!previewTemplate && loadingId === previewTemplate.id"
           @click="useFromPreview"
         >
           使用此模板
@@ -97,7 +99,10 @@ import { ref, computed } from 'vue'
 import { SITE_TEMPLATES, type SiteTemplate } from '@/config/siteTemplates'
 import { sanitizeHtml } from '@/utils/sanitize'
 
-const props = defineProps<{ modelValue: string }>()
+withDefaults(defineProps<{ modelValue: string; disabled?: boolean; loadingId?: string }>(), {
+  disabled: false,
+  loadingId: ''
+})
 const emit = defineEmits<{ (e: 'select', id: string): void }>()
 
 const templates = SITE_TEMPLATES

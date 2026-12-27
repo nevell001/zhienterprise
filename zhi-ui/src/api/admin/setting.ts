@@ -88,6 +88,18 @@ export function updateSettingValueByKey(key: string, value: string): Promise<any
 }
 
 /**
+ * 更新统计/第三方脚本（专用接口，需要独立权限 zhi:setting:customjs）。
+ * 该值会以 Base64 形式写入并在前台执行，不能复用通用设置接口。
+ */
+export function updateCustomJs(value: string): Promise<any> {
+  return request({
+    url: '/system/setting/custom-js',
+    method: 'post',
+    data: { settingValue: value }
+  })
+}
+
+/**
  * 用户注册开关的生效值。
  * 该开关的真实数据源是 sys_config（两个注册入口都读它），后端按同一口径判定后返回布尔。
  */

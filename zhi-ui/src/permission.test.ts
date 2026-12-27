@@ -13,10 +13,12 @@ const removeTokenMock = vi.hoisted(() => vi.fn())
 
 vi.mock('@/utils/auth', () => ({
   getToken: () => authToken.value,
+  getAuthHint: () => Boolean(authToken.value),
   getSiteToken: () => undefined,
   setToken: vi.fn(),
   setSiteToken: vi.fn(),
   removeToken: () => removeTokenMock(),
+  clearAuthHint: () => removeTokenMock(),
   removeSiteToken: vi.fn()
 }))
 
@@ -187,6 +189,7 @@ describe('登录页路由守卫（行为）', () => {
 
     expect(getInfoSpy).toHaveBeenCalled()
     expect(router.currentRoute.value.path).toBe('/tag')
-    expect(userStore.token).toBe('valid-token')
+    // token 字段只作登录态标记，真实 JWT 在 HttpOnly Cookie 中
+    expect(userStore.token).toBe('cookie-session')
   })
 })

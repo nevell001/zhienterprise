@@ -93,7 +93,7 @@
               />
             </el-form-item>
             <el-divider content-position="left">统计与第三方脚本</el-divider>
-            <el-form-item label="统计代码" prop="custom_js">
+            <el-form-item v-hasPermi="['zhi:setting:customjs']" label="统计代码" prop="custom_js">
               <el-input
                 v-model="settingsMap.custom_js"
                 type="textarea"
@@ -104,7 +104,7 @@
               />
               <div class="setting-tip">
                 仅在站点前台公开页面注入（预览页与后台不加载）；支持 script 标签与内联脚本。
-                脚本以管理员身份原样执行，请只粘贴可信内容。
+                脚本以管理员身份原样执行，请只粘贴可信内容；仅超管可修改（独立权限）。
               </div>
             </el-form-item>
             <el-divider content-position="left">联系信息（企业官网模板展示）</el-divider>
@@ -196,13 +196,15 @@
         <!-- 行业模板（大图选择与预览） -->
         <el-tab-pane label="行业模板" name="template">
           <el-alert
-            title="点击「使用此模板」直接切换：主色 / 圆角 / 母题主视觉 / 首页文案随模板整体切换，保存后前台全部页面即时生效。「预览」在新会话中打开站点首页，不影响已保存的设置。"
+            title="点击「使用此模板」会立即保存模板选择（只保存模板本身，不会提交其它页签未保存的修改）：主色 / 圆角 / 母题主视觉随模板切换并即时生效。「预览」在新会话中打开站点首页，不影响已保存的设置。"
             type="info"
             :closable="false"
             class="tab-alert"
           />
           <TemplateShowcase
             :model-value="settingsMap.site_template"
+            :disabled="siteTemplateSaving"
+            :loading-id="siteTemplateSavingId"
             @select="handleTemplateSelect"
           />
           <div class="cfg-row" style="margin-top: 16px">
@@ -959,6 +961,7 @@ import {
 import {
   listSetting,
   updateSettingValueByKey,
+  updateCustomJs,
   getRegistrationSwitch,
   getMailConfig,
   saveMailConfig,
@@ -1004,11 +1007,35 @@ const activeTemplateName = computed(
   () => siteTemplates.find(t => t.id === settingsMap.value.site_template)?.name || '当前模板'
 )
 
-/** 卡片「使用此模板」：写入 site_template 并立即保存（saveAllSettings 只提交变更键并清前台缓存） */
+const siteTemplateSaving = ref(false)
+const siteTemplateSavingId = ref('')
+
+/**
+ * 卡片「使用此模板」：只保存 site_template 一个键。
+ * 不能复用 saveAllSettings —— 那会把其它页签尚未确认的修改一起提交，且失败时无法只回滚模板。
+ */
 async function handleTemplateSelect(id: string) {
-  if (settingsMap.value.site_template === id) return
+  if (siteTemplateSaving.value || settingsMap.value.site_template === id) return
+  const previous = settingsMap.value.site_template
+  siteTemplateSaving.value = true
+  siteTemplateSavingId.value = id
   settingsMap.value.site_template = id
-  await saveAllSettings()
+  try {
+    const response = await updateSettingValueByKey('site_template', id)
+    if (response?.code !== 200) {
+      throw new Error(response?.msg || '切换模板失败')
+    }
+    originalSettings.value.site_template = id
+    clearSiteCache().catch(() => {})
+    siteSettingsStore.updateSiteSettings({ site_template: id })
+    ElMessage.success('模板已切换')
+  } catch (error: any) {
+    settingsMap.value.site_template = previous
+    ElMessage.error(error?.msg || error?.message || '切换模板失败，请稍后重试')
+  } finally {
+    siteTemplateSaving.value = false
+    siteTemplateSavingId.value = ''
+  }
 }
 const packApplying = ref(false)
 
@@ -1050,6 +1077,10 @@ async function applyTemplatePack() {
       business_label: pack.settings.business_label
     })
     proxy?.$modal?.msgSuccess(`已应用「${pack.name}」模板包`)
+  } catch (error: any) {
+    // 模板包涉及页面/导航/设置三处写入，跨接口无法真正回滚；失败时提示并重新拉取当前生效状态
+    proxy?.$modal?.msgError(error?.msg || error?.message || '应用模板包失败，请重试')
+    await getAllSettings().catch(() => {})
   } finally {
     packApplying.value = false
   }
@@ -1680,7 +1711,11 @@ async function saveAllSettings() {
     const failed: string[] = []
     for (const item of modified) {
       try {
-        const response = await updateSettingValueByKey(item.key, item.value)
+        // 统计代码走独立权限接口，普通内容管理员的 zhi:setting:edit 不能写入可执行脚本
+        const response =
+          item.key === 'custom_js'
+            ? await updateCustomJs(item.value)
+            : await updateSettingValueByKey(item.key, item.value)
         if (response?.code !== 200) {
           failed.push(item.key)
         }

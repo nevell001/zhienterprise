@@ -40,7 +40,7 @@ public class CacheAspect
     public Object handleCacheable(ProceedingJoinPoint joinPoint, SiteCacheable siteCacheable) throws Throwable {
         String cacheKey = buildCacheKey(joinPoint, siteCacheable.key());
         log.debug("🔍 CacheAspect: 缓存键 = {}", cacheKey);
-        
+
         try {
             // 尝试从缓存获取
             Object cachedValue = siteCacheManager.get(cacheKey, Object.class);
@@ -48,27 +48,29 @@ public class CacheAspect
                 log.debug("✅ CacheAspect: 缓存命中，key = {}", cacheKey);
                 return cachedValue;
             }
-            
-            log.debug("❌ CacheAspect: 缓存未命中，key = {}", cacheKey);
-            
-            // 缓存未命中，执行原方法
-            Object result = joinPoint.proceed();
-            
-            // 将结果存入缓存
-            if (result != null) {
+        } catch (Exception e) {
+            // 缓存读取失败只降级为回源查询，绝不能把业务异常吞掉后再执行第二遍原方法
+            log.error("Cache read failed, fall back to target method, key = {}", cacheKey, e);
+        }
+
+        log.debug("❌ CacheAspect: 缓存未命中，key = {}", cacheKey);
+
+        // 缓存未命中，执行原方法；业务异常原样上抛，不重试
+        Object result = joinPoint.proceed();
+
+        // 将结果存入缓存（写缓存失败不影响业务结果）
+        if (result != null) {
+            try {
                 long ttl = siteCacheable.ttl();
                 TimeUnit timeUnit = siteCacheable.timeUnit();
                 siteCacheManager.set(cacheKey, result, ttl, timeUnit);
                 log.debug("CacheAspect: 已缓存结果，key = {}, TTL = {} {}", cacheKey, ttl, timeUnit);
+            } catch (Exception e) {
+                log.error("Cache write failed, key = {}", cacheKey, e);
             }
-            
-            return result;
-            
-        } catch (Exception e) {
-            log.error("❌ CacheAspect: 缓存操作失败，key = {}, 执行原方法", cacheKey, e);
-            // 缓存操作失败时，直接执行原方法
-            return joinPoint.proceed();
         }
+
+        return result;
     }
 
     /**
@@ -76,11 +78,11 @@ public class CacheAspect
      */
     @Around("@annotation(siteCacheEvict)")
     public Object handleCacheEvict(ProceedingJoinPoint joinPoint, SiteCacheEvict siteCacheEvict) throws Throwable {
+        // 先执行原方法；业务异常原样上抛，不能在 catch 里再次 proceed（会重跑写入/查询）
+        Object result = joinPoint.proceed();
+
         try {
-            // 先执行原方法
-            Object result = joinPoint.proceed();
-            
-            // 然后执行缓存清除
+            // 执行缓存清除；清缓存失败只记录，不影响已经成功的业务结果
             if (siteCacheEvict.allEntries()) {
                 // 清除所有站点相关缓存
                 siteCacheManager.clearAllCache();
@@ -100,14 +102,11 @@ public class CacheAspect
                     log.debug("Evicted cache keys with pattern: {}", siteCacheEvict.keyPattern());
                 }
             }
-            
-            return result;
-            
         } catch (Exception e) {
             log.error("Cache eviction failed", e);
-            // 缓存清除失败时，仍然返回方法执行结果
-            return joinPoint.proceed();
         }
+
+        return result;
     }
 
     /**

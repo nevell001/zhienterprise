@@ -205,4 +205,22 @@ describe('ImageUpload 基础回归', () => {
   it('应该导出 ImageUpload 组件', () => {
     expect(ImageUpload).toBeDefined()
   })
+
+  it('传输失败后计数复位，下一次上传成功仍能写入表单', async () => {
+    const { wrapper, $modal } = await mountUpload()
+    const elUpload = wrapper.findComponent({ name: 'ElUpload' })
+    const failed = makeFile('broken.png')
+    elUpload.props('beforeUpload')(failed)
+    elUpload.props('onError')(new Error('network'), failed)
+
+    expect($modal.msgError).toHaveBeenCalled()
+    expect($modal.closeLoading).toHaveBeenCalled()
+
+    const next = makeFile('cover.png')
+    elUpload.props('beforeUpload')(next)
+    elUpload.props('onSuccess')({ code: 200, fileName: '/profile/upload/2026/10/y.png' }, next)
+    await flushPromises()
+
+    expect(wrapper.emitted('update:modelValue')?.pop()).toEqual(['/profile/upload/2026/10/y.png'])
+  })
 })

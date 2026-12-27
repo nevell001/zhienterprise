@@ -1,7 +1,7 @@
 import router from './router'
 import NProgress from 'nprogress'
 import 'nprogress/nprogress.css'
-import { getToken, removeToken } from '@/utils/auth'
+import { getAuthHint, clearAuthHint } from '@/utils/auth'
 import { isPathMatch } from '@/utils/validate'
 import { useUserStore } from '@/stores/user'
 import { usePermissionStore } from '@/stores/permission'
@@ -61,7 +61,7 @@ router.beforeEach(
     NProgress.start()
 
     try {
-      if (getToken()) {
+      if (getAuthHint()) {
         to.meta.title && useSettingsStore().setTitle(to.meta.title as string)
         /* has token*/
         // 站点前台路径（白名单）需要获取/校验用户信息，同时预加载后台路由，
@@ -78,17 +78,17 @@ router.beforeEach(
               userStore.token = ''
               userStore.roles = []
               userStore.permissions = []
-              removeToken()
+              clearAuthHint()
             })
           }
           // 401 拦截器对站点路径返回假 200 占位响应时 getInfo 不会抛错：
           // 有 cookie 却拿不到用户信息 = token 实际无效，同样按匿名清理，
           // 避免留下「登录按钮与残留 token 并存」的半登录态
-          if (!userStore.name && getToken()) {
+          if (!userStore.name && getAuthHint()) {
             userStore.token = ''
             userStore.roles = []
             userStore.permissions = []
-            removeToken()
+            clearAuthHint()
           }
 
           // 如果后台路由还没生成，则预生成
@@ -150,7 +150,7 @@ router.beforeEach(
             userStore.token = ''
             userStore.roles = []
             userStore.permissions = []
-            removeToken()
+            clearAuthHint()
             next()
           } else {
             // token 有效，已获取到用户信息，重定向到首页或 redirect 参数指定的页面
@@ -218,7 +218,7 @@ router.beforeEach(
               userStore.token = ''
               userStore.roles = []
               userStore.permissions = []
-              removeToken()
+              clearAuthHint()
               next({ path: '/login', replace: true })
             }
           } else {

@@ -65,6 +65,9 @@ public interface IEmailService
     /**
      * 发送站内通知邮件（评论/回复/审核结果等）
      *
+     * <p>实现为异步发送：调用方不应等待或依赖返回值判断是否真正发出，
+     * 发送结果由 zhi_email_log 与重试任务补偿。</p>
+     *
      * @param email 收件邮箱
      * @param subject 邮件主题
      * @param content 邮件正文（纯文本）
@@ -78,6 +81,14 @@ public interface IEmailService
      * @return 本次实际重试的条数
      */
     int retryFailedNotifyMails();
+
+    /**
+     * 清理超过保留期的邮件发送日志（含失败通知正文中的个人信息）
+     *
+     * @param retentionDays 保留天数
+     * @return 删除条数
+     */
+    int cleanExpiredEmailLogs(int retentionDays);
 
     /**
      * 检查邮箱频率限制

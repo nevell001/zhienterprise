@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.Cookie;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -289,6 +290,36 @@ public class TokenService
         if (StringUtils.isNotEmpty(token) && token.startsWith(Constants.TOKEN_PREFIX))
         {
             token = token.replace(Constants.TOKEN_PREFIX, "");
+        }
+        if (StringUtils.isEmpty(token) && request.getCookies() != null)
+        {
+            // JWT 存于 HttpOnly Cookie，JS 不可读取；旧的 Authorization 头方式保留兼容（API 客户端/测试）
+            String legacyToken = null;
+            String siteToken = null;
+            for (Cookie cookie : request.getCookies())
+            {
+                if (Constants.TOKEN_COOKIE.equals(cookie.getName()))
+                {
+                    token = cookie.getValue();
+                    break;
+                }
+                if (Constants.LEGACY_TOKEN_COOKIE.equals(cookie.getName()))
+                {
+                    legacyToken = cookie.getValue();
+                }
+                if (Constants.SITE_TOKEN_COOKIE.equals(cookie.getName()))
+                {
+                    siteToken = cookie.getValue();
+                }
+            }
+            if (StringUtils.isEmpty(token))
+            {
+                token = legacyToken;
+            }
+            if (StringUtils.isEmpty(token))
+            {
+                token = siteToken;
+            }
         }
         return token;
     }

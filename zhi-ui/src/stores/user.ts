@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { unifiedLogin, getUserInfo } from '@/api/unifiedAuth'
 import { logout } from '@/api/login'
-import { getToken, setToken, removeToken } from '@/utils/auth'
+import { getAuthHint, clearAuthHint } from '@/utils/auth'
 import defaultAvatar from '@/assets/images/profile.jpg'
 
 interface UserInfo {
@@ -25,7 +25,8 @@ interface UserState {
 
 export const useUserStore = defineStore('user', {
   state: (): UserState => ({
-    token: getToken() || '',
+    // 仅作「已登录」标记，不再保存真实 JWT（JWT 在 HttpOnly Cookie 中，JS 不可读）
+    token: getAuthHint() ? 'cookie-session' : '',
     userId: undefined,
     name: '',
     nickName: '',
@@ -43,13 +44,11 @@ export const useUserStore = defineStore('user', {
       const username = userInfo.username.trim()
       const { password, code, uuid, rememberMe } = userInfo
       const res = await unifiedLogin({ username, password, code, uuid, rememberMe })
-      // 统一登录接口将 token 放在 data 中（兼容平铺返回）
-      const token = res?.data?.token || res?.token
-      if (!token) {
-        throw new Error('登录失败：未获取到token')
+      if (!res) {
+        throw new Error('登录失败')
       }
-      setToken(token, rememberMe)
-      this.token = token
+      // 登录成功后服务端通过 Set-Cookie 下发 HttpOnly JWT；响应体里的 token 仅供 API 客户端兼容
+      this.token = 'cookie-session'
     },
 
     /**
@@ -86,10 +85,7 @@ export const useUserStore = defineStore('user', {
       const rawUserType = data.userType ?? user.userType
       this.userType = rawUserType != null ? String(rawUserType) : '01'
 
-      const token = getToken()
-      if (token && token !== this.token) {
-        this.token = token
-      }
+      this.token = 'cookie-session'
       return res
     },
 
@@ -103,7 +99,7 @@ export const useUserStore = defineStore('user', {
             this.token = ''
             this.roles = []
             this.permissions = []
-            removeToken()
+            clearAuthHint()
             resolve()
           })
           .catch(error => {

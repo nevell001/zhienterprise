@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -288,6 +289,32 @@ class TokenServiceTest
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.addHeader(HEADER, value);
         return req;
+    }
+
+    @Test
+    void tokenIsReadFromHttpOnlyCookieWhenNoAuthorizationHeader()
+    {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setCookies(new Cookie("Zhi-Token", "cookie-jwt"));
+
+        String token = ReflectionTestUtils.invokeMethod(tokenService, "getToken", req);
+
+        assertThat(token).isEqualTo("cookie-jwt");
+    }
+
+    @Test
+    void headerStillWinsAndLegacySiteCookieIsFallback()
+    {
+        MockHttpServletRequest withHeader = new MockHttpServletRequest();
+        withHeader.addHeader(HEADER, "Bearer header-jwt");
+        withHeader.setCookies(new Cookie("Zhi-Token", "cookie-jwt"));
+        assertThat((String) ReflectionTestUtils.invokeMethod(tokenService, "getToken", withHeader))
+            .isEqualTo("header-jwt");
+
+        MockHttpServletRequest legacyCookie = new MockHttpServletRequest();
+        legacyCookie.setCookies(new Cookie("Admin-Token", "legacy-jwt"), new Cookie("Site-Token", "site-jwt"));
+        assertThat((String) ReflectionTestUtils.invokeMethod(tokenService, "getToken", legacyCookie))
+            .isEqualTo("legacy-jwt");
     }
 
     @Test

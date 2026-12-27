@@ -57,6 +57,21 @@ describe('BannerCarousel 首页 Banner 轮播', () => {
     expect(activeIndex(wrapper)).toBe(2)
   })
 
+  it('首屏只加载当前图，切换后才给目标图赋 src', async () => {
+    const wrapper = mount(BannerCarousel, { props: { images } })
+    await wrapper.vm.$nextTick()
+
+    let slides = wrapper.findAll('.bc-slide')
+    expect(slides[0].attributes('src')).toBe(images[0])
+    expect(slides[1].attributes('src')).toBeUndefined()
+    expect(slides[2].attributes('src')).toBeUndefined()
+
+    await wrapper.find('.bc-next').trigger('click')
+    await wrapper.vm.$nextTick()
+    slides = wrapper.findAll('.bc-slide')
+    expect(slides[1].attributes('src')).toBe(images[1])
+  })
+
   it('多图自动轮播：间隔 5s 切到下一张', async () => {
     const wrapper = mount(BannerCarousel, { props: { images } })
     expect(activeIndex(wrapper)).toBe(0)

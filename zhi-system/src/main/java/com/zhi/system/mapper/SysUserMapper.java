@@ -6,6 +6,7 @@ import java.util.Map;
 import org.apache.ibatis.annotations.Param;
 import com.zhi.common.core.domain.entity.SysUser;
 import com.zhi.system.domain.MediaReference;
+import com.zhi.system.domain.MediaReferenceSource;
 
 /**
  * 用户表 数据层
@@ -217,4 +218,10 @@ public interface SysUserMapper
      * @return 引用位置
      */
     List<MediaReference> selectMediaReferences(@Param("keyword") String keyword);
+
+    /**
+     * 媒体引用扫描：按 user_id 倒序分批读取头像地址，供一次扫描多个文件名
+     */
+    List<MediaReferenceSource> selectMediaReferenceSources(@Param("maxId") Long maxId,
+            @Param("limit") int limit);
 }

@@ -6,11 +6,13 @@ import { ElMessageBox } from '@/plugins/element-plus-service'
 const listArticleRevisions = vi.fn()
 const getArticleRevision = vi.fn()
 const restoreArticleRevision = vi.fn()
+const getArticle = vi.fn()
 
 vi.mock('@/api/admin/article', () => ({
   listArticleRevisions: (...args: unknown[]) => listArticleRevisions(...args),
   getArticleRevision: (...args: unknown[]) => getArticleRevision(...args),
-  restoreArticleRevision: (...args: unknown[]) => restoreArticleRevision(...args)
+  restoreArticleRevision: (...args: unknown[]) => restoreArticleRevision(...args),
+  getArticle: (...args: unknown[]) => getArticle(...args)
 }))
 
 vi.mock('@/plugins/element-plus-service', () => ({
@@ -68,6 +70,7 @@ beforeEach(() => {
     data: { ...revision(2, 2, '第二版'), content: '<p>旧内容</p><script>alert(1)</script>' }
   })
   restoreArticleRevision.mockResolvedValue({ code: 200 })
+  getArticle.mockResolvedValue({ code: 200, data: { content: '<p>当前内容</p>' } })
 })
 
 describe('ArticleRevisionDrawer 修订历史', () => {
@@ -105,6 +108,21 @@ describe('ArticleRevisionDrawer 修订历史', () => {
     expect(restoreArticleRevision).toHaveBeenCalledWith(2)
     expect(wrapper.emitted('restored')).toHaveLength(1)
     expect(listArticleRevisions).toHaveBeenCalledTimes(2)
+  })
+
+  it('对比加载失败时显示错误，不静默展示原文', async () => {
+    getArticle.mockRejectedValueOnce(new Error('network'))
+    const wrapper = mountDrawer()
+    await flushPromises()
+
+    await wrapper.find('.rev-view').trigger('click')
+    await flushPromises()
+    await wrapper.find('.rev-compare-btn').trigger('click')
+    await flushPromises()
+
+    const error = wrapper.find('.rev-diff-error')
+    expect(error.exists()).toBe(true)
+    expect(error.text()).toContain('加载当前版本失败')
   })
 
   it('取消确认时不调用恢复接口', async () => {

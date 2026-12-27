@@ -35,7 +35,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <sql id="selectMessageVo">
         select id, user_id, nickname, email, website, content, reply_content, reply_time, reply_by,
-               status, ip, user_agent, create_by, create_time, update_by, update_time, del_flag
+               status, ip, user_agent, create_by, create_time, update_by, update_time, del_flag,
+               handle_status, handle_note, handle_by, handle_time
         from zhi_message
     </sql>
 

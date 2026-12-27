@@ -14,6 +14,7 @@ import com.zhi.common.cache.UnifiedCacheManager;
 import com.zhi.common.filter.RepeatedlyRequestWrapper;
 import com.zhi.common.utils.StringUtils;
 import com.zhi.common.utils.http.HttpHelper;
+import com.zhi.common.utils.ip.IpUtils;
 import com.zhi.framework.interceptor.RepeatSubmitInterceptor;
 
 /**
@@ -40,17 +41,6 @@ public class SameUrlDataInterceptor extends RepeatSubmitInterceptor
     @Override
     public boolean isRepeatSubmit(HttpServletRequest request, RepeatSubmit annotation)
     {
-        // 对于包含HTML内容的请求，跳过重复提交检查
-        String contentType = request.getContentType();
-        if (contentType != null && contentType.contains("application/json")) {
-            // 检查请求URL是否为文章相关操作
-            String url = request.getRequestURI();
-            if (url != null && (url.contains("/system/article") || url.contains("/api/article"))) {
-                // 对于文章操作，直接跳过重复提交检查，避免读取请求体干扰Jackson解析
-                return false;
-            }
-        }
-        
         String nowParams = "";
         if (request instanceof RepeatedlyRequestWrapper)
         {
@@ -72,6 +62,12 @@ public class SameUrlDataInterceptor extends RepeatSubmitInterceptor
 
         // 唯一值（没有消息头则使用请求地址）
         String submitKey = StringUtils.trimToEmpty(request.getHeader(header));
+        if (StringUtils.isEmpty(submitKey))
+        {
+            // 匿名请求没有 token：改用客户端 IP 区分不同访客，
+            // 否则同一 URL 下两个访客提交相同内容会在 5 秒窗口内互相误判为重复
+            submitKey = "ip:" + IpUtils.getIpAddr(request);
+        }
 
         // 唯一标识（指定key + url + 消息头）
         String cacheRepeatKey = CacheConstants.REPEAT_SUBMIT_KEY + url + submitKey;

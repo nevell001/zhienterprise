@@ -114,4 +114,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         WHERE del_flag = '0' AND logo LIKE CONCAT('%', #{keyword}, '%')
         LIMIT 100
     </select>
+
+    <!-- 媒体引用批量扫描：友链 Logo -->
+    <select id="selectMediaReferenceSources" resultType="MediaReferenceSource">
+        SELECT 'friend_link' AS reference_type, id AS reference_id, name AS reference_title,
+               logo AS text
+        FROM zhi_friend_link
+        WHERE del_flag = '0'
+        <if test="maxId != null">AND id &lt; #{maxId}</if>
+        ORDER BY id DESC
+        LIMIT #{limit}
+    </select>
 </mapper>

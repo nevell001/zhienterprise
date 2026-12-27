@@ -1,6 +1,7 @@
 package com.zhi.common.cache.aspect;
 
 import com.zhi.common.cache.SiteCacheManager;
+import com.zhi.common.cache.annotation.SiteCacheable;
 import com.zhi.common.cache.annotation.SiteCacheEvict;
 import com.zhi.common.constant.CacheConstants;
 import org.aspectj.lang.ProceedingJoinPoint;
@@ -14,6 +15,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 
@@ -63,9 +65,9 @@ class CacheAspectTest {
     @Test
     void testEvictDeletesPatternWhenProvided() throws Throwable {
         cacheAspect.handleCacheEvict(joinPoint,
-            evictAnnotation(new String[] {}, "zhi:tag:*", false));
+            evictAnnotation(new String[] {}, "sitecache:tag:*", false));
 
-        verify(siteCacheManager).deleteByPattern("zhi:tag:*");
+        verify(siteCacheManager).deleteByPattern("sitecache:tag:*");
     }
 
     @Test
@@ -81,11 +83,60 @@ class CacheAspectTest {
             .delete(CacheConstants.SETTINGS_ALL);
         when(joinPoint.proceed()).thenReturn("ok");
 
-        // 缓存清除失败不应影响业务结果（异常分支会再次执行目标方法）
+        // 缓存清除失败不应影响业务结果，也不能再次执行目标方法
         Object result = cacheAspect.handleCacheEvict(joinPoint,
             evictAnnotation(new String[] { CacheConstants.SETTINGS_ALL }, "", false));
 
         assertEquals("ok", result);
+        verify(joinPoint, times(1)).proceed();
+    }
+
+    @Test
+    void testBusinessExceptionPropagatesWithoutSecondExecution() throws Throwable {
+        when(joinPoint.proceed()).thenThrow(new IllegalStateException("业务失败"));
+
+        assertThrows(IllegalStateException.class, () -> cacheAspect.handleCacheEvict(joinPoint,
+            evictAnnotation(new String[] { CacheConstants.SETTINGS_ALL }, "", false)));
+
+        // 关键回归：业务异常必须原样上抛，不能像旧实现那样 catch 后再 proceed 一次
+        verify(joinPoint, times(1)).proceed();
+        verifyNoInteractions(siteCacheManager);
+    }
+
+    @Test
+    void testCacheableBusinessExceptionIsNotRetried() throws Throwable {
+        org.aspectj.lang.reflect.MethodSignature signature = mock(org.aspectj.lang.reflect.MethodSignature.class);
+        when(signature.getParameterNames()).thenReturn(new String[] { "keyword" });
+        when(joinPoint.getSignature()).thenReturn(signature);
+        when(joinPoint.getArgs()).thenReturn(new Object[] { "redis" });
+        when(joinPoint.proceed()).thenThrow(new IllegalStateException("查询失败"));
+        SiteCacheable annotation = mock(SiteCacheable.class);
+        when(annotation.key()).thenReturn("sitecache:search:#keyword");
+
+        assertThrows(IllegalStateException.class,
+            () -> cacheAspect.handleCacheable(joinPoint, annotation));
+
+        verify(joinPoint, times(1)).proceed();
+        verify(siteCacheManager, never()).set(anyString(), any(), anyLong(), any());
+    }
+
+    @Test
+    void testCacheReadFailureFallsBackToSingleExecution() throws Throwable {
+        org.aspectj.lang.reflect.MethodSignature signature = mock(org.aspectj.lang.reflect.MethodSignature.class);
+        when(signature.getParameterNames()).thenReturn(new String[] { "keyword" });
+        when(joinPoint.getSignature()).thenReturn(signature);
+        when(joinPoint.getArgs()).thenReturn(new Object[] { "redis" });
+        when(siteCacheManager.get(anyString(), eq(Object.class))).thenThrow(new RuntimeException("redis down"));
+        when(joinPoint.proceed()).thenReturn("fresh");
+        SiteCacheable annotation = mock(SiteCacheable.class);
+        when(annotation.key()).thenReturn("sitecache:search:#keyword");
+        when(annotation.ttl()).thenReturn(10L);
+        when(annotation.timeUnit()).thenReturn(java.util.concurrent.TimeUnit.MINUTES);
+
+        Object result = cacheAspect.handleCacheable(joinPoint, annotation);
+
+        assertEquals("fresh", result);
+        verify(joinPoint, times(1)).proceed();
     }
 
     @Test

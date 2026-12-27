@@ -1,6 +1,7 @@
 package com.zhi.web.controller.system;
 
 import com.zhi.common.core.domain.entity.SysUser;
+import com.zhi.common.core.domain.AjaxResult;
 import com.zhi.common.core.domain.model.LoginUser;
 import com.zhi.framework.web.service.TokenService;
 import com.zhi.system.service.ISysDeptService;
@@ -81,6 +82,33 @@ class SysUserControllerTokenInvalidationTest
         assertThat(controller.resetPwd(user).isSuccess()).isFalse();
 
         verify(tokenService, never()).deleteLoginUserByUserId(any());
+    }
+
+    @Test
+    void resetPasswordRejectsWeakPasswordBeforeWriting()
+    {
+        SysUser user = user(2L, "0");
+        user.setPassword("abc123");
+
+        AjaxResult result = controller.resetPwd(user);
+
+        assertThat(result.isSuccess()).isFalse();
+        verify(userService, never()).resetPwd(any(SysUser.class));
+        verify(tokenService, never()).deleteLoginUserByUserId(any());
+    }
+
+    @Test
+    void addUserRejectsWeakPasswordBeforeWriting()
+    {
+        when(userService.checkUserNameUnique(any(SysUser.class))).thenReturn(true);
+        SysUser user = user(2L, "0");
+        user.setPassword("12345");
+        user.setRoleIds(new Long[] { 5L });
+
+        AjaxResult result = controller.add(user);
+
+        assertThat(result.isSuccess()).isFalse();
+        verify(userService, never()).insertUser(any(SysUser.class));
     }
 
     @Test

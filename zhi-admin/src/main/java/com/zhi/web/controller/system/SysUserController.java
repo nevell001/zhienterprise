@@ -29,6 +29,7 @@ import com.zhi.common.core.page.TableDataInfo;
 import com.zhi.common.enums.BusinessType;
 import com.zhi.common.utils.SecurityUtils;
 import com.zhi.common.utils.StringUtils;
+import com.zhi.common.utils.PasswordPolicy;
 import com.zhi.common.utils.poi.ExcelUtil;
 import com.zhi.framework.web.service.TokenService;
 import com.zhi.system.service.ISysDeptService;
@@ -146,6 +147,11 @@ public class SysUserController extends BaseController
         {
             return error("新增用户'" + user.getUserName() + "'失败，邮箱账号已存在");
         }
+        String policyError = PasswordPolicy.check(user.getPassword());
+        if (policyError != null)
+        {
+            return error("新增用户'" + user.getUserName() + "'失败：" + policyError);
+        }
         user.setCreateBy(getUsername());
         user.setPassword(SecurityUtils.encryptPassword(user.getPassword()));
         return toAjax(userService.insertUser(user));
@@ -221,6 +227,11 @@ public class SysUserController extends BaseController
     {
         userService.checkUserAllowed(user);
         userService.checkUserDataScope(user.getUserId());
+        String policyError = PasswordPolicy.check(user.getPassword());
+        if (policyError != null)
+        {
+            return error("重置密码失败：" + policyError);
+        }
         user.setPassword(SecurityUtils.encryptPassword(user.getPassword()));
         user.setUpdateBy(getUsername());
         int rows = userService.resetPwd(user);

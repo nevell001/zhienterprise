@@ -152,6 +152,7 @@ async function loadCategories() {
   } catch (error) {
     console.error('获取分类列表失败:', error)
     categoryOptions.value = []
+    ElMessage.warning('获取分类列表失败，可稍后重试或直接导入')
   }
 }
 
@@ -186,6 +187,13 @@ async function submit() {
     results.value = data?.results || []
     const imported = data?.imported ?? 0
     const failed = data?.failed ?? 0
+    // 部分失败时只保留失败文件，避免重试把已成功的文件再次提交（标题唯一约束会报“已存在”）
+    if (failed > 0) {
+      const failedNames = new Set(
+        results.value.filter(item => !item.success).map(item => item.fileName)
+      )
+      fileList.value = fileList.value.filter(file => failedNames.has(file.name))
+    }
     emit('imported')
     if (failed === 0) {
       ElMessage.success(`导入完成：成功 ${imported} 篇`)

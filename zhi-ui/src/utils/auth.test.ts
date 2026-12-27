@@ -1,6 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import Cookies from 'js-cookie'
-import { getToken, setToken, removeToken } from './auth'
+import {
+  getToken,
+  setToken,
+  removeToken,
+  getAuthHint,
+  clearAuthHint,
+  purgeLegacyTokenCookies
+} from './auth'
 
 vi.mock('js-cookie', () => ({
   default: {
@@ -88,6 +95,31 @@ describe('Auth Utils 测试', () => {
     it('应该支持清除所有存储', () => {
       removeToken()
       expect(mockCookies.remove).toHaveBeenCalledWith('Admin-Token')
+    })
+  })
+
+  describe('HttpOnly 登录改造后的登录提示', () => {
+    it('只有 Zhi-Auth=1 才判定为可能已登录', () => {
+      mockCookies.get.mockReturnValue('1')
+      expect(getAuthHint()).toBe(true)
+      expect(mockCookies.get).toHaveBeenCalledWith('Zhi-Auth')
+
+      mockCookies.get.mockReturnValue(undefined)
+      expect(getAuthHint()).toBe(false)
+    })
+
+    it('clearAuthHint 清理提示与旧版 JS 可读 Token', () => {
+      clearAuthHint()
+      expect(mockCookies.remove).toHaveBeenCalledWith('Zhi-Auth')
+      expect(mockCookies.remove).toHaveBeenCalledWith('Admin-Token')
+      expect(mockCookies.remove).toHaveBeenCalledWith('Site-Token')
+    })
+
+    it('启动时只清理旧版可读 Token，不触碰 HttpOnly 的 Zhi-Token', () => {
+      purgeLegacyTokenCookies()
+      expect(mockCookies.remove).toHaveBeenCalledWith('Admin-Token')
+      expect(mockCookies.remove).toHaveBeenCalledWith('Site-Token')
+      expect(mockCookies.remove).not.toHaveBeenCalledWith('Zhi-Token')
     })
   })
 })

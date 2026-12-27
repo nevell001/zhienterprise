@@ -36,7 +36,7 @@ public class CategoryServiceImpl implements ICategoryService
      */
     @Override
     // 暂时禁用缓存，待 SpEL 解析修复后重新启用
-    // @SiteCacheable(key = "zhi:category:#p0", ttl = 60, timeUnit = TimeUnit.MINUTES)
+    // @SiteCacheable(key = "sitecache:category:#p0", ttl = 60, timeUnit = TimeUnit.MINUTES)
     public Category selectCategoryById(Long id)
     {
         return categoryMapper.selectCategoryById(id);
@@ -57,7 +57,7 @@ public class CategoryServiceImpl implements ICategoryService
      * @return 文章分类
      */
     @Override
-    @SiteCacheable(key = "zhi:category:list:#category.hashCode()", ttl = 30, timeUnit = TimeUnit.MINUTES)
+    @SiteCacheable(key = "sitecache:category:list:#category.hashCode()", ttl = 30, timeUnit = TimeUnit.MINUTES)
     public List<Category> selectCategoryList(Category category)
     {
         if (category.getDelFlag() == null) {
@@ -73,7 +73,7 @@ public class CategoryServiceImpl implements ICategoryService
      * @return 结果
      */
     @Override
-    @SiteCacheEvict(value = {"zhi:category:*", "zhi:category:list:*"}, keyPattern = "zhi:category:*")
+    @SiteCacheEvict(keyPattern = "sitecache:category:*")
     public int insertCategory(Category category)
     {
         // 重名校验（仅未删除）
@@ -91,7 +91,7 @@ public class CategoryServiceImpl implements ICategoryService
      * @return 结果
      */
     @Override
-    @SiteCacheEvict(value = {"zhi:category:*", "zhi:category:list:*"}, keyPattern = "zhi:category:*")
+    @SiteCacheEvict(keyPattern = "sitecache:category:*")
     public int updateCategory(Category category)
     {
         // 重名校验（更新需要排除自身）
@@ -109,7 +109,7 @@ public class CategoryServiceImpl implements ICategoryService
      * @return 结果
      */
     @Override
-    @SiteCacheEvict(value = {"zhi:category:*", "zhi:category:list:*"}, keyPattern = "zhi:category:*")
+    @SiteCacheEvict(keyPattern = "sitecache:category:*")
     public int deleteCategoryByIds(Long[] ids)
     {
         // 被引用校验
@@ -127,7 +127,7 @@ public class CategoryServiceImpl implements ICategoryService
      * @return 结果
      */
     @Override
-    @SiteCacheEvict(value = {"zhi:category:*", "zhi:category:list:*"}, keyPattern = "zhi:category:*")
+    @SiteCacheEvict(keyPattern = "sitecache:category:*")
     public int deleteCategoryById(Long id)
     {
         int refCount = articleMapper.countByCategoryIds(new Long[]{ id });

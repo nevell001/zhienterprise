@@ -187,12 +187,12 @@ class CommentServiceImplTest {
         grandReply.setArticleId(1L);
         grandReply.setStatus("1");
 
-        when(commentMapper.selectCommentById(1L)).thenReturn(parent);
-        when(commentMapper.selectCommentIdsByParentId(1L)).thenReturn(List.of(11L));
-        when(commentMapper.selectCommentById(11L)).thenReturn(reply);
-        when(commentMapper.selectCommentIdsByParentId(11L)).thenReturn(List.of(111L));
-        when(commentMapper.selectCommentById(111L)).thenReturn(grandReply);
-        when(commentMapper.selectCommentIdsByParentId(111L)).thenReturn(Collections.emptyList());
+        when(commentMapper.selectCommentsByIds(List.of(1L))).thenReturn(List.of(parent));
+        when(commentMapper.selectCommentIdsByParentIds(List.of(1L))).thenReturn(List.of(11L));
+        when(commentMapper.selectCommentsByIds(List.of(11L))).thenReturn(List.of(reply));
+        when(commentMapper.selectCommentIdsByParentIds(List.of(11L))).thenReturn(List.of(111L));
+        when(commentMapper.selectCommentsByIds(List.of(111L))).thenReturn(List.of(grandReply));
+        when(commentMapper.selectCommentIdsByParentIds(List.of(111L))).thenReturn(Collections.emptyList());
         when(commentMapper.deleteCommentList(any())).thenReturn(3);
 
         int result = commentService.deleteCommentById(1L);
@@ -212,7 +212,7 @@ class CommentServiceImplTest {
      */
     @Test
     void testDeleteCommentById_NotFound() {
-        when(commentMapper.selectCommentById(999L)).thenReturn(null);
+        when(commentMapper.selectCommentsByIds(List.of(999L))).thenReturn(Collections.emptyList());
 
         int result = commentService.deleteCommentById(999L);
 
@@ -231,8 +231,8 @@ class CommentServiceImplTest {
         c1.setId(1L);
         c1.setArticleId(1L);
         c1.setStatus("0");
-        when(commentMapper.selectCommentById(anyLong())).thenReturn(c1);
-        when(commentMapper.selectCommentIdsByParentId(anyLong())).thenReturn(Collections.emptyList());
+        when(commentMapper.selectCommentsByIds(List.of(1L))).thenReturn(List.of(c1));
+        when(commentMapper.selectCommentIdsByParentIds(any())).thenReturn(Collections.emptyList());
         when(commentMapper.deleteCommentList(any())).thenReturn(1);
 
         int result = commentService.deleteCommentByIds(new Long[]{1L, 1L});

@@ -14,7 +14,6 @@
       :on-exceed="handleExceed"
       :before-remove="handleDelete"
       :show-file-list="true"
-      :headers="headers"
       :file-list="fileList"
       :on-preview="handlePictureCardPreview"
       :class="{ hide: fileList.length >= limit }"
@@ -120,7 +119,6 @@ import { VueCropper } from 'vue-cropper'
 import { ref, computed, watch, getCurrentInstance, onMounted, onUnmounted, nextTick } from 'vue'
 import { ElMessage } from '@/plugins/element-plus-service'
 import request from '@/utils/request'
-import { getToken } from '@/utils/auth'
 import { normalizeUploadUrl } from '@/utils/uploadUrl'
 import Sortable from 'sortablejs'
 
@@ -192,7 +190,6 @@ const fileTypes = computed<string[]>(() => props.fileType as string[])
 // 图片上传
 const baseApi = import.meta.env?.VITE_APP_BASE_API || '/dev-api'
 const uploadImgUrl = ref(baseApi + props.action) // 上传的图片服务器地址
-const headers = ref({ Authorization: 'Bearer ' + getToken() })
 const fileList = ref([])
 const showTip = computed(() => props.isShowTip && (props.fileType || props.fileSize))
 
@@ -351,10 +348,30 @@ function uploadedSuccessfully() {
   }
 }
 
-// 上传失败
-function handleUploadError() {
+// 上传失败：必须和 beforeUpload 的计数对称回退，否则失败一次后组件会永久卡在“上传中”
+function handleUploadError(_error?: any, file?: any) {
+  number.value = Math.max(0, number.value - 1)
   ;(proxy as any).$modal.msgError('上传图片失败')
-  ;(proxy as any).$modal.closeLoading()
+  try {
+    const uploadRef = (proxy as any).$refs.imageUpload
+    if (file && uploadRef && typeof uploadRef.handleRemove === 'function') {
+      const removal = uploadRef.handleRemove(file)
+      // Element Plus 的 handleRemove 在文件不在内部列表时会返回 rejected Promise
+      // （测试桩/极端时序下常见），吞掉它，避免未处理拒绝；计数复位才是关键
+      if (removal && typeof removal.catch === 'function') {
+        removal.catch(() => {})
+      }
+    }
+  } catch {
+    // 清理 el-upload 内部失败项失败不应影响计数复位
+  }
+  if (number.value === 0) {
+    uploadList.value = []
+    ;(proxy as any).$modal.closeLoading()
+  } else {
+    // 还有其它并发上传已成功时，失败不应阻止它们的表单值落地
+    uploadedSuccessfully()
+  }
 }
 
 // 预览

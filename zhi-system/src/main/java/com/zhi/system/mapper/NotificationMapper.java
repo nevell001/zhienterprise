@@ -48,6 +48,9 @@ public interface NotificationMapper
     /** 按接收人隔离删除通知（防止删除他人通知） */
     int deleteNotificationByIds(@Param("ids") Long[] ids, @Param("recipientId") Long recipientId);
 
+    /** 彻底删除文章时：清理指向该文章的全部站内通知（所有接收人） */
+    int deleteNotificationsByArticleIds(@Param("articleIds") Long[] articleIds);
+
     /**
      * 获取未读数量
      *

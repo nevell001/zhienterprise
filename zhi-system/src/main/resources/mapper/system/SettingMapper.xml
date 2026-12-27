@@ -106,4 +106,16 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         ORDER BY id
         LIMIT 100
     </select>
+
+    <!-- 媒体引用批量扫描：设置值（站点 Logo/Banner/官网内容 JSON 等） -->
+    <select id="selectMediaReferenceSources" resultType="MediaReferenceSource">
+        SELECT 'setting' AS reference_type, id AS reference_id, config_key AS reference_title,
+               config_value AS text
+        FROM zhi_setting
+        <where>
+            <if test="maxId != null">and id &lt; #{maxId}</if>
+        </where>
+        ORDER BY id DESC
+        LIMIT #{limit}
+    </select>
 </mapper>

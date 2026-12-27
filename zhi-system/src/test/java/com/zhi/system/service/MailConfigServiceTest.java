@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.eq;
@@ -327,12 +328,47 @@ class MailConfigServiceTest {
         form.setHost("127.0.0.1");
         form.setPort(1);
         form.setUsername("probe@126.com");
+        form.setPassword("probe-secret");
 
         String reason = mailConfigService.testConnection(form);
 
         assertNotNull(reason, "连不上时必须返回可展示的原因，而不是 null（null 表示连接成功）");
         assertFalse(reason.contains("saved-secret"), "失败原因不得泄露已保存的密码");
         assertTrue(mailConfigService.getMaskedView().containsKey("host"), "测试连接不应改动已保存配置");
+    }
+
+    @Test
+    void testConnectionRefusesStoredPasswordForChangedHost()
+    {
+        db(MailConfigService.KEY_HOST, "smtp.old.example",
+            MailConfigService.KEY_USERNAME, "old@example.com",
+            MailConfigService.KEY_PASSWORD, "saved-secret");
+        MailConfigForm form = new MailConfigForm();
+        form.setHost("smtp.evil.example");
+        form.setPassword("");
+
+        String reason = mailConfigService.testConnection(form);
+
+        assertTrue(reason != null && reason.contains("重新填写"), "换主机且密码留空必须拒绝，不能拿已存密码去认证新目标");
+    }
+
+    @Test
+    void saveRefusesStoredPasswordForChangedHost()
+    {
+        db(MailConfigService.KEY_HOST, "smtp.old.example",
+            MailConfigService.KEY_USERNAME, "old@example.com",
+            MailConfigService.KEY_PASSWORD, "saved-secret");
+        MailConfigForm form = form(true, false);
+        form.setHost("smtp.evil.example");
+        form.setUsername("old@example.com");
+        form.setPassword("");
+
+        assertThrows(com.zhi.common.exception.ServiceException.class,
+            () -> mailConfigService.save(form));
+        verify(settingService, org.mockito.Mockito.never())
+            .updateSettingValueByKey(eq(MailConfigService.KEY_HOST), anyString());
+        verify(settingService, org.mockito.Mockito.never())
+            .updateSettingValueByKey(eq(MailConfigService.KEY_PASSWORD), anyString());
     }
 
     @Test

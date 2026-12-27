@@ -266,7 +266,6 @@
 import { ref, computed, onMounted } from 'vue'
 import { loadMonitorUrl } from '@/utils/monitorConfig'
 import { resolveActuatorEndpointUrl } from '@/utils/monitorUrl'
-import { getToken } from '@/utils/auth'
 import { ElMessage } from '@/plugins/element-plus-service'
 import {
   Link,
@@ -287,13 +286,6 @@ interface ActuatorEndpoint {
 const endpoints = ref<Record<string, ActuatorEndpoint>>({})
 // Actuator 入口：后台设置 → 环境变量 → 同源相对路径（dev 走 Vite 代理、prod 走 Nginx）
 const baseUrl = ref('/manage/actuator')
-
-/** 同源入口附带 JWT：prod 下 metrics 端点已收紧为登录后访问，裸 fetch 会 401 */
-const actuatorHeaders = (): HeadersInit => {
-  const token = getToken()
-  if (!baseUrl.value.startsWith('/') || !token) return {}
-  return { Authorization: `Bearer ${token}` }
-}
 
 /** 入口地址解析（onMounted 里先 await 它，避免首次拉取用不到自定义地址） */
 const baseUrlReady = loadMonitorUrl().then(url => {
@@ -538,7 +530,8 @@ const viewEndpoint = async (url, key) => {
     // 后端返回的 href 指向容器内地址（zhi-admin:8080），只取端点路径后接到解析出的入口地址
     const accessibleUrl = resolveActuatorEndpointUrl(baseUrl.value, url)
 
-    const response = await fetch(accessibleUrl, { headers: actuatorHeaders() })
+    // 同源请求由浏览器自动携带 HttpOnly Cookie（prod 下 metrics 端点要求登录）
+    const response = await fetch(accessibleUrl, { credentials: 'same-origin' })
     if (!response.ok) {
       throw new Error('获取端点详情失败')
     }
@@ -603,7 +596,7 @@ const canOpenInNewWindow = computed(() => !detailUrl.value.includes('/metrics/')
 const fetchEndpoints = async () => {
   try {
     loading.value = true
-    const response = await fetch(baseUrl.value, { headers: actuatorHeaders() })
+    const response = await fetch(baseUrl.value, { credentials: 'same-origin' })
     if (!response.ok) {
       throw new Error('获取端点列表失败')
     }

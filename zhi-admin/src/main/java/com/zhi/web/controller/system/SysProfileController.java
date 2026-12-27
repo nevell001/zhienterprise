@@ -22,6 +22,8 @@ import com.zhi.common.utils.PasswordPolicy;
 import com.zhi.common.utils.SecurityUtils;
 import com.zhi.common.utils.StringUtils;
 import com.zhi.common.utils.file.FileUploadUtils;
+import com.zhi.common.exception.ServiceException;
+import org.springframework.transaction.annotation.Transactional;
 import com.zhi.common.utils.file.FileUtils;
 import com.zhi.common.utils.file.MimeTypeUtils;
 import com.zhi.framework.web.service.TokenService;
@@ -144,6 +146,7 @@ public class SysProfileController extends BaseController
      * 头像上传
      */
     @Log(title = "用户头像", businessType = BusinessType.UPDATE)
+    @Transactional(rollbackFor = Exception.class)
     @PostMapping("/avatar")
     public AjaxResult avatar(@RequestParam("avatarfile") MultipartFile file) throws Exception
     {
@@ -215,6 +218,8 @@ public class SysProfileController extends BaseController
             }
         } catch (Exception e) {
             logger.error("更新 sys_config 表中的 blog_avatar 失败", e);
+            // 不能吞掉异常后仍让接口返回成功：设置已改、公开镜像没改会让前台继续显示旧头像
+            throw new ServiceException("头像同步到站点配置失败，请稍后重试");
         }
 
         // 清除站点设置缓存，确保前台能立即看到新头像

@@ -108,7 +108,7 @@ import type { FormInstance, FormRules, InputInstance } from 'element-plus'
 import { User, Lock, Key } from '@element-plus/icons-vue'
 import { getCodeImg } from '@/api/login'
 import { unifiedLogin } from '@/api/unifiedAuth'
-import { setToken } from '@/utils/auth'
+import { clearAuthHint } from '@/utils/auth'
 import { initSiteSettings } from '@/utils/siteSettings'
 import SiteLayout from '@/components/SiteLayout.vue'
 import { useAuthBrand } from '@/composables/useAuthBrand'
@@ -237,32 +237,30 @@ const handleLogin = async () => {
       rememberMe: rememberMe.value
     })
 
-    // 从响应中获取token
-    const loginResponse = res as any
-    const token = loginResponse.token || loginResponse.data?.token
-
-    if (!token) {
-      throw new Error('登录失败：未获取到token')
-    }
-
-    // 统一使用Admin-Token存储（记住我时持久化到 Cookie）
-    setToken(token, rememberMe.value)
-    // 同时更新 store 中的 token 状态
-    userStore.token = token
+    // 登录成功后 HttpOnly Cookie 由服务端 Set-Cookie 下发；前端只保留非敏感登录标记，
+    // 真正的 JWT 不再写入 JS 可读 Cookie
+    void res
+    userStore.token = 'cookie-session'
 
     // 立即获取用户信息，避免页面刷新后才显示登录状态
     try {
       await userStore.getInfo()
+      if (!userStore.name) {
+        throw new Error('会话未建立')
+      }
       ElMessage.success({
         message: '登录成功，欢迎回来！',
         duration: 2000
       })
     } catch (error) {
       console.error('获取用户信息失败:', error)
-      ElMessage.warning({
-        message: '登录成功，但获取用户信息失败，请刷新页面',
-        duration: 3000
+      userStore.token = ''
+      clearAuthHint()
+      ElMessage.error({
+        message: '登录成功但会话未建立，请检查浏览器 Cookie 设置后重试',
+        duration: 4000
       })
+      return
     }
 
     // 登录后立即补齐站点个性化设置：bootstrap 的 initSiteSettings 在未登录时早退，

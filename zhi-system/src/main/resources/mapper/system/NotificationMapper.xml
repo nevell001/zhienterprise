@@ -97,4 +97,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where is_read = 0 and recipient_id = #{recipientId}
     </select>
 
+    <delete id="deleteNotificationsByArticleIds">
+        delete from zhi_notification where article_id in
+        <foreach item="articleId" collection="articleIds" open="(" separator="," close=")">
+            #{articleId}
+        </foreach>
+    </delete>
+
 </mapper>

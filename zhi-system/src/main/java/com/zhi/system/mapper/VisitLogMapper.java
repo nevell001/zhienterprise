@@ -2,6 +2,7 @@ package com.zhi.system.mapper;
 
 import java.util.List;
 import java.util.Map;
+import org.apache.ibatis.annotations.Param;
 import com.zhi.system.domain.VisitLog;
 
 /**
@@ -74,4 +75,8 @@ public interface VisitLogMapper
      * @return 结果
      */
     public int truncateVisitLog();
+
+    /** 彻底删除文章/页面时：清理指定类型的访问明细 */
+    int deleteVisitLogsByTargetIds(@Param("targetType") String targetType,
+            @Param("targetIds") Long[] targetIds);
 }

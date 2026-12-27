@@ -21,6 +21,9 @@ public class EmailLog implements Serializable
 
     public static final String STATUS_SUCCESS = "1";
 
+    /** 重试任务已认领、正在发送（多实例抢占与崩溃后超时恢复用） */
+    public static final String STATUS_SENDING = "2";
+
     private Long id;
 
     /** 收件邮箱 */

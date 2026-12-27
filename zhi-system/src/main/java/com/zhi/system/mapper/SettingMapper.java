@@ -3,6 +3,7 @@ package com.zhi.system.mapper;
 import java.util.List;
 import org.apache.ibatis.annotations.Param;
 import com.zhi.system.domain.MediaReference;
+import com.zhi.system.domain.MediaReferenceSource;
 import com.zhi.system.domain.Setting;
 
 /**
@@ -85,4 +86,10 @@ public interface SettingMapper
      * @return 引用位置
      */
     public List<MediaReference> selectMediaReferences(@Param("keyword") String keyword);
+
+    /**
+     * 媒体引用扫描：按 id 倒序分批读取设置值文本，供一次扫描多个文件名
+     */
+    public List<MediaReferenceSource> selectMediaReferenceSources(@Param("maxId") Long maxId,
+            @Param("limit") int limit);
 }

@@ -37,7 +37,11 @@
                 v-for="article in results"
                 :key="article.id"
                 class="result-card"
+                role="link"
+                tabindex="0"
                 @click="goArticle(article)"
+                @keydown.enter.prevent="goArticle(article)"
+                @keydown.space.prevent="goArticle(article)"
               >
                 <div class="result-card-title">{{ article.title }}</div>
                 <p v-if="article.summary" class="result-card-excerpt">{{ article.summary }}</p>

@@ -7,6 +7,7 @@ import com.zhi.common.exception.ServiceException;
 import com.zhi.common.utils.SecurityUtils;
 import com.zhi.system.domain.Article;
 import com.zhi.system.domain.ArticleRevision;
+import com.zhi.system.domain.ArticleTag;
 import com.zhi.system.mapper.ArticleMapper;
 import com.zhi.system.mapper.ArticleRevisionMapper;
 import com.zhi.system.mapper.ArticleTagMapper;
@@ -188,6 +189,52 @@ class ArticleRevisionServiceTest {
 
         assertTrue(exception.getMessage().contains("回收站"));
         verify(articleMapper, never()).restoreArticleFromRevision(any(ArticleRevision.class));
+    }
+
+    @Test
+    void insertArticleSnapshotsTagsInCanonicalOrder() {
+        Article input = new Article();
+        input.setTitle("带标签文章");
+        input.setContent("正文");
+        input.setTagIds(java.util.List.of(3L, 1L));
+
+        when(articleMapper.selectArticleByTitle("带标签文章")).thenReturn(null);
+        when(articleMapper.insertArticle(input)).thenAnswer(invocation -> {
+            input.setId(9L);
+            return 1;
+        });
+        Article saved = article(9L, "带标签文章", "正文");
+        when(articleMapper.selectArticleById(9L)).thenReturn(saved);
+        when(articleTagMapper.selectTagIdsByArticleId(9L)).thenReturn(java.util.List.of(3L, 1L));
+
+        assertEquals(1, articleService.insertArticle(input));
+
+        ArgumentCaptor<ArticleRevision> captor = ArgumentCaptor.forClass(ArticleRevision.class);
+        verify(articleRevisionMapper).insertRevision(captor.capture());
+        assertEquals("1,3", captor.getValue().getTagIds(), "标签快照应升序规范化，供回滚完整还原");
+    }
+
+    @Test
+    void restoreRevisionRestoresTagSnapshot() {
+        Article current = article(1L, "当前标题", "当前内容");
+        ArticleRevision snapshot = revision(10L, 1L, 1, "旧标题", "旧内容");
+        snapshot.setTagIds("5,2");
+        ArticleRevision latest = revision(11L, 1L, 2, "当前标题", "当前内容");
+
+        when(articleRevisionMapper.selectRevisionById(10L)).thenReturn(snapshot);
+        when(articleMapper.selectArticleById(1L)).thenReturn(current);
+        when(articleMapper.selectArticleByTitle("旧标题")).thenReturn(null);
+        when(articleRevisionMapper.selectLatestRevision(1L)).thenReturn(latest);
+        when(articleMapper.restoreArticleFromRevision(snapshot)).thenReturn(1);
+
+        assertEquals(1, articleService.restoreArticleRevision(10L));
+
+        verify(articleTagMapper).deleteByArticleId(1L);
+        ArgumentCaptor<ArticleTag> tagCaptor = ArgumentCaptor.forClass(ArticleTag.class);
+        verify(articleTagMapper, times(2)).insertArticleTag(tagCaptor.capture());
+        java.util.Set<Long> restored = new java.util.HashSet<>();
+        tagCaptor.getAllValues().forEach(link -> restored.add(link.getTagId()));
+        assertEquals(java.util.Set.of(2L, 5L), restored);
     }
 
     private Article article(Long id, String title, String content) {

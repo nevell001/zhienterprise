@@ -39,8 +39,9 @@
       <div v-else-if="!article" class="not-found-container">
         <div class="not-found-content">
           <el-icon class="not-found-icon"><DocumentCopy /></el-icon>
-          <h2>文章不存在</h2>
-          <p>抱歉，您访问的文章不存在或已被删除。</p>
+          <h2>{{ isPreview ? '无法预览文章' : '文章不存在' }}</h2>
+          <p v-if="isPreview">请确认已登录后台并拥有文章查询权限，或文章已被删除。</p>
+          <p v-else>抱歉，您访问的文章不存在或已被删除。</p>
           <router-link to="/" class="back-home-btn">
             <el-button type="primary" size="large">返回首页</el-button>
           </router-link>

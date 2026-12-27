@@ -30,6 +30,7 @@ import animateDirective from './directives/animate'
 import plugins from './plugins' // plugins
 import installElementPlus from './plugins/element-plus'
 import { download } from '@/utils/request'
+import { purgeLegacyTokenCookies } from '@/utils/auth'
 
 // svg图标
 import 'virtual:svg-icons-register'
@@ -51,6 +52,9 @@ async function bootstrap(): Promise<void> {
   let mounted = false
 
   try {
+    // 升级迁移：移除旧版 JS 可读 JWT Cookie（新令牌是 HttpOnly 的 Zhi-Token，JS 无法触碰）
+    purgeLegacyTokenCookies()
+
     const app: VueApp = createApp(App)
     app.config.errorHandler = error => {
       if (isIgnorableStartupError(error)) {

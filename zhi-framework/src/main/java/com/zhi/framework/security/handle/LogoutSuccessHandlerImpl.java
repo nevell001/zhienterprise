@@ -18,6 +18,7 @@ import com.zhi.common.utils.StringUtils;
 import com.zhi.framework.manager.AsyncManager;
 import com.zhi.framework.manager.factory.AsyncFactory;
 import com.zhi.framework.web.service.TokenService;
+import com.zhi.framework.web.service.AuthCookieService;
 
 /**
  * 自定义退出处理类 返回成功
@@ -29,6 +30,9 @@ public class LogoutSuccessHandlerImpl implements LogoutSuccessHandler
 {
     @Autowired
     private TokenService tokenService;
+
+    @Autowired
+    private AuthCookieService authCookieService;
 
     /**
      * 退出处理
@@ -48,6 +52,8 @@ public class LogoutSuccessHandlerImpl implements LogoutSuccessHandler
             // 记录用户退出日志
             AsyncManager.me().execute(AsyncFactory.recordLogininfor(userName, Constants.LOGOUT, MessageUtils.message("user.logout.success")));
         }
+        // 无论服务端 token 是否还有效，都要让浏览器清掉 HttpOnly JWT 与登录提示 Cookie
+        authCookieService.clear(request, response);
         ServletUtils.renderString(response, JSON.toJSONString(AjaxResult.success(MessageUtils.message("user.logout.success"))));
     }
 }

@@ -101,6 +101,7 @@ CREATE TABLE IF NOT EXISTS zhi_article_revision (
     spec_table LONGTEXT,
     gallery LONGTEXT,
     process_steps LONGTEXT,
+    tag_ids VARCHAR(500),
     status BIGINT DEFAULT 0,
     is_top BIGINT DEFAULT 0,
     is_recommend BIGINT DEFAULT 0,

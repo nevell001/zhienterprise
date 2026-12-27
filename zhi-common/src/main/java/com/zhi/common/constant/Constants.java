@@ -106,6 +106,27 @@ public class Constants
     public static final String TOKEN_PREFIX = "Bearer ";
 
     /**
+     * 登录令牌 Cookie（HttpOnly，服务端下发，JS 不可读）。
+     * 站点用户与后台用户共用该令牌；用户类型由 /auth/user/info 的 userType 区分。
+     */
+    public static final String TOKEN_COOKIE = "Zhi-Token";
+
+    /**
+     * 旧版 JS 可读 Cookie 名（登录令牌）。仅用于服务端读取兼容与退出清理，
+     * 前端启动时会删除这两个旧 Cookie，强制用户重新登录换取 HttpOnly 令牌。
+     */
+    public static final String LEGACY_TOKEN_COOKIE = "Admin-Token";
+
+    /** 兼容旧版本遗留的站点用户 Cookie；服务端读取与退出清理时一并兼容 */
+    public static final String SITE_TOKEN_COOKIE = "Site-Token";
+
+    /**
+     * 登录态提示 Cookie（非敏感，JS 可读，只用来让前端判断「可能已登录」）。
+     * 真正的身份仍由 HttpOnly 的 TOKEN_COOKIE 决定，伪造该标记只会多一次 401 查询。
+     */
+    public static final String AUTH_HINT_COOKIE = "Zhi-Auth";
+
+    /**
      * 令牌前缀
      */
     public static final String LOGIN_USER_KEY = "login_user_key";

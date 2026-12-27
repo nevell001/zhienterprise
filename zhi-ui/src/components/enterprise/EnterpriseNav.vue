@@ -503,7 +503,8 @@ const handleUserCommand = async (command: string) => {
   min-height: 48px;
   border-radius: var(--tpl-r-md);
   background: var(--tpl-p);
-  color: var(--tpl-on-hero);
+  /* 实心主色按钮的前景色，不能用 Hero 浮层文字令牌（亮色下它是深墨色，叠在蓝底对比不足） */
+  color: var(--mo-on-primary, #fff);
   font-weight: 600;
   text-decoration: none;
 }

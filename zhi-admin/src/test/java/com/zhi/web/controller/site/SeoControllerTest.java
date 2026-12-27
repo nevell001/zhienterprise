@@ -5,6 +5,7 @@ import com.zhi.system.domain.Page;
 import com.zhi.system.service.IArticleService;
 import com.zhi.system.service.IPageService;
 import com.zhi.system.service.ISettingService;
+import com.zhi.common.cache.UnifiedCacheManager;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -15,6 +16,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -49,6 +51,7 @@ class SeoControllerTest
         ReflectionTestUtils.setField(controller, "articleService", articleService);
         pageService = mock(IPageService.class);
         ReflectionTestUtils.setField(controller, "pageService", pageService);
+        ReflectionTestUtils.setField(controller, "cacheManager", mock(UnifiedCacheManager.class));
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
 
@@ -79,6 +82,29 @@ class SeoControllerTest
         assertTrue(xml.contains("<loc>https://blog.example.com/</loc>"), xml);
         assertTrue(xml.contains("https://blog.example.com/about"), xml);
         verify(articleService).selectSitemapArticles();
+    }
+
+    @Test
+    @DisplayName("站点地图带 ETag 与 Cache-Control，条件请求命中时返回 304")
+    void sitemapSupportsConditionalRequest() throws Exception
+    {
+        org.springframework.test.web.servlet.request.RequestPostProcessor host = request -> {
+            request.setScheme("https");
+            request.setServerName("blog.example.com");
+            request.setServerPort(443);
+            return request;
+        };
+        MvcResult first = mockMvc.perform(get("/sitemap.xml").header("Host", "blog.example.com")
+                .secure(true).with(host))
+            .andExpect(status().isOk())
+            .andReturn();
+        String etag = first.getResponse().getHeader("ETag");
+        assertNotNull(etag, "站点地图应返回 ETag");
+        assertNotNull(first.getResponse().getHeader("Cache-Control"), "站点地图应返回缓存头");
+
+        mockMvc.perform(get("/sitemap.xml").header("Host", "blog.example.com").secure(true)
+                .header("If-None-Match", etag).with(host))
+            .andExpect(status().isNotModified());
     }
 
     @Test

@@ -1,7 +1,6 @@
 import { ElLoading, ElMessage, type LoadingInstance } from '@/plugins/element-plus-service'
 import axios from 'axios'
 import { saveAs } from 'file-saver'
-import { getToken } from '@/utils/auth'
 import errorCode from '@/utils/errorCode'
 import { blobValidate } from '@/utils/zhi'
 
@@ -16,8 +15,7 @@ export default {
     axios({
       method: 'get',
       url: url,
-      responseType: 'blob',
-      headers: { Authorization: 'Bearer ' + getToken() }
+      responseType: 'blob'
     }).then(res => {
       const isBlob = blobValidate(res.data)
       if (isBlob) {
@@ -33,8 +31,7 @@ export default {
     axios({
       method: 'get',
       url: url,
-      responseType: 'blob',
-      headers: { Authorization: 'Bearer ' + getToken() }
+      responseType: 'blob'
     }).then(res => {
       const isBlob = blobValidate(res.data)
       if (isBlob) {
@@ -54,8 +51,7 @@ export default {
     axios({
       method: 'get',
       url: downloadUrl,
-      responseType: 'blob',
-      headers: { Authorization: 'Bearer ' + getToken() }
+      responseType: 'blob'
     })
       .then(res => {
         const isBlob = blobValidate(res.data)

@@ -83,6 +83,18 @@ public interface CommentMapper
      */
     public int deleteCommentById(Long id);
 
+    /** 彻底删除文章时：取这些文章下的全部评论 ID（用于先清理评论点赞） */
+    List<Long> selectCommentIdsByArticleIds(@Param("articleIds") Long[] articleIds);
+
+    /** 彻底删除文章时：批量清理其全部评论 */
+    int deleteCommentsByArticleIds(@Param("articleIds") Long[] articleIds);
+
+    /** 批量按 ID 取评论（级联删除按层批量取，避免逐节点查询） */
+    List<Comment> selectCommentsByIds(@Param("ids") List<Long> ids);
+
+    /** 批量取直接子回复 ID（级联删除按层展开） */
+    List<Long> selectCommentIdsByParentIds(@Param("parentIds") List<Long> parentIds);
+
     /**
      * 统计博客评论数量
      * 

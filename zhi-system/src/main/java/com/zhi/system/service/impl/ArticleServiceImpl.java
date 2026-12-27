@@ -20,7 +20,12 @@ import org.springframework.transaction.annotation.Transactional;
 import com.zhi.system.mapper.ArticleMapper;
 import com.zhi.system.mapper.ArticleRevisionMapper;
 import com.zhi.system.mapper.ArticleTagMapper;
+import com.zhi.system.mapper.CommentMapper;
+import com.zhi.system.mapper.DailyStatsMapper;
+import com.zhi.system.mapper.LikeMapper;
+import com.zhi.system.mapper.NotificationMapper;
 import com.zhi.system.mapper.TagMapper;
+import com.zhi.system.mapper.VisitLogMapper;
 import com.zhi.system.domain.Article;
 import com.zhi.system.domain.ArticleRevision;
 import com.zhi.system.domain.ArticleTag;
@@ -54,6 +59,21 @@ public class ArticleServiceImpl implements IArticleService
 
     @Autowired
     private TagMapper tagMapper;
+
+    @Autowired
+    private CommentMapper commentMapper;
+
+    @Autowired
+    private LikeMapper likeMapper;
+
+    @Autowired
+    private NotificationMapper notificationMapper;
+
+    @Autowired
+    private DailyStatsMapper dailyStatsMapper;
+
+    @Autowired
+    private VisitLogMapper visitLogMapper;
 
     @Autowired
     private com.zhi.common.core.redis.RedisCache redisCache;
@@ -194,7 +214,7 @@ public class ArticleServiceImpl implements IArticleService
         if (!slug.matches("[A-Za-z0-9_-]{1,100}")) {
             throw new IllegalArgumentException("文章别名只允许字母、数字、下划线与连字符（1-100 个字符）");
         }
-        Article exist = articleMapper.selectArticleBySlug(slug);
+        Article exist = articleMapper.selectAnyArticleBySlug(slug);
         if (exist != null && !exist.getId().equals(article.getId())) {
             throw new IllegalArgumentException("文章别名已存在：" + slug);
         }
@@ -204,8 +224,8 @@ public class ArticleServiceImpl implements IArticleService
     /**
      * 新增博客文章
      *
-     * 必须清缓存：新增文章后前台搜索（zhi:search:*，10 分钟 TTL）与热门列表
-     * （zhi:hot:*）都会返回旧结果 —— 此前该方法无任何失效注解，新发布内容最长
+     * 必须清缓存：新增文章后前台搜索（sitecache:search:*，10 分钟 TTL）与热门列表
+     * （sitecache:hot:*）都会返回旧结果 —— 此前该方法无任何失效注解，新发布内容最长
      * 10 分钟"搜不到"。
      *
      * 注意 keyPattern 才是按通配符清除（deleteByPattern → Redis SCAN MATCH），
@@ -216,7 +236,7 @@ public class ArticleServiceImpl implements IArticleService
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    @SiteCacheEvict(keyPattern = "zhi:*")
+    @SiteCacheEvict(keyPattern = "sitecache:*")
     public int insertArticle(Article article)
     {
         validateArticleContent(article);
@@ -350,7 +370,7 @@ public class ArticleServiceImpl implements IArticleService
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    @SiteCacheEvict(keyPattern = "zhi:*")
+    @SiteCacheEvict(keyPattern = "sitecache:*")
     public int updateArticle(Article article)
     {
         if (article.getId() == null) {
@@ -374,10 +394,13 @@ public class ArticleServiceImpl implements IArticleService
             article.setDelFlag(0L);
         }
         try {
-            // 标签关联统一由 controller 层在显式传入 tagIds 时处理（updateArticleTagRelations），
-            // 此处不再无条件删除，避免 API 调用方漏传 tagIds 时清空文章标签
+            // 只有显式传入 tagIds 才更新标签关联，避免 API 调用方漏传时清空文章标签。
+            // 标签更新与正文同事务，且必须在保存修订快照之前完成，回滚才能还原完整版本。
             int result = articleMapper.updateArticle(article);
             if (result > 0) {
+                if (article.getTagIds() != null) {
+                    updateArticleTagRelations(article.getId(), article.getTagIds());
+                }
                 saveRevision(article.getId(), false);
             }
             return result;
@@ -409,14 +432,15 @@ public class ArticleServiceImpl implements IArticleService
     }
 
     /**
-     * 恢复到历史版本：先保存当前内容，再用版本快照覆盖内容字段。
+     * 恢复到历史版本：先保存当前内容（含当前标签），再用版本快照覆盖内容字段。
      *
-     * 只回滚内容相关字段，保留当前内容类型/状态/置顶/推荐/定时发布时间，
-     * 避免回滚把文章移到别的栏目或改变发布状态。
+     * 回滚正文、摘要、封面、分类、SEO、slug、卖点/规格/图集/流程与标签快照；
+     * 保留当前内容类型（article_type）/状态/置顶/推荐/定时发布时间，不改变发布状态。
+     * 旧版本没有标签快照（tag_ids 为 null）时保留当前标签，不误清空。
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    @SiteCacheEvict(keyPattern = "zhi:*")
+    @SiteCacheEvict(keyPattern = "sitecache:*")
     public int restoreArticleRevision(Long revisionId)
     {
         ArticleRevision revision = articleRevisionMapper.selectRevisionById(revisionId);
@@ -438,15 +462,20 @@ public class ArticleServiceImpl implements IArticleService
             }
         }
         if (revision.getSlug() != null && !revision.getSlug().trim().isEmpty()) {
-            Article slugExist = articleMapper.selectArticleBySlug(revision.getSlug().trim());
+            Article slugExist = articleMapper.selectAnyArticleBySlug(revision.getSlug().trim());
             if (slugExist != null && !slugExist.getId().equals(article.getId())) {
                 throw new ServiceException(
                         "文章别名「" + revision.getSlug() + "」已被其他文章占用，无法恢复到该版本");
             }
         }
-        // 回滚前先记录当前内容，用户可再次恢复到回滚前的版本
+        // 回滚前先记录当前内容（含当前标签），用户可再次恢复到回滚前的版本
         saveRevision(article.getId(), true);
-        return articleMapper.restoreArticleFromRevision(revision);
+        int rows = articleMapper.restoreArticleFromRevision(revision);
+        if (rows > 0 && revision.getTagIds() != null) {
+            // 旧版本里没有 tag_ids（null）时保留当前标签；有快照（含空串）时完整还原
+            updateArticleTagRelations(article.getId(), parseTagIdCsv(revision.getTagIds()));
+        }
+        return rows;
     }
 
     /**
@@ -465,10 +494,14 @@ public class ArticleServiceImpl implements IArticleService
             return;
         }
         ArticleRevision latest = articleRevisionMapper.selectLatestRevision(articleId);
-        if (!force && latest != null && sameRevisionContent(current, latest)) {
+        String tagSnapshot = serializeTagIds(articleTagMapper.selectTagIdsByArticleId(articleId));
+        String latestTagSnapshot = latest == null || latest.getTagIds() == null ? "" : latest.getTagIds();
+        if (!force && latest != null && sameRevisionContent(current, latest)
+                && Objects.equals(tagSnapshot, latestTagSnapshot)) {
             return;
         }
         ArticleRevision revision = ArticleRevision.fromArticle(current);
+        revision.setTagIds(tagSnapshot);
         revision.setRevisionNo(latest == null ? 1 : latest.getRevisionNo() + 1);
         try {
             LoginUser loginUser = SecurityUtils.getLoginUser();
@@ -489,6 +522,51 @@ public class ArticleServiceImpl implements IArticleService
             ArticleRevision cutoff = history.get(MAX_REVISIONS);
             articleRevisionMapper.deleteRevisionsUpTo(articleId, cutoff.getRevisionNo());
         }
+    }
+
+    /** 标签 ID 列表 → 规范化快照（升序、去重、逗号分隔；无标签为空串） */
+    private String serializeTagIds(List<Long> tagIds)
+    {
+        if (tagIds == null || tagIds.isEmpty())
+        {
+            return "";
+        }
+        java.util.TreeSet<Long> sorted = new java.util.TreeSet<>();
+        for (Long tagId : tagIds)
+        {
+            if (tagId != null)
+            {
+                sorted.add(tagId);
+            }
+        }
+        return String.join(",", sorted.stream().map(String::valueOf).toList());
+    }
+
+    /** 快照字符串 → 标签 ID 列表（忽略空项与非法值） */
+    private List<Long> parseTagIdCsv(String csv)
+    {
+        List<Long> tagIds = new ArrayList<>();
+        if (csv == null || csv.trim().isEmpty())
+        {
+            return tagIds;
+        }
+        for (String part : csv.split(","))
+        {
+            String trimmed = part.trim();
+            if (trimmed.isEmpty())
+            {
+                continue;
+            }
+            try
+            {
+                tagIds.add(Long.parseLong(trimmed));
+            }
+            catch (NumberFormatException ignored)
+            {
+                // 历史脏数据忽略单个非法项，不影响其它标签还原
+            }
+        }
+        return tagIds;
     }
 
     /** 内容是否与最新版本一致（状态/置顶/推荐变化不产生新版本） */
@@ -523,7 +601,7 @@ public class ArticleServiceImpl implements IArticleService
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    @SiteCacheEvict(keyPattern = "zhi:*")
+    @SiteCacheEvict(keyPattern = "sitecache:*")
     public int deleteArticleByIds(Long[] ids)
     {
         return articleMapper.deleteArticleByIds(ids);
@@ -539,7 +617,7 @@ public class ArticleServiceImpl implements IArticleService
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    @SiteCacheEvict(keyPattern = "zhi:*")
+    @SiteCacheEvict(keyPattern = "sitecache:*")
     public int deleteArticleById(Long id)
     {
         return articleMapper.deleteArticleById(id);
@@ -552,7 +630,7 @@ public class ArticleServiceImpl implements IArticleService
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    @SiteCacheEvict(keyPattern = "zhi:*")
+    @SiteCacheEvict(keyPattern = "sitecache:*")
     public int restoreArticleByIds(Long[] ids)
     {
         if (ids == null || ids.length == 0) {
@@ -569,6 +647,13 @@ public class ArticleServiceImpl implements IArticleService
                 throw new ServiceException(
                         "文章「" + article.getTitle() + "」的标题已被占用，无法恢复");
             }
+            if (article.getSlug() != null && !article.getSlug().trim().isEmpty()) {
+                Article slugExist = articleMapper.selectAnyArticleBySlug(article.getSlug().trim());
+                if (slugExist != null && !slugExist.getId().equals(id)) {
+                    throw new ServiceException(
+                            "文章「" + article.getTitle() + "」的别名「" + article.getSlug() + "」已被占用，无法恢复");
+                }
+            }
             restorable.add(id);
         }
         if (restorable.isEmpty()) {
@@ -584,7 +669,7 @@ public class ArticleServiceImpl implements IArticleService
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    @SiteCacheEvict(keyPattern = "zhi:*")
+    @SiteCacheEvict(keyPattern = "sitecache:*")
     public int purgeArticleByIds(Long[] ids)
     {
         if (ids == null || ids.length == 0) {
@@ -600,11 +685,21 @@ public class ArticleServiceImpl implements IArticleService
         if (purgable.isEmpty()) {
             return 0;
         }
+        Long[] purgableIds = purgable.toArray(new Long[0]);
         for (Long id : purgable) {
             articleTagMapper.deleteByArticleId(id);
         }
-        articleRevisionMapper.deleteRevisionsByArticleIds(purgable.toArray(new Long[0]));
-        return articleMapper.purgeArticleByIds(purgable.toArray(new Long[0]));
+        // 关联数据一并清理，避免「彻底删除」后在评论/通知/统计里留下指向不存在文章的孤儿行
+        List<Long> commentIds = commentMapper.selectCommentIdsByArticleIds(purgableIds);
+        if (commentIds != null && !commentIds.isEmpty()) {
+            likeMapper.deleteCommentLikesByCommentIds(commentIds);
+        }
+        commentMapper.deleteCommentsByArticleIds(purgableIds);
+        notificationMapper.deleteNotificationsByArticleIds(purgableIds);
+        dailyStatsMapper.deleteDailyStatsByArticleIds(purgableIds);
+        visitLogMapper.deleteVisitLogsByTargetIds("article", purgableIds);
+        articleRevisionMapper.deleteRevisionsByArticleIds(purgableIds);
+        return articleMapper.purgeArticleByIds(purgableIds);
     }
 
     @Override
@@ -673,7 +768,7 @@ public class ArticleServiceImpl implements IArticleService
     @Override
     // 键写作"#keyword:#article"即可：CacheAspect 会代入实参（长对象只入哈希），
     // 并把 PageHelper 的当前页码并进键 —— 否则第 2 页会命中第 1 页的缓存
-    @SiteCacheable(key = "zhi:search:#keyword:#article", ttl = 10, timeUnit = TimeUnit.MINUTES)
+    @SiteCacheable(key = "sitecache:search:#keyword:#article", ttl = 10, timeUnit = TimeUnit.MINUTES)
     public List<Article> searchArticles(String keyword, Article article) {
         List<Article> articleList;
         boolean useFullText = keyword != null && !keyword.trim().isEmpty() && isMysqlDatabase() && !fullTextDisabled;
@@ -730,6 +825,7 @@ public class ArticleServiceImpl implements IArticleService
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
+    @SiteCacheEvict(keyPattern = "sitecache:tag:*")
     public int insertArticleTagRelations(Long articleId, List<Long> tagIds) {
         if (tagIds == null || tagIds.isEmpty()) {
             return 0;
@@ -754,6 +850,7 @@ public class ArticleServiceImpl implements IArticleService
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
+    @SiteCacheEvict(keyPattern = "sitecache:tag:*")
     public int updateArticleTagRelations(Long articleId, List<Long> tagIds) {
         // 先删除原有关联
         deleteArticleTagRelations(articleId);
@@ -770,6 +867,7 @@ public class ArticleServiceImpl implements IArticleService
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
+    @SiteCacheEvict(keyPattern = "sitecache:tag:*")
     public int deleteArticleTagRelations(Long articleId) {
         return articleTagMapper.deleteByArticleId(articleId);
     }
@@ -789,7 +887,7 @@ public class ArticleServiceImpl implements IArticleService
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    @SiteCacheEvict(keyPattern = "zhi:*")
+    @SiteCacheEvict(keyPattern = "sitecache:*")
     public int updateArticleStatus(List<Long> ids, Integer status) {
         if (ids == null || ids.isEmpty()) {
             return 0;
@@ -819,9 +917,9 @@ public class ArticleServiceImpl implements IArticleService
     /**
      * 定时发布：将已到发布时间的定时文章（status=2）置为已发布
      *
-     * <p>本方法每分钟被调度一次，不能像其他写路径那样无条件 {@code @SiteCacheEvict(keyPattern="zhi:*")}：
-     * 全清会打穿浏览量缓冲（zhi:article:view:*）、PV/UV 去重键、接口限流键和搜索/热门缓存。
-     * 仅在确有文章被发布时才清前台缓存。</p>
+     * <p>本方法每分钟被调度一次，不能无条件清空所有 Redis 键：浏览量缓冲（zhi:article:view:*）、
+     * PV/UV 去重键和接口限流键与内容缓存共用 zhi: 前缀。内容缓存统一放在独立的
+     * {@code sitecache:} 命名空间，这里只清该命名空间，且仅在确有文章被发布时才清。</p>
      *
      * @return 发布的文章数量
      */
@@ -829,7 +927,7 @@ public class ArticleServiceImpl implements IArticleService
     public int publishScheduledArticles() {
         int published = articleMapper.publishScheduledArticles();
         if (published > 0) {
-            cacheManager.deleteByPattern("zhi:*");
+            cacheManager.deleteByPattern("sitecache:*");
         }
         return published;
     }
@@ -886,7 +984,7 @@ public class ArticleServiceImpl implements IArticleService
      * @return 博客文章集合
      */
     @Override
-    @SiteCacheable(key = "zhi:hot:#article.hashCode()", ttl = 60, timeUnit = TimeUnit.MINUTES)
+    @SiteCacheable(key = "sitecache:hot:#article.hashCode()", ttl = 60, timeUnit = TimeUnit.MINUTES)
     public List<Article> selectArticleListWithCache(Article article)
     {
         return selectArticleList(article);
@@ -912,7 +1010,7 @@ public class ArticleServiceImpl implements IArticleService
      * @return 结果
      */
     @Override
-    @SiteCacheEvict(keyPattern = "zhi:*")
+    @SiteCacheEvict(keyPattern = "sitecache:*")
     public int updateArticleTopStatus(List<Long> ids, Integer isTop)
     {
         if (ids == null || ids.isEmpty())
@@ -930,7 +1028,7 @@ public class ArticleServiceImpl implements IArticleService
      * @return 结果
      */
     @Override
-    @SiteCacheEvict(keyPattern = "zhi:*")
+    @SiteCacheEvict(keyPattern = "sitecache:*")
     public int updateArticleRecommendStatus(List<Long> ids, Integer isRecommend)
     {
         if (ids == null || ids.isEmpty())

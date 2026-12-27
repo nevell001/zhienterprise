@@ -5,7 +5,12 @@ import com.zhi.system.domain.Tag;
 import com.zhi.system.mapper.ArticleMapper;
 import com.zhi.system.mapper.ArticleRevisionMapper;
 import com.zhi.system.mapper.ArticleTagMapper;
+import com.zhi.system.mapper.CommentMapper;
+import com.zhi.system.mapper.DailyStatsMapper;
+import com.zhi.system.mapper.LikeMapper;
+import com.zhi.system.mapper.NotificationMapper;
 import com.zhi.system.mapper.TagMapper;
+import com.zhi.system.mapper.VisitLogMapper;
 import com.zhi.common.core.redis.RedisCache;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,6 +36,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import static org.mockito.AdditionalMatchers.aryEq;
 
 /**
  * 博客文章服务层单元测试
@@ -60,6 +66,21 @@ class ArticleServiceImplTest {
     @Mock
     private com.zhi.common.cache.UnifiedCacheManager cacheManager;
 
+    @Mock
+    private CommentMapper commentMapper;
+
+    @Mock
+    private LikeMapper likeMapper;
+
+    @Mock
+    private NotificationMapper notificationMapper;
+
+    @Mock
+    private DailyStatsMapper dailyStatsMapper;
+
+    @Mock
+    private VisitLogMapper visitLogMapper;
+
     @InjectMocks
     private ArticleServiceImpl articleService;
 
@@ -77,7 +98,8 @@ class ArticleServiceImplTest {
 
     /**
      * 定时发布只在确有文章发布时清前台缓存：
-     * 该方法每分钟被调度，无条件 zhi:* 全清会打穿浏览量缓冲、去重键与限流键。
+     * 该方法每分钟被调度，必须只清独立的内容缓存命名空间 sitecache:*，
+     * 不能碰 zhi:*（浏览量缓冲、去重键与限流键共用该前缀）。
      */
     @Test
     void publishScheduledArticlesEvictsCacheOnlyWhenPublished() {
@@ -87,7 +109,28 @@ class ArticleServiceImplTest {
 
         when(articleMapper.publishScheduledArticles()).thenReturn(2);
         articleService.publishScheduledArticles();
-        verify(cacheManager).deleteByPattern("zhi:*");
+        verify(cacheManager).deleteByPattern("sitecache:*");
+    }
+
+    @Test
+    void purgeArticleCascadesCommentsLikesNotificationsStatsAndVisitLogs() {
+        Article inRecycleBin = new Article();
+        inRecycleBin.setId(101L);
+        inRecycleBin.setDelFlag(2L);
+        when(articleMapper.selectArticleById(101L)).thenReturn(inRecycleBin);
+        when(commentMapper.selectCommentIdsByArticleIds(any(Long[].class))).thenReturn(List.of(1L, 2L));
+        when(articleMapper.purgeArticleByIds(any(Long[].class))).thenReturn(1);
+
+        int result = articleService.purgeArticleByIds(new Long[] { 101L });
+
+        assertEquals(1, result);
+        verify(likeMapper).deleteCommentLikesByCommentIds(List.of(1L, 2L));
+        verify(commentMapper).deleteCommentsByArticleIds(aryEq(new Long[] { 101L }));
+        verify(notificationMapper).deleteNotificationsByArticleIds(aryEq(new Long[] { 101L }));
+        verify(dailyStatsMapper).deleteDailyStatsByArticleIds(aryEq(new Long[] { 101L }));
+        verify(visitLogMapper).deleteVisitLogsByTargetIds(eq("article"), aryEq(new Long[] { 101L }));
+        verify(articleTagMapper).deleteByArticleId(101L);
+        verify(articleRevisionMapper).deleteRevisionsByArticleIds(aryEq(new Long[] { 101L }));
     }
 
     /**
@@ -255,6 +298,23 @@ class ArticleServiceImplTest {
             verify(articleMapper).insertArticle(captor.capture());
             assertEquals("html", captor.getValue().getFormat());
         }
+    }
+
+    @Test
+    void insertArticleRejectsSlugAlreadyTakenByDraft() {
+        testArticle.setSlug("dup-slug");
+        when(articleMapper.selectArticleByTitle("测试文章标题")).thenReturn(null);
+        Article draft = new Article();
+        draft.setId(99L);
+        draft.setSlug("dup-slug");
+        draft.setStatus(0L);
+        when(articleMapper.selectAnyArticleBySlug("dup-slug")).thenReturn(draft);
+
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> articleService.insertArticle(testArticle));
+
+        assertTrue(exception.getMessage().contains("文章别名已存在"));
+        verify(articleMapper, never()).insertArticle(any(Article.class));
     }
 
     /**
@@ -1122,7 +1182,7 @@ class ArticleServiceImplTest {
         // 验证结果
         assertEquals(1, result);
         verify(articleMapper).updateArticle(any(Article.class));
-        // 标签处理已移到 controller 层：tagIds 为 null 时不得删除原有关联
+        // tagIds 为 null（调用方未传该字段）时不得删除原有关联
         verify(articleTagMapper, never()).deleteByArticleId(anyLong());
         verify(articleTagMapper, never()).insertArticleTag(any());
     }
@@ -1142,8 +1202,8 @@ class ArticleServiceImplTest {
         // 验证结果
         assertEquals(1, result);
         verify(articleMapper).updateArticle(any(Article.class));
-        // 标签处理已移到 controller 层：tagIds 为空时不得删除原有关联
-        verify(articleTagMapper, never()).deleteByArticleId(anyLong());
+        // 显式传空列表表示清空标签：正文与标签在同一事务内更新，随后保存修订快照
+        verify(articleTagMapper).deleteByArticleId(1L);
         verify(articleTagMapper, never()).insertArticleTag(any());
     }
 

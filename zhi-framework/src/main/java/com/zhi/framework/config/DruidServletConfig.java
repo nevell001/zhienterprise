@@ -45,14 +45,10 @@ public class DruidServletConfig {
     @Bean
     @ConditionalOnProperty(name = "spring.datasource.druid.statViewServlet.enabled", havingValue = "true")
     public ServletRegistrationBean<HttpServlet> druidStatViewServlet() {
-        // 如果没有设置密码，使用强随机密码并记录警告
+        // 没配密码就不注册监控页面，绝不把可用密码写进日志（日志常被集中采集）
         if (druidPassword == null || druidPassword.isEmpty()) {
-            druidPassword = generateSecurePassword();
-            log.warn("========================================");
-            log.warn("警告: Druid监控密码未配置！");
-            log.warn("已自动生成临时密码: {}", druidPassword);
-            log.warn("请在环境变量中设置 DRUID_PASSWORD");
-            log.warn("========================================");
+            log.error("Druid 监控页面已启用但未配置 DRUID_PASSWORD，已跳过注册；请配置强密码后重启");
+            return null;
         }
 
         ServletRegistrationBean<HttpServlet> registrationBean = new ServletRegistrationBean<>();
@@ -62,19 +58,6 @@ public class DruidServletConfig {
         registrationBean.addInitParameter("loginPassword", druidPassword);
         registrationBean.addInitParameter("resetEnable", "false");
         return registrationBean;
-    }
-
-    /**
-     * 生成安全的随机密码
-     */
-    private String generateSecurePassword() {
-        String chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*";
-        StringBuilder password = new StringBuilder();
-        for (int i = 0; i < 16; i++) {
-            int index = (int) (Math.random() * chars.length());
-            password.append(chars.charAt(index));
-        }
-        return password.toString();
     }
 
     /**

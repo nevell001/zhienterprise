@@ -283,15 +283,26 @@ export function getSiteHonors(raw: unknown): SiteHonor[] {
 }
 
 export function getSiteHistoryStages(raw: unknown): SiteHistoryStage[] {
-  return parseArray<SiteHistoryStage>(
-    raw,
-    DEFAULT_STAGES,
-    stage =>
-      Boolean(str(stage?.name)) &&
-      Array.isArray(stage?.events) &&
-      stage.events.length > 0 &&
-      stage.events.every(e => Boolean(str(e?.title)))
-  )
+  if (typeof raw !== 'string' || !raw.trim()) return structuredClone(DEFAULT_STAGES)
+  try {
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return structuredClone(DEFAULT_STAGES)
+    const stages: SiteHistoryStage[] = []
+    for (const candidate of parsed) {
+      if (!candidate || typeof candidate !== 'object') continue
+      const stage = candidate as SiteHistoryStage
+      if (!str(stage.name) || !Array.isArray(stage.events)) continue
+      // 只丢弃缺标题的单条事件，不能因为一条脏事件把整个阶段（甚至整个时间轴）丢掉
+      const events = stage.events.filter(
+        event => event && typeof event === 'object' && Boolean(str(event.title))
+      )
+      if (events.length === 0) continue
+      stages.push({ ...stage, name: str(stage.name), events })
+    }
+    return stages.length > 0 ? stages : structuredClone(DEFAULT_STAGES)
+  } catch {
+    return structuredClone(DEFAULT_STAGES)
+  }
 }
 
 const EMPTY_PAGE_COPY: SitePageCopy = { eyebrow: '', title: '', subtitle: '' }

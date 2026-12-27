@@ -55,6 +55,24 @@ describe('siteContent（官网内容 JSON 设置解析）', () => {
     expect(stages[0].events[0].honor).toBe(true)
   })
 
+  it('历程阶段只过滤缺标题的事件，不因一条脏事件丢掉整个阶段', () => {
+    const raw = JSON.stringify([
+      {
+        range: '2020 -',
+        name: '生态期',
+        theme: 't',
+        events: [
+          { year: '2024', title: '认证', desc: 'd', honor: true },
+          { year: '2025', title: '  ', desc: '缺标题' }
+        ]
+      }
+    ])
+    const stages = getSiteHistoryStages(raw)
+    expect(stages).toHaveLength(1)
+    expect(stages[0].events).toHaveLength(1)
+    expect(stages[0].events[0].title).toBe('认证')
+  })
+
   it('七类内容的回退占位互为独立副本（修改解析结果不污染默认）', () => {
     const a = getSiteHonors(undefined)
     a[0].name = '污染'

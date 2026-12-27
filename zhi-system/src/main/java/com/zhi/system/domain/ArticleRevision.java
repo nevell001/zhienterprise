@@ -53,6 +53,9 @@ public class ArticleRevision
 
     private String processSteps;
 
+    /** 标签 ID 快照（逗号分隔、升序；空串=当时没有标签；null=旧版本未记录） */
+    private String tagIds;
+
     private Long status;
 
     private Long isTop;
@@ -304,6 +307,16 @@ public class ArticleRevision
     public void setProcessSteps(String processSteps)
     {
         this.processSteps = processSteps;
+    }
+
+    public String getTagIds()
+    {
+        return tagIds;
+    }
+
+    public void setTagIds(String tagIds)
+    {
+        this.tagIds = tagIds;
     }
 
     public Long getStatus()

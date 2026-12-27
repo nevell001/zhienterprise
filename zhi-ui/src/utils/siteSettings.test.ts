@@ -9,7 +9,7 @@ vi.mock('@/api/system/config', () => ({
 }))
 
 vi.mock('@/utils/auth', () => ({
-  getToken: vi.fn(() => 'token')
+  getAuthHint: vi.fn(() => true)
 }))
 
 describe('siteSettings 工具', () => {

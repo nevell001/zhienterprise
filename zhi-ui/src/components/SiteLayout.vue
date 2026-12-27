@@ -298,7 +298,11 @@ let customJsCleanup: (() => void) | null = null
 const applyCustomJs = () => {
   customJsCleanup?.()
   customJsCleanup = null
-  if (route.meta.preview === true) return
+  if (
+    route.meta.preview === true ||
+    new URLSearchParams(window.location.search).has('preview_template')
+  )
+    return
   const code = String(siteSettingsStore.siteSettings.custom_js || '').trim()
   if (code) customJsCleanup = injectCustomJs(decodeCustomJs(code))
 }

@@ -5,9 +5,11 @@ import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.data.redis.core.Cursor;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ScanOptions;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
 
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Properties;
@@ -63,6 +65,53 @@ public class UnifiedCacheManager {
         } catch (Exception e) {
             log.error("Failed to setIfAbsent cache: key={}", key, e);
             // Redis 故障时保守返回 false（视为已占用），避免放行超出频控的请求
+            return false;
+        }
+    }
+
+    /** 只有当前值等于 expectedValue 时才续期，避免误续期已经易主的锁 */
+    private static final DefaultRedisScript<Long> COMPARE_AND_EXPIRE_SCRIPT = new DefaultRedisScript<>(
+        "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('expire', KEYS[1], ARGV[2]) else return 0 end",
+        Long.class);
+
+    /** 只有当前值等于 expectedValue 时才删除，避免旧持锁人误删新持锁人的键 */
+    private static final DefaultRedisScript<Long> COMPARE_AND_DELETE_SCRIPT = new DefaultRedisScript<>(
+        "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end",
+        Long.class);
+
+    /**
+     * 原子 CAS 续期（Lua）：仅当键值仍等于预期持锁值时更新 TTL。
+     */
+    public boolean compareAndExpire(String key, String expectedValue, long ttl, TimeUnit timeUnit)
+    {
+        try
+        {
+            long seconds = Math.max(1L, timeUnit.toSeconds(ttl));
+            Long result = redisTemplate.execute(COMPARE_AND_EXPIRE_SCRIPT,
+                Collections.singletonList(key), expectedValue, String.valueOf(seconds));
+            return Long.valueOf(1L).equals(result);
+        }
+        catch (Exception e)
+        {
+            log.error("Failed to compareAndExpire cache: key={}", key, e);
+            return false;
+        }
+    }
+
+    /**
+     * 原子 CAS 删除（Lua）：仅当键值仍等于预期持锁值时删除。
+     */
+    public boolean compareAndDelete(String key, String expectedValue)
+    {
+        try
+        {
+            Long result = redisTemplate.execute(COMPARE_AND_DELETE_SCRIPT,
+                Collections.singletonList(key), expectedValue);
+            return Long.valueOf(1L).equals(result);
+        }
+        catch (Exception e)
+        {
+            log.error("Failed to compareAndDelete cache: key={}", key, e);
             return false;
         }
     }

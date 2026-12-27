@@ -17,6 +17,9 @@ public class EmailCodeCleanTask
 {
     private static final Logger log = LoggerFactory.getLogger(EmailCodeCleanTask.class);
 
+    /** 邮件发送日志保留天数：失败通知正文可能含评论/留言内容等个人信息，不能无限期留存 */
+    private static final int EMAIL_LOG_RETENTION_DAYS = 90;
+
     @Autowired
     private IEmailService emailService;
 
@@ -32,6 +35,11 @@ public class EmailCodeCleanTask
             if (count > 0)
             {
                 log.info("已清理过期邮箱验证码 {} 条", count);
+            }
+            int logs = emailService.cleanExpiredEmailLogs(EMAIL_LOG_RETENTION_DAYS);
+            if (logs > 0)
+            {
+                log.info("已清理超过 {} 天的邮件发送日志 {} 条", EMAIL_LOG_RETENTION_DAYS, logs);
             }
         }
         catch (Exception e)

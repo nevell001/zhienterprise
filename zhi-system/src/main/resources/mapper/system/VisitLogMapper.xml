@@ -125,4 +125,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <delete id="truncateVisitLog">
         delete from zhi_visit_log
     </delete>
+
+    <delete id="deleteVisitLogsByTargetIds">
+        delete from zhi_visit_log
+        where target_type = #{targetType}
+          and target_id in
+        <foreach item="targetId" collection="targetIds" open="(" separator="," close=")">
+            #{targetId}
+        </foreach>
+    </delete>
 </mapper>

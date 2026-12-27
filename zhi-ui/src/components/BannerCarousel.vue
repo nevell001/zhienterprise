@@ -13,6 +13,7 @@
   >
     <div
       class="bc-track"
+      tabindex="0"
       @touchstart.passive="onTouchStart"
       @touchend.passive="onTouchEnd"
       @keydown.left.prevent="prev"
@@ -22,14 +23,14 @@
       <img
         v-if="images[activeIndex]"
         class="bc-backdrop"
-        :src="images[activeIndex]"
+        :src="isIndexLoaded(activeIndex) ? images[activeIndex] : undefined"
         alt=""
         aria-hidden="true"
       />
       <img
         v-for="(src, index) in images"
         :key="`${index}-${src}`"
-        :src="src"
+        :src="isIndexLoaded(index) ? src : undefined"
         :alt="`${label} ${index + 1}`"
         class="bc-slide"
         :class="{ 'is-active': index === activeIndex }"
@@ -92,6 +93,26 @@ const props = withDefaults(
 
 const activeIndex = ref(0)
 const paused = ref(false)
+/**
+ * 已开始加载的图片下标：首屏只请求当前图，其余在即将展示时再赋 src。
+ * 旧实现给所有 slide 都设置 src + loading=lazy，但 slide 绝对定位铺满首屏、都在视口内，
+ * 浏览器会同时下载最多 5 张原图（单张上限 5MB），导致首屏图片流量失控。
+ */
+const loadedIndexes = ref<number[]>([0])
+const isIndexLoaded = (index: number) => loadedIndexes.value.includes(index)
+const ensureLoaded = (index: number) => {
+  if (index < 0 || index >= props.images.length || isIndexLoaded(index)) return
+  loadedIndexes.value = [...loadedIndexes.value, index]
+}
+let preloadTimer: ReturnType<typeof setTimeout> | undefined
+/** 首图稳定后空闲预取下一张，避免轮播切换时出现白屏 */
+const schedulePreloadNext = () => {
+  if (preloadTimer) clearTimeout(preloadTimer)
+  if (props.images.length <= 1) return
+  preloadTimer = setTimeout(() => {
+    ensureLoaded((activeIndex.value + 1) % props.images.length)
+  }, 1200)
+}
 /** 每张图的 object-fit：宽幅/竖幅差异过大时用 contain 避免裁掉画面文字 */
 const fits = ref<Array<'cover' | 'contain'>>([])
 
@@ -110,6 +131,10 @@ const clearTimer = () => {
   if (timer) {
     clearInterval(timer)
     timer = undefined
+  }
+  if (preloadTimer) {
+    clearTimeout(preloadTimer)
+    preloadTimer = undefined
   }
 }
 
@@ -160,11 +185,23 @@ watch(
   () => props.images.length,
   length => {
     if (activeIndex.value >= length) activeIndex.value = 0
+    loadedIndexes.value = [0]
+    ensureLoaded(activeIndex.value)
+    schedulePreloadNext()
     startTimer()
   }
 )
 
-onMounted(startTimer)
+watch(activeIndex, index => {
+  ensureLoaded(index)
+  schedulePreloadNext()
+})
+
+onMounted(() => {
+  ensureLoaded(activeIndex.value)
+  schedulePreloadNext()
+  startTimer()
+})
 onBeforeUnmount(clearTimer)
 </script>
 

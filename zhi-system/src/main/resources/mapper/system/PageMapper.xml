@@ -218,4 +218,16 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         ORDER BY id DESC
         LIMIT 100
     </select>
+
+    <!-- 媒体引用批量扫描：一次读一批内容文本，由服务层统一匹配多个文件名 -->
+    <select id="selectMediaReferenceSources" resultType="MediaReferenceSource">
+        SELECT 'page' AS reference_type, id AS reference_id, title AS reference_title,
+               CONCAT_WS(CHAR(10), content, sections) AS text
+        FROM zhi_page
+        <where>
+            <if test="maxId != null">and id &lt; #{maxId}</if>
+        </where>
+        ORDER BY id DESC
+        LIMIT #{limit}
+    </select>
 </mapper>

@@ -128,6 +128,14 @@
         limit 1
     </select>
 
+    <!-- slug 唯一性校验：未删除的草稿/定时稿同样占用别名，不能只看已发布文章 -->
+    <select id="selectAnyArticleBySlug" parameterType="String" resultType="Article">
+        select id, title, slug, status, del_flag
+        from zhi_article
+        where slug = #{slug} and del_flag = 0
+        limit 1
+    </select>
+
     <select id="selectArticleById" parameterType="Long" resultMap="ArticleResult">
         select ba.id, ba.title, ba.summary, ba.content, ba.content_md, ba.format, ba.article_type,
                ba.seo_title, ba.seo_keywords, ba.seo_description, ba.slug,
@@ -458,5 +466,17 @@
            OR spec_table LIKE CONCAT('%', #{keyword}, '%')
         ORDER BY id DESC
         LIMIT 100
+    </select>
+
+    <!-- 媒体引用批量扫描：一次读一批内容文本，由服务层统一匹配多个文件名，避免 N× 全表 LIKE -->
+    <select id="selectMediaReferenceSources" resultType="MediaReferenceSource">
+        SELECT 'article' AS reference_type, id AS reference_id, title AS reference_title,
+               CONCAT_WS(CHAR(10), content, content_md, cover_url, gallery, selling_points, spec_table) AS text
+        FROM zhi_article
+        <where>
+            <if test="maxId != null">and id &lt; #{maxId}</if>
+        </where>
+        ORDER BY id DESC
+        LIMIT #{limit}
     </select>
 </mapper>

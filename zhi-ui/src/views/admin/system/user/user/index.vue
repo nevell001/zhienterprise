@@ -407,7 +407,6 @@
         ref="uploadRef"
         :limit="1"
         accept=".xlsx, .xls"
-        :headers="upload.headers"
         :action="upload.url + '?updateSupport=' + upload.updateSupport"
         :disabled="upload.isUploading"
         :on-progress="handleFileUploadProgress"
@@ -452,7 +451,6 @@
 
 <script setup lang="ts" name="User">
 import { nextTick } from 'vue'
-import { getToken } from '@/utils/auth'
 import { useAppStore } from '@/stores/app'
 import { ElMessageBox } from '@/plugins/element-plus-service'
 import {
@@ -499,8 +497,6 @@ const upload = reactive({
   isUploading: false,
   // 是否更新已经存在的用户数据
   updateSupport: 0,
-  // 设置上传的请求头部
-  headers: { Authorization: 'Bearer ' + getToken() },
   // 上传的地址
   url: (import.meta.env?.VITE_APP_BASE_API || '/dev-api') + '/system/user/importData'
 })

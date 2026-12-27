@@ -42,7 +42,8 @@ import service, { download, isRelogin, isFrontSitePath } from './request'
 vi.mock('@/utils/auth', () => ({
   getToken: vi.fn(),
   getSiteToken: vi.fn(),
-  removeToken: vi.fn()
+  removeToken: vi.fn(),
+  clearAuthHint: vi.fn()
 }))
 vi.mock('@/utils/errorCode', () => ({
   default: {
@@ -364,6 +365,40 @@ describe('Request 工具函数测试', () => {
           message: expect.stringContaining('服务器内部错误')
         })
       )
+    })
+
+    it('前台写请求遇到 401 必须 reject，不能把提交失败伪装成成功', async () => {
+      const interceptor = capturedInterceptors.response
+      window.history.pushState({}, '', '/guestbook')
+      try {
+        const res = {
+          data: { code: 401, msg: '登录状态已失效' },
+          config: { url: '/api/message', method: 'post' },
+          request: { responseType: 'json' },
+          status: 200
+        }
+        await expect(interceptor!(res)).rejects.toThrow('登录状态已失效')
+      } finally {
+        window.history.pushState({}, '', '/')
+      }
+    })
+
+    it('前台读取遇到 401 仍降级为空结果', async () => {
+      const interceptor = capturedInterceptors.response
+      window.history.pushState({}, '', '/guestbook')
+      try {
+        const res = {
+          data: { code: 401, msg: '未授权' },
+          config: { url: '/api/message/list', method: 'get' },
+          request: { responseType: 'json' },
+          status: 200
+        }
+        await expect(interceptor!(res)).resolves.toEqual(
+          expect.objectContaining({ code: 200, data: null })
+        )
+      } finally {
+        window.history.pushState({}, '', '/')
+      }
     })
 
     it('应该处理二进制数据响应', async () => {

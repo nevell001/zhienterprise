@@ -35,7 +35,7 @@ public class TagServiceImpl implements ITagService
      * @return 博客标签
      */
     @Override
-    @SiteCacheable(key = "zhi:tag:list:#tag.hashCode()", ttl = 30, timeUnit = TimeUnit.MINUTES)
+    @SiteCacheable(key = "sitecache:tag:list:#tag.hashCode()", ttl = 30, timeUnit = TimeUnit.MINUTES)
     public List<Tag> selectTagList(Tag tag)
     {
         return tagMapper.selectTagList(tag);
@@ -47,7 +47,7 @@ public class TagServiceImpl implements ITagService
      * @return 标签列表
      */
     @Override
-    @SiteCacheable(key = "zhi:tag:all", ttl = 60, timeUnit = TimeUnit.MINUTES)
+    @SiteCacheable(key = "sitecache:tag:all", ttl = 60, timeUnit = TimeUnit.MINUTES)
     public List<Tag> selectAllTagList()
     {
         return tagMapper.selectAllTagList();
@@ -60,7 +60,7 @@ public class TagServiceImpl implements ITagService
          * @return 实例对象
          */
         @Override
-        @SiteCacheable(key = "zhi:tag:#id", ttl = 60, timeUnit = TimeUnit.MINUTES)
+        @SiteCacheable(key = "sitecache:tag:#id", ttl = 60, timeUnit = TimeUnit.MINUTES)
         public Tag selectTagById(Long id)
         {
             log.info("📝 Service: 查询标签，参数 id = {}", id);
@@ -77,7 +77,7 @@ public class TagServiceImpl implements ITagService
      * @return 结果
      */
     @Override
-    @SiteCacheEvict(value = {"zhi:tag:*"}, keyPattern = "zhi:tag:*")
+    @SiteCacheEvict(keyPattern = "sitecache:tag:*")
     public int insertTag(Tag tag)
     {
         tag.setCreateBy(SecurityUtils.getUsername());
@@ -91,7 +91,7 @@ public class TagServiceImpl implements ITagService
      * @return 结果
      */
     @Override
-    @SiteCacheEvict(value = {"zhi:tag:*"}, keyPattern = "zhi:tag:*")
+    @SiteCacheEvict(keyPattern = "sitecache:tag:*")
     public int updateTag(Tag tag)
     {
         tag.setUpdateBy(SecurityUtils.getUsername());
@@ -105,7 +105,7 @@ public class TagServiceImpl implements ITagService
      * @return 影响行数
      */
     @Override
-    @SiteCacheEvict(value = {"zhi:tag:*"}, keyPattern = "zhi:tag:*")
+    @SiteCacheEvict(keyPattern = "sitecache:tag:*")
     public int deleteTagById(Long id)
     {
         return tagMapper.deleteTagById(id);
@@ -118,14 +118,14 @@ public class TagServiceImpl implements ITagService
      * @return 影响行数
      */
     @Override
-    @SiteCacheEvict(value = {"zhi:tag:*"}, keyPattern = "zhi:tag:*")
+    @SiteCacheEvict(keyPattern = "sitecache:tag:*")
     public int deleteTagByIds(Long[] tagIds)
     {
         return tagMapper.deleteTagByIds(tagIds);
     }
 
     @Override
-    @SiteCacheable(key = "zhi:tag:cloud", ttl = 30, timeUnit = TimeUnit.MINUTES)
+    @SiteCacheable(key = "sitecache:tag:cloud", ttl = 30, timeUnit = TimeUnit.MINUTES)
     public List<Map<String, Object>> getTagCloud() {
         return tagMapper.getTagCloud();
     }

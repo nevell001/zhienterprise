@@ -223,20 +223,27 @@ const formatSize = (size?: number) => {
   return (bytes / 1024 / 1024).toFixed(1) + ' MB'
 }
 
+/* ---------- 列表模式：普通分页 / 未引用扫描 ---------- */
+const viewMode = ref<'all' | 'unreferenced'>('all')
+const scanning = ref(false)
+/** 请求序号：只接受最新一次请求的响应，避免快速切模式时旧响应覆盖新列表 */
+let listSeq = 0
+
 const getList = async () => {
+  const seq = ++listSeq
+  scanning.value = false
   loading.value = true
   try {
     const response = await listMedia({ ...queryParams })
+    if (seq !== listSeq) return
     list.value = response.rows || []
     total.value = response.total || 0
   } finally {
-    loading.value = false
+    if (seq === listSeq) {
+      loading.value = false
+    }
   }
 }
-
-/* ---------- 未引用文件（孤儿治理） ---------- */
-const viewMode = ref<'all' | 'unreferenced'>('all')
-const scanning = ref(false)
 
 const toggleUnreferenced = async () => {
   if (viewMode.value === 'unreferenced') {
@@ -244,21 +251,27 @@ const toggleUnreferenced = async () => {
     getList()
     return
   }
+  const seq = ++listSeq
   scanning.value = true
   loading.value = true
   try {
-    // 引用判定按文件名跨内容/页面/设置/友链/头像逐条比对，文件多时耗时明显
+    // 后端一次批量扫描所有内容来源；管理页只负责展示与确认删除
     const response = await listUnreferencedMedia()
+    if (seq !== listSeq) return
     list.value = Array.isArray(response?.data) ? response.data : []
     total.value = list.value.length
     viewMode.value = 'unreferenced'
   } finally {
-    scanning.value = false
-    loading.value = false
+    if (seq === listSeq) {
+      scanning.value = false
+      loading.value = false
+    }
   }
 }
 
 const deleteAllUnreferenced = async () => {
+  // 只能删除确实处于「未引用」视图时的列表；搜索/重置已切回普通列表，不能误把普通列表当成孤儿
+  if (viewMode.value !== 'unreferenced' || list.value.length === 0) return
   const count = list.value.length
   try {
     await ElMessageBox.confirm(
@@ -285,6 +298,8 @@ const deleteAllUnreferenced = async () => {
 
 const handleQuery = () => {
   queryParams.pageNum = 1
+  // 搜索的是普通媒体列表：明确退出未引用视图，避免视图标签与实际数据不一致
+  viewMode.value = 'all'
   getList()
 }
 
@@ -292,12 +307,14 @@ const resetQuery = () => {
   queryParams.pageNum = 1
   queryParams.uploadType = undefined
   queryParams.fileName = undefined
+  viewMode.value = 'all'
   getList()
 }
 
 const referenceTypeText = (type: string) => {
   const labels: Record<string, string> = {
     article: '内容',
+    article_revision: '历史版本',
     page: '自定义页面',
     setting: '站点设置',
     friend_link: '友链',

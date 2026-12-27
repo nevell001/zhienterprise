@@ -535,10 +535,9 @@ class SettingControllerTest {
         when(settingService.updateSettingValueByKey(eq("custom_js"), anyString())).thenReturn(1);
 
         Map<String, Object> params = new HashMap<>();
-        params.put("settingKey", "custom_js");
         params.put("settingValue", "b64:" + "A".repeat(2000));
 
-        mockMvc.perform(post("/system/setting/updateByKey")
+        mockMvc.perform(post("/system/setting/custom-js")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(params)))
             .andExpect(status().isOk())
@@ -560,10 +559,9 @@ class SettingControllerTest {
             .thenReturn(List.of(legacy));
 
         Map<String, Object> params = new HashMap<>();
-        params.put("settingKey", "custom_js");
         params.put("settingValue", "");
 
-        mockMvc.perform(post("/system/setting/updateByKey")
+        mockMvc.perform(post("/system/setting/custom-js")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(params)))
             .andExpect(status().isOk())
@@ -572,6 +570,36 @@ class SettingControllerTest {
         verify(configService).updateConfigValueByKey("custom_js", "");
         verify(configService, never()).updateConfig(any(com.zhi.system.domain.SysConfig.class));
         verify(unifiedCacheManager).delete("sys_config:custom_js");
+    }
+
+    /**
+     * 统计代码不能走通用设置入口：普通内容管理员有 zhi:setting:edit，
+     * 但该权限不允许写入会在前台执行的脚本。专用入口要求 zhi:setting:customjs（默认仅超管）。
+     */
+    @Test
+    void testUpdateSettingByKey_RejectsCustomJsOnGenericEndpoint() throws Exception {
+        Map<String, Object> params = new HashMap<>();
+        params.put("settingKey", "custom_js");
+        params.put("settingValue", "b64:" + "A".repeat(2000));
+
+        mockMvc.perform(post("/system/setting/updateByKey")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(params)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.code").value(500));
+
+        verify(settingService, never()).updateSettingValueByKey(eq("custom_js"), anyString());
+    }
+
+    @Test
+    void updateCustomJsEndpointRequiresDedicatedPermission() throws Exception {
+        java.lang.reflect.Method m = SettingController.class.getMethod(
+            "updateCustomJs", com.zhi.system.domain.Setting.class);
+        org.springframework.security.access.prepost.PreAuthorize pa =
+            m.getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class);
+        org.junit.jupiter.api.Assertions.assertNotNull(pa, "统计代码专用入口必须带权限校验");
+        org.junit.jupiter.api.Assertions.assertTrue(pa.value().contains("zhi:setting:customjs"),
+            "统计代码写入口必须要求独立权限 zhi:setting:customjs，而非 zhi:setting:edit");
     }
 
     /**
@@ -615,6 +643,32 @@ class SettingControllerTest {
                 .andExpect(jsonPath("$.code").value(500));
 
         verify(settingService, never()).updateSettingValueByKey(eq("mail_password"), anyString());
+    }
+
+    /**
+     * 邮件模板（mail_template_*）是普通站点设置文本，必须能走通用保存入口；
+     * 同时它只读 zhi_setting，不能被镜像进 sys_config。
+     */
+    @Test
+    void testUpdateSettingByKey_AllowsMailTemplateWithoutMirror() throws Exception {
+        when(settingService.updateSettingValueByKey("mail_template_verify_code", "验证码 {code}"))
+            .thenReturn(1);
+
+        Map<String, Object> params = new HashMap<>();
+        params.put("settingKey", "mail_template_verify_code");
+        params.put("settingValue", "验证码 {code}");
+
+        mockMvc.perform(post("/system/setting/updateByKey")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(params)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200));
+
+        verify(settingService).updateSettingValueByKey("mail_template_verify_code", "验证码 {code}");
+        verify(configService, never()).insertConfig(any(com.zhi.system.domain.SysConfig.class));
+        verify(configService, never()).updateConfig(any(com.zhi.system.domain.SysConfig.class));
+        verify(configService, never()).updateConfigValueByKey(anyString(), anyString());
+        verify(unifiedCacheManager).delete("sys_config:mail_template_verify_code");
     }
 
     /** 管理端列表读取时 SMTP 密码必须脱敏 */

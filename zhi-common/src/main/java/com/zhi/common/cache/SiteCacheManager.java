@@ -5,10 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import java.util.Arrays;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -236,19 +233,11 @@ public class SiteCacheManager {
      * 清除所有博客相关缓存
      */
     public void clearAllCache() {
-        Set<String> patterns = new HashSet<>(Arrays.asList(
-            CacheConstants.ARTICLE + "*",
-            CacheConstants.CATEGORY + "*",
-            CacheConstants.TAG + "*",
-            CacheConstants.COMMENT + "*",
-            CacheConstants.SETTING + "*",
-            CacheConstants.FRIEND_LINK + "*",
-            CacheConstants.STATS + "*"
-        ));
-        
-        for (String pattern : patterns) {
-            unifiedCacheManager.deleteByPattern(pattern);
-        }
+        // 内容缓存统一放在独立命名空间，避免误清 zhi:* 下的浏览量缓冲/限流/去重键
+        unifiedCacheManager.deleteByPattern("sitecache:*");
+        // 设置与友链缓存仍是单独的字面键，不在 sitecache 命名空间内
+        unifiedCacheManager.delete(com.zhi.common.constant.CacheConstants.SETTINGS_ALL);
+        unifiedCacheManager.delete(com.zhi.common.constant.CacheConstants.FRIEND_LINK_LIST);
         
         log.info("Cleared all site cache");
     }

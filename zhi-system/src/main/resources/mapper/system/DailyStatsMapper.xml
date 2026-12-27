@@ -17,4 +17,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         GROUP BY stat_date
         ORDER BY stat_date ASC
     </select>
+
+    <delete id="deleteDailyStatsByArticleIds">
+        DELETE FROM zhi_article_daily_stats WHERE article_id IN
+        <foreach item="articleId" collection="articleIds" open="(" separator="," close=")">
+            #{articleId}
+        </foreach>
+    </delete>
 </mapper>

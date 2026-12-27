@@ -90,8 +90,12 @@
                 </span>
               </article>
             </div>
-            <el-empty v-else description="该筛选下暂无方案">
-              <el-button type="primary" plain @click="clearFilters">清除筛选</el-button>
+            <el-empty
+              v-else
+              :description="loadError ? '方案加载失败，请稍后重试' : '该筛选下暂无方案'"
+            >
+              <el-button v-if="loadError" type="primary" plain @click="load">重试</el-button>
+              <el-button v-else type="primary" plain @click="clearFilters">清除筛选</el-button>
             </el-empty>
           </template>
         </div>
@@ -119,6 +123,7 @@ const settings = computed(() => siteSettingsStore.siteSettings)
 const allSolutions = ref<Article[]>([])
 const total = ref(0)
 const loading = ref(true)
+const loadError = ref(false)
 
 /** 筛选状态写入 URL query（方案文档 §3.3）：行业单值 + 场景逗号分隔，分享与返回可复原 */
 const parseScenariosQuery = (raw: unknown): string[] =>
@@ -220,17 +225,29 @@ const normalizeFilters = () => {
   if (valid.length !== activeScenarios.value.length) activeScenarios.value = valid
 }
 
+let loadSeq = 0
 const load = async () => {
+  const seq = ++loadSeq
   loading.value = true
+  loadError.value = false
   try {
     const res = await getArticleList({ pageNum: 1, pageSize: 50, articleType: 'solution' })
+    if (seq !== loadSeq) return
     if (res?.code === 200) {
       allSolutions.value = (res.rows || []) as Article[]
       total.value = res.total || allSolutions.value.length
       normalizeFilters()
+    } else {
+      loadError.value = true
+    }
+  } catch {
+    if (seq === loadSeq) {
+      loadError.value = true
     }
   } finally {
-    loading.value = false
+    if (seq === loadSeq) {
+      loading.value = false
+    }
   }
 }
 

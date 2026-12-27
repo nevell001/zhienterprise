@@ -8,8 +8,11 @@ import com.zhi.common.core.domain.model.LoginBody;
 import com.zhi.common.enums.LimitType;
 import com.zhi.common.utils.StringUtils;
 import com.zhi.framework.web.service.SysLoginService;
+import com.zhi.framework.web.service.AuthCookieService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -28,13 +31,17 @@ public class UnifiedAuthController extends BaseController
     @Autowired
     private SysLoginService loginService;
 
+    @Autowired
+    private AuthCookieService authCookieService;
+
     /**
      * 统一登录接口
      * 支持管理员和注册用户登录
      */
     @RateLimiter(key = "auth:login:", time = 60, count = 20, limitType = LimitType.IP)
     @PostMapping("/login")
-    public AjaxResult login(@RequestBody LoginBody loginBody)
+    public AjaxResult login(@RequestBody LoginBody loginBody, HttpServletRequest request,
+            HttpServletResponse response)
     {
         String username = loginBody.getUsername();
         String password = loginBody.getPassword();
@@ -48,6 +55,9 @@ public class UnifiedAuthController extends BaseController
         {
             // 调用登录服务进行验证
             String token = loginService.login(username, password, loginBody.getCode(), loginBody.getUuid(), loginBody.getRememberMe());
+            // JWT 写入 HttpOnly Cookie（JS 不可读）；响应体里的 token 仅保留给非浏览器 API 客户端兼容
+            authCookieService.issue(request, response, token,
+                Boolean.TRUE.equals(loginBody.getRememberMe()));
 
             logger.info("用户登录成功：username={}", username);
 

@@ -51,6 +51,15 @@ public class SettingController extends BaseController
     /** 统计代码：可能远超 sys_config.config_value(1000)，只存 zhi_setting 的 longtext */
     private static final String CUSTOM_JS_KEY = "custom_js";
 
+    /**
+     * 邮件模板键前缀（mail_template_verify_code 等）。
+     *
+     * <p>它们和 SMTP 连接配置一样以 mail_ 开头，但属于普通的长文本站点设置，
+     * 必须允许走通用设置保存路径；只有真正的 SMTP 配置键才应被拒绝并强制走
+     * 邮件服务专用接口（避免密码被镜像进 sys_config）。</p>
+     */
+    private static final String MAIL_TEMPLATE_PREFIX = "mail_template_";
+
     /** 注册开关的参数键与取值：两个注册入口都按"仅字面 true 开启"判定 */
     private static final String REGISTER_USER_CONFIG_KEY = "sys.account.registerUser";
 
@@ -189,10 +198,18 @@ public class SettingController extends BaseController
     private AjaxResult applySettingUpdateByKey(Setting setting)
     {
         String settingKey = setting.getSettingKey();
-        // mail_* 走专用接口：它需要热更新 sender，且绝不能被镜像进 sys_config（含密码）
-        if (settingKey != null && settingKey.startsWith("mail_"))
+        boolean mailTemplateKey = settingKey != null && settingKey.startsWith(MAIL_TEMPLATE_PREFIX);
+        // 真正的 SMTP 配置键走专用接口：它需要热更新 sender，且绝不能被镜像进 sys_config（含密码）。
+        // 邮件模板（mail_template_*）是普通站点设置文本，不在拦截范围内。
+        if (settingKey != null && settingKey.startsWith("mail_") && !mailTemplateKey)
         {
             return AjaxResult.error("邮件配置请使用邮件服务专用设置入口");
+        }
+        // 统计/第三方脚本必须走带独立权限的专用入口（zhi:setting:customjs，默认仅超管），
+        // 避免普通内容管理员的 zhi:setting:edit 就能写入可执行脚本（存储型 XSS）
+        if (CUSTOM_JS_KEY.equals(settingKey))
+        {
+            return AjaxResult.error("统计代码请使用专用设置入口");
         }
 
         // 栏目名称是导航/首页/业务页的短标题：统一去首尾空白并限制长度。
@@ -214,10 +231,10 @@ public class SettingController extends BaseController
             return toAjax(result);
         }
 
-        if (CUSTOM_JS_KEY.equals(settingKey))
+        if (mailTemplateKey)
         {
-            // 统计代码以 base64 存储且可能超过 sys_config 的 1000 字符上限；
-            // 前台优先读 zhi_setting（longtext），因此不镜像。清空时同步清掉历史镜像，防止旧值复活。
+            // 邮件模板是只由邮件渲染读取的站点设置文本，不需要出现在公开配置里。
+            // 只存 zhi_setting，不镜像 sys_config。清空时同步清掉历史镜像，防止旧值复活。
             if (StringUtils.isEmpty(settingValue))
             {
                 SysConfig query = new SysConfig();
@@ -289,6 +306,43 @@ public class SettingController extends BaseController
             throw ex;
         }
 
+        return toAjax(result);
+    }
+
+    /**
+     * 保存统计/第三方脚本（独立权限）。
+     *
+     * <p>脚本会在前台被重建为 &lt;script&gt; 执行，因此不能复用普通站点设置的
+     * {@code zhi:setting:edit} 权限；只有被显式授予 {@code zhi:setting:customjs}
+     * 的角色（默认仅超管）可以写入。该键以 Base64 存储且可能超过 sys_config 的
+     * 1000 字符上限，只写 zhi_setting，不镜像 sys_config。</p>
+     */
+    @PreAuthorize("@ss.hasPermi('zhi:setting:customjs')")
+    @Log(title = "站点设置", businessType = BusinessType.UPDATE)
+    @SiteCacheEvict(value = CacheConstants.SETTINGS_ALL)
+    @PostMapping("/custom-js")
+    @Transactional(rollbackFor = Exception.class)
+    public AjaxResult updateCustomJs(@RequestBody Setting setting)
+    {
+        String settingValue = setting.getSettingValue();
+        int result = settingService.updateSettingValueByKey(CUSTOM_JS_KEY, settingValue);
+        if (result <= 0)
+        {
+            return toAjax(result);
+        }
+        // 清空时同步清掉历史镜像，防止旧脚本从 sys_config 复活
+        if (StringUtils.isEmpty(settingValue))
+        {
+            SysConfig query = new SysConfig();
+            query.setConfigKey(CUSTOM_JS_KEY);
+            boolean mirrored = configService.selectConfigList(query).stream()
+                .anyMatch(c -> CUSTOM_JS_KEY.equals(c.getConfigKey()));
+            if (mirrored)
+            {
+                configService.updateConfigValueByKey(CUSTOM_JS_KEY, "");
+            }
+        }
+        unifiedCacheManager.delete("sys_config:" + CUSTOM_JS_KEY);
         return toAjax(result);
     }
 

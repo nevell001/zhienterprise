@@ -12,6 +12,7 @@ const {
   delMedia,
   getMediaReferences,
   uploadMedia,
+  listUnreferencedMedia,
   msgSuccess,
   msgError,
   alert,
@@ -21,6 +22,7 @@ const {
   delMedia: vi.fn(),
   getMediaReferences: vi.fn(),
   uploadMedia: vi.fn(),
+  listUnreferencedMedia: vi.fn(),
   msgSuccess: vi.fn(),
   msgError: vi.fn(),
   alert: vi.fn(),
@@ -31,7 +33,8 @@ vi.mock('@/api/admin/media', () => ({
   listMedia: (...args: unknown[]) => listMedia(...args),
   delMedia: (...args: unknown[]) => delMedia(...args),
   getMediaReferences: (...args: unknown[]) => getMediaReferences(...args),
-  uploadMedia: (...args: unknown[]) => uploadMedia(...args)
+  uploadMedia: (...args: unknown[]) => uploadMedia(...args),
+  listUnreferencedMedia: (...args: unknown[]) => listUnreferencedMedia(...args)
 }))
 
 vi.mock('@/plugins/element-plus-service', () => ({
@@ -43,6 +46,9 @@ type MediaVm = {
   beforeUpload: (file: File) => boolean
   handleUpload: (options: { file: File }) => Promise<void>
   handleDelete: (row: { id: number }) => Promise<void>
+  handleQuery: () => void
+  toggleUnreferenced: () => Promise<void>
+  viewMode: 'all' | 'unreferenced'
 }
 
 function mountView() {
@@ -86,6 +92,7 @@ describe('媒体管理视图', () => {
     alert.mockResolvedValue('confirm')
     delMedia.mockResolvedValue({})
     uploadMedia.mockResolvedValue({})
+    listUnreferencedMedia.mockResolvedValue({ data: [] })
   })
 
   it('被引用的文件拒绝删除并列出引用位置', async () => {
@@ -149,5 +156,23 @@ describe('媒体管理视图', () => {
     expect(msgError).toHaveBeenCalledWith('单个文件大小不能超过 5 MB')
 
     expect(vm.beforeUpload(new File(['x'], 'ok.png', { type: 'image/png' }))).toBe(true)
+  })
+
+  it('未引用视图下搜索会切回普通列表，不再把普通列表当作孤儿批量删除', async () => {
+    listUnreferencedMedia.mockResolvedValue({
+      data: [{ id: 9, fileName: 'orphan.png' }]
+    })
+    const wrapper = mountView()
+    await flushPromises()
+    const vm = wrapper.vm as unknown as MediaVm
+
+    await vm.toggleUnreferenced()
+    await flushPromises()
+    expect(vm.viewMode).toBe('unreferenced')
+
+    vm.handleQuery()
+    await flushPromises()
+    expect(vm.viewMode).toBe('all')
+    expect(listMedia).toHaveBeenLastCalledWith(expect.objectContaining({ pageNum: 1 }))
   })
 })

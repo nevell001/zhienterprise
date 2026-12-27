@@ -5,7 +5,7 @@ import axios, {
   InternalAxiosRequestConfig
 } from 'axios'
 import { ElNotification, ElMessageBox, ElMessage, ElLoading } from '@/plugins/element-plus-service'
-import { getToken, getSiteToken, removeToken } from '@/utils/auth'
+import { clearAuthHint } from '@/utils/auth'
 import errorCode from '@/utils/errorCode'
 import { tansParams, blobValidate } from '@/utils/zhi'
 import cache from '@/plugins/cache'
@@ -43,15 +43,9 @@ service.interceptors.request.use(
       delete (config.headers as any)['Content-Type']
     }
 
-    // 是否需要设置 token
-    const isToken = (config.headers as any)?.isToken === false
     // 是否需要防止数据重复提交
     const isRepeatSubmit = (config.headers as any)?.repeatSubmit === false
-    // 优先使用管理员token，如果没有则尝试注册用户token
-    const token = getToken() || getSiteToken()
-    if (token && !isToken) {
-      ;(config.headers as any).Authorization = 'Bearer ' + token // 让每个请求携带自定义token 请根据实际情况自行修改
-    }
+    // JWT 存在 HttpOnly Cookie 中，由浏览器自动随同源请求携带；JS 不再读取/拼接 Authorization 头
     // get请求映射params参数
     if (config.method === 'get' && config.params) {
       let url = config.url + '?' + tansParams(config.params)
@@ -167,15 +161,24 @@ service.interceptors.response.use(
       return res.data
     }
     if (code === 401) {
+      // 会话已失效：前端只清非敏感登录提示与旧版可读 Cookie，HttpOnly JWT 由服务端过期/退出清理
+      clearAuthHint()
       // 检查当前访问的路径是否为站点前台页面
       const currentPath = window.location.pathname
       const isFrontPath = isFrontSitePath(currentPath)
 
-      // 如果是站点前台页面，不显示登录提示，直接返回数据或空结果
+      // 站点前台的匿名读取：401 是正常的“未登录”，降级为空结果而非跳转登录页
       if (isFrontPath) {
-        logger.warn('匿名用户访问站点页面，返回空数据或默认数据')
-        // 对于站点前台页面，返回空数据而不是强制登录
-        return Promise.resolve({ code: 200, data: null, msg: '匿名访问' })
+        const method = String(res.config?.method || 'get').toLowerCase()
+        const isReadOnly = method === 'get' || method === 'head' || method === 'options'
+        if (isReadOnly) {
+          logger.warn('匿名用户访问站点页面，返回空数据或默认数据')
+          // 对于站点前台页面，返回空数据而不是强制登录
+          return Promise.resolve({ code: 200, data: null, msg: '匿名访问' })
+        }
+        // 写请求不能伪装成功：留言/咨询/评论等提交遇到 401 时若 resolve，页面会误报“提交成功”
+        logger.warn('前台写请求鉴权失败，按失败返回', { url: res.config?.url, method })
+        return Promise.reject(new Error(res.data?.msg || '登录状态已失效，请刷新页面后重试'))
       }
 
       // 对于后台管理页面，清除用户状态并重定向到登录页
@@ -184,7 +187,6 @@ service.interceptors.response.use(
       userStore.token = ''
       userStore.roles = []
       userStore.permissions = []
-      removeToken()
       // 使用 window.location.replace 避免重复历史记录
       window.location.replace('/login')
       return Promise.reject('无效的会话，或者会话已过期，请重新登录。')

@@ -2,12 +2,15 @@ package com.zhi.web.controller.site;
 
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import com.zhi.common.annotation.Anonymous;
+import com.zhi.common.cache.UnifiedCacheManager;
 import com.zhi.common.utils.ModernDateUtils;
 import com.zhi.common.utils.SiteSwitchUtils;
 import com.zhi.system.domain.Article;
@@ -46,6 +49,9 @@ public class SeoController
     private IPageService pageService;
 
     @Autowired
+    private UnifiedCacheManager cacheManager;
+
+    @Autowired
     private ICategoryService categoryService;
 
     /**
@@ -57,8 +63,16 @@ public class SeoController
     {
         String baseUrl = resolveBaseUrl(request);
         response.setContentType("application/xml;charset=UTF-8");
-        PrintWriter out = response.getWriter();
-        out.println("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
+        // 站点地图最多读 5 万行：生成结果缓存 5 分钟；文章写路径失效 sitecache:* 时会一并清掉
+        String cacheKey = "sitecache:sitemap:" + Integer.toHexString(baseUrl.hashCode());
+        String xml = cacheManager.get(cacheKey, String.class);
+        PrintWriter out = null;
+        StringWriter buffer = null;
+        if (xml == null)
+        {
+            buffer = new StringWriter();
+            out = new PrintWriter(buffer);
+            out.println("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
         out.println("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">");
         // 首页
         writeUrl(out, baseUrl + "/", null);
@@ -179,6 +193,24 @@ public class SeoController
         }
         out.println("</urlset>");
         out.flush();
+        }
+        if (xml == null)
+        {
+            xml = buffer.toString();
+            cacheManager.set(cacheKey, xml, 5, TimeUnit.MINUTES);
+        }
+        // 允许浏览器/反向代理复用，并用 ETag 支持条件请求
+        response.setHeader("Cache-Control", "public, max-age=300");
+        String etag = "\"" + Integer.toHexString(xml.hashCode()) + "\"";
+        response.setHeader("ETag", etag);
+        if (etag.equals(request.getHeader("If-None-Match")))
+        {
+            response.setStatus(HttpServletResponse.SC_NOT_MODIFIED);
+            return;
+        }
+        PrintWriter writer = response.getWriter();
+        writer.write(xml);
+        writer.flush();
     }
 
     /**

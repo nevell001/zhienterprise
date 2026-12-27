@@ -180,14 +180,14 @@ public class ArticleController extends BaseController
 
         // 解析标签ID列表
         List<Long> tagIds = parseTagIds(params.get("tagIds"));
+        if (tagIds != null) {
+            // 交给 service 在同一事务里写入标签并在之后保存修订快照，避免正文/标签分属两个事务
+            article.setTagIds(tagIds);
+        }
 
         // 插入文章
         int result = articleService.insertArticle(article);
         if (result > 0) {
-            // 关联标签
-            if (tagIds != null && !tagIds.isEmpty()) {
-                articleService.insertArticleTagRelations(article.getId(), tagIds);
-            }
             return success("文章创建成功");
         } else {
             return error("文章创建失败");
@@ -208,14 +208,15 @@ public class ArticleController extends BaseController
 
         // 解析标签ID列表
         List<Long> tagIds = parseTagIds(params.get("tagIds"));
+        if (tagIds != null) {
+            // 仅当显式传入 tagIds 时更新标签关联，避免漏传清空文章标签；
+            // service 会把标签更新与正文更新放在同一事务内
+            article.setTagIds(tagIds);
+        }
 
         // 更新文章
         int result = articleService.updateArticle(article);
         if (result > 0) {
-            // 仅当显式传入 tagIds 时更新标签关联，避免漏传清空文章标签
-            if (tagIds != null) {
-                articleService.updateArticleTagRelations(article.getId(), tagIds);
-            }
             return success("文章更新成功");
         } else {
             return error("文章更新失败");

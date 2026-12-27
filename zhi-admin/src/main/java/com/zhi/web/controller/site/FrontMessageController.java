@@ -143,15 +143,16 @@ public class FrontMessageController extends BaseController
 
         // 先按登录账号补全 userId 与昵称，再校验：登录态的留言表单不采集昵称，
         // 校验放在补全之前会把登录用户的留言一律拒成"昵称不能为空"
+        boolean authenticated = false;
         try
         {
             Authentication auth = SecurityContextHolder.getContext().getAuthentication();
             if (auth != null && auth.isAuthenticated() && auth.getPrincipal() instanceof LoginUser loginUser)
             {
-                if (message.getUserId() == null)
-                {
-                    message.setUserId(loginUser.getUserId());
-                }
+                // 只信任服务端解析出的登录用户，忽略请求体里客户端自带的 userId
+                // （否则匿名访客可伪造 userId 绕过按用户的冷却键，或让通知跳过指定管理员）
+                message.setUserId(loginUser.getUserId());
+                authenticated = true;
                 if (StringUtils.isEmpty(message.getNickname()))
                 {
                     message.setNickname(loginUser.getUser().getNickName());
@@ -161,6 +162,10 @@ public class FrontMessageController extends BaseController
         catch (Exception ignored)
         {
             // 匿名用户，无需填充
+        }
+        if (!authenticated)
+        {
+            message.setUserId(null);
         }
 
         String nickname = message.getNickname();
@@ -208,36 +213,47 @@ public class FrontMessageController extends BaseController
             return error("留言太频繁啦，请 " + SUBMIT_INTERVAL_SECONDS + " 秒后再试");
         }
 
-        // 图形验证码 + 填写时限：仅在验证码启用时生效（与登录/注册同一开关）
-        long captchaAgeSeconds = captchaService.validateAndGetAgeSeconds(
-                message.getCode(), message.getUuid());
-        if (captchaAgeSeconds >= 0 && captchaAgeSeconds < MIN_FILL_SECONDS)
+        int rows;
+        try
         {
-            // 回滚冷却占位：本次并未真正提交，不能因填写过快而让访客白等 60 秒
-            unifiedCacheManager.delete(cooldownKey);
-            return error("提交过快，请认真填写后再提交");
+            // 图形验证码 + 填写时限：仅在验证码启用时生效（与登录/注册同一开关）
+            long captchaAgeSeconds = captchaService.validateAndGetAgeSeconds(
+                    message.getCode(), message.getUuid());
+            if (captchaAgeSeconds >= 0 && captchaAgeSeconds < MIN_FILL_SECONDS)
+            {
+                // 回滚冷却占位：本次并未真正提交，不能因填写过快而让访客白等 60 秒
+                unifiedCacheManager.delete(cooldownKey);
+                return error("提交过快，请认真填写后再提交");
+            }
+
+            // 复用评论审核开关：未配置或开启时进入待审核（与全站开关判定同口径）
+            String reviewSetting = settingService.selectSettingValueByKey("comment_review");
+            boolean needsReview = SiteSwitchUtils.isOn(reviewSetting);
+            message.setStatus(needsReview ? "0" : "1");
+
+            message.setId(null);
+            message.setDelFlag("0");
+            message.setIp(IpUtils.getIpAddr(request));
+            message.setReplyContent(null);
+            message.setReplyTime(null);
+            message.setReplyBy(null);
+            String userAgent = request.getHeader("User-Agent");
+            message.setUserAgent(truncate(userAgent, MAX_USER_AGENT_LENGTH));
+            message.setContent(content.trim());
+            message.setNickname(nickname.trim());
+
+            logger.info("新留言提交: nickname={}, status={} (审核开关={})",
+                    message.getNickname(), message.getStatus(), reviewSetting);
+
+            rows = messageService.insertMessage(message);
         }
-
-        // 复用评论审核开关：未配置或开启时进入待审核（与全站开关判定同口径）
-        String reviewSetting = settingService.selectSettingValueByKey("comment_review");
-        boolean needsReview = SiteSwitchUtils.isOn(reviewSetting);
-        message.setStatus(needsReview ? "0" : "1");
-
-        message.setId(null);
-        message.setDelFlag("0");
-        message.setIp(IpUtils.getIpAddr(request));
-        message.setReplyContent(null);
-        message.setReplyTime(null);
-        message.setReplyBy(null);
-        String userAgent = request.getHeader("User-Agent");
-        message.setUserAgent(truncate(userAgent, MAX_USER_AGENT_LENGTH));
-        message.setContent(content.trim());
-        message.setNickname(nickname.trim());
-
-        logger.info("新留言提交: nickname={}, status={} (审核开关={})",
-                message.getNickname(), message.getStatus(), reviewSetting);
-
-        int rows = messageService.insertMessage(message);
+        catch (RuntimeException e)
+        {
+            // 验证码错误/过期、设置读取失败等任何提交前异常都要释放冷却占位，
+            // 否则访客只是输错一次验证码就要白等 60 秒
+            unifiedCacheManager.delete(cooldownKey);
+            throw e;
+        }
         if (rows <= 0)
         {
             // 落库失败：释放冷却占位，否则访客既没发出去、还要白等 60 秒

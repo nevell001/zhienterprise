@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.stereotype.Service;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
@@ -74,6 +75,9 @@ public class EmailServiceImpl implements IEmailService
     /** 验证码邮件最大重试次数不适用：验证码有时效性，失败不重试 */
     public static final int NOTIFY_MAX_RETRY = 3;
 
+    /** 失败通知每次重试任务最多认领的条数，避免一次性长时间占用调度线程 */
+    private static final int RETRY_BATCH_SIZE = 50;
+
     /**
      * 发送注册验证码
      *
@@ -105,12 +109,17 @@ public class EmailServiceImpl implements IEmailService
     /**
      * 发送站内通知邮件（评论/回复/审核结果等）
      *
+     * <p>公开请求（留言/评论）的线程不能等待外部 SMTP：该方法通过 Spring 代理异步执行，
+     * 返回的 boolean 仅为兼容旧签名，调用方不应依赖它判断是否真正发出。真实结果由
+     * zhi_email_log 记录并由重试任务补偿。</p>
+     *
      * @param email 收件邮箱
      * @param subject 邮件主题
      * @param content 邮件正文（纯文本）
      * @return true=发送成功
      */
     @Override
+    @Async("threadPoolTaskExecutor")
     public boolean sendNotificationMail(String email, String subject, String content)
     {
         boolean success = doSend(email, subject, content);
@@ -182,37 +191,55 @@ public class EmailServiceImpl implements IEmailService
     }
 
     /**
-     * 重试失败的通知邮件（定时任务调用）：每次重试计数 +1，成功置为已发送，
-     * 超过 {@link #NOTIFY_MAX_RETRY} 次不再重试（避免死信无限堆积）。
+     * 重试失败的通知邮件（定时任务调用）：先原子认领再发送，
+     * 每次重试计数 +1，成功置为已发送，超过 {@link #NOTIFY_MAX_RETRY} 次不再重试。
+     *
+     * <p>多实例或重叠调度时，claimRetry 保证只有拿到认领的实例会真正发信；
+     * 发送中崩溃的行在 claim_time 超过 15 分钟后才会被重新认领。</p>
      *
      * @return 本次实际重试的条数
      */
     @Override
     public int retryFailedNotifyMails()
     {
-        List<EmailLog> failed = emailLogMapper.selectRetryableNotifyLogs(NOTIFY_MAX_RETRY);
-        if (failed.isEmpty())
-        {
-            return 0;
-        }
         if (!mailConfigService.isReady())
         {
             log.debug("邮件重试跳过：未配置或未启用邮件服务");
             return 0;
         }
+        List<EmailLog> failed = emailLogMapper.selectRetryableNotifyLogs(NOTIFY_MAX_RETRY, RETRY_BATCH_SIZE);
+        if (failed.isEmpty())
+        {
+            return 0;
+        }
         int retried = 0;
         for (EmailLog entry : failed)
         {
+            if (entry == null || entry.getId() == null)
+            {
+                continue;
+            }
+            // 先认领再发送：没有拿到认领权的实例不得发送（防止多实例重复投递）
+            if (emailLogMapper.claimRetry(entry.getId(), NOTIFY_MAX_RETRY) != 1)
+            {
+                continue;
+            }
             boolean success = doSend(entry.getRecipient(), entry.getSubject(), entry.getContent());
-            int nextRetry = (entry.getRetryCount() == null ? 0 : entry.getRetryCount()) + 1;
-            emailLogMapper.updateRetryResult(entry.getId(),
+            emailLogMapper.finishRetry(entry.getId(),
                     success ? EmailLog.STATUS_SUCCESS : EmailLog.STATUS_FAILED,
-                    success ? null : "重试发送失败", nextRetry);
+                    success ? null : "重试发送失败");
             retried++;
-            log.info("通知邮件重试{}：id={}, email={}, 第{}次",
-                    success ? "成功" : "失败", entry.getId(), entry.getRecipient(), nextRetry);
+            log.info("通知邮件重试{}：id={}, email={}",
+                    success ? "成功" : "失败", entry.getId(), entry.getRecipient());
         }
         return retried;
+    }
+
+    @Override
+    public int cleanExpiredEmailLogs(int retentionDays)
+    {
+        int days = Math.max(1, retentionDays);
+        return emailLogMapper.deleteLogsBefore(days);
     }
 
     /**

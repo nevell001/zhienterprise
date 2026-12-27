@@ -690,6 +690,7 @@ CREATE TABLE IF NOT EXISTS `zhi_article_revision` (
   `spec_table` json DEFAULT NULL COMMENT '规格参数表快照',
   `gallery` json DEFAULT NULL COMMENT '图集快照',
   `process_steps` json DEFAULT NULL COMMENT '流程步骤快照',
+  `tag_ids` varchar(500) DEFAULT NULL COMMENT '标签ID快照（逗号分隔、升序；NULL=旧版本未记录）',
   `status` tinyint DEFAULT '0' COMMENT '保存时状态',
   `is_top` tinyint DEFAULT '0' COMMENT '保存时是否置顶',
   `is_recommend` tinyint DEFAULT '0' COMMENT '保存时是否推荐',
@@ -700,6 +701,16 @@ CREATE TABLE IF NOT EXISTS `zhi_article_revision` (
   UNIQUE KEY `uk_article_revision_no` (`article_id`, `revision_no`),
   KEY `idx_article_revision_article` (`article_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='文章修订历史表';
+
+-- 老库升级：修订快照补齐标签 ID（幂等，2026-12 修订回滚完整恢复标签）
+SET @has_revision_tag_ids := (SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'zhi_article_revision' AND COLUMN_NAME = 'tag_ids');
+SET @add_revision_tag_ids := IF(@has_revision_tag_ids = 0,
+    'ALTER TABLE `zhi_article_revision` ADD COLUMN `tag_ids` varchar(500) DEFAULT NULL COMMENT ''标签ID快照（逗号分隔、升序；NULL=旧版本未记录）''',
+    'SELECT 1');
+PREPARE add_revision_tag_ids_stmt FROM @add_revision_tag_ids;
+EXECUTE add_revision_tag_ids_stmt;
+DEALLOCATE PREPARE add_revision_tag_ids_stmt;
 
 -- 博客评论表
 CREATE TABLE IF NOT EXISTS `zhi_comment` (
@@ -778,6 +789,7 @@ CREATE TABLE IF NOT EXISTS `zhi_message` (
   `handle_time` datetime DEFAULT NULL COMMENT '处理时间',
   PRIMARY KEY (`id`),
   KEY `idx_message_status` (`status`),
+  KEY `idx_message_handle_status` (`handle_status`, `del_flag`),
   KEY `idx_message_create_time` (`create_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='博客留言板表';
 
@@ -1004,15 +1016,27 @@ CREATE TABLE IF NOT EXISTS `zhi_email_log` (
   `subject` varchar(200) DEFAULT NULL COMMENT '邮件主题',
   `content` text COMMENT '邮件正文（重试时按此重发）',
   `template` varchar(32) DEFAULT NULL COMMENT '邮件类型（verify_code=验证码 notify=通知）',
-  `status` char(1) DEFAULT '0' COMMENT '发送状态（0失败 1成功）',
+  `status` char(1) DEFAULT '0' COMMENT '发送状态（0失败 1成功 2重试发送中）',
   `error` varchar(500) DEFAULT NULL COMMENT '失败原因',
   `retry_count` int DEFAULT '0' COMMENT '重试次数',
   `send_time` datetime DEFAULT NULL COMMENT '成功发送时间',
+  `claim_time` datetime DEFAULT NULL COMMENT '重试认领时间（多实例抢占；超时可回收）',
   `create_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   PRIMARY KEY (`id`),
   KEY `idx_email_log_retry` (`status`, `retry_count`),
+  KEY `idx_email_log_retry_claim` (`template`, `status`, `retry_count`, `id`),
   KEY `idx_email_log_recipient` (`recipient`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='邮件发送日志';
+
+-- 老库升级：补齐邮件日志重试认领时间列（幂等，2026-12 重试多实例安全）
+SET @has_email_log_claim := (SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'zhi_email_log' AND COLUMN_NAME = 'claim_time');
+SET @add_email_log_claim := IF(@has_email_log_claim = 0,
+    'ALTER TABLE `zhi_email_log` ADD COLUMN `claim_time` datetime DEFAULT NULL COMMENT ''重试认领时间（多实例抢占；超时可回收）''',
+    'SELECT 1');
+PREPARE add_email_log_claim_stmt FROM @add_email_log_claim;
+EXECUTE add_email_log_claim_stmt;
+DEALLOCATE PREPARE add_email_log_claim_stmt;
 
 -- SEO 与邮件模板设置
 INSERT IGNORE INTO `zhi_setting` (`config_key`, `config_value`, `description`, `create_time`, `update_time`) VALUES
@@ -1621,7 +1645,8 @@ INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, com
 (20050, '设置查询', 2005, 1, '', '', '', '', 1, 0, 'F', '0', '0', 'zhi:setting:query', '#', 'admin', NOW(), '', NULL, ''),
 (20051, '设置修改', 2005, 2, '', '', '', '', 1, 0, 'F', '0', '0', 'zhi:setting:edit', '#', 'admin', NOW(), '', NULL, ''),
 (20052, '设置新增', 2005, 3, '', '', '', '', 1, 0, 'F', '0', '0', 'zhi:setting:add', '#', 'admin', NOW(), '', NULL, ''),
-(20053, '设置删除', 2005, 4, '', '', '', '', 1, 0, 'F', '0', '0', 'zhi:setting:remove', '#', 'admin', NOW(), '', NULL, '');
+(20053, '设置删除', 2005, 4, '', '', '', '', 1, 0, 'F', '0', '0', 'zhi:setting:remove', '#', 'admin', NOW(), '', NULL, ''),
+(20054, '统计代码维护', 2005, 5, '', '', '', '', 1, 0, 'F', '0', '0', 'zhi:setting:customjs', '#', 'admin', NOW(), '', NULL, '仅超管可写前台自定义脚本');
 
 -- 为管理员角色分配所有站点管理按钮权限
 INSERT IGNORE INTO sys_role_menu (role_id, menu_id) VALUES
@@ -1632,7 +1657,7 @@ INSERT IGNORE INTO sys_role_menu (role_id, menu_id) VALUES
 (1, 20030), (1, 20031), (1, 20032), (1, 20033), (1, 20034),
 (1, 20040), (1, 20041), (1, 20042), (1, 20043), (1, 20044), (1, 20045), (1, 20046),
 (1, 20060), (1, 20061), (1, 20062), (1, 20063), (1, 20064),
-(1, 20050), (1, 20051), (1, 20052), (1, 20053),
+(1, 20050), (1, 20051), (1, 20052), (1, 20053), (1, 20054),
 (1, 2008), (1, 20090), (1, 20091), (1, 20092), (1, 20093), (1, 20094),
 (1, 2009), (1, 20100), (1, 20101), (1, 20102), (1, 20103), (1, 20104);
 
@@ -2001,6 +2026,12 @@ CALL sp_create_index_if_not_exists('zhi_comment', 'idx_status', 'CREATE INDEX id
 CALL sp_create_index_if_not_exists('zhi_comment', 'idx_create_time', 'CREATE INDEX idx_create_time ON zhi_comment(create_time)');
 CALL sp_create_index_if_not_exists('zhi_comment', 'idx_article_status', 'CREATE INDEX idx_article_status ON zhi_comment(article_id, status)');
 
+-- 邮件发送日志重试索引（template + status + retry_count + id）：覆盖失败通知按模板筛选与分批认领
+CALL sp_create_index_if_not_exists('zhi_email_log', 'idx_email_log_retry_claim', 'CREATE INDEX idx_email_log_retry_claim ON zhi_email_log(template, status, retry_count, id)');
+
+-- 留言线索筛选索引（handle_status + del_flag）：后台按线索状态筛选不再全表扫
+CALL sp_create_index_if_not_exists('zhi_message', 'idx_message_handle_status', 'CREATE INDEX idx_message_handle_status ON zhi_message(handle_status, del_flag)');
+
 -- 博客标签表索引优化
 CALL sp_create_index_if_not_exists('zhi_tag', 'idx_del_flag', 'CREATE INDEX idx_del_flag ON zhi_tag(del_flag)');
 CALL sp_create_index_if_not_exists('zhi_tag', 'idx_name', 'CREATE INDEX idx_name ON zhi_tag(name)');
@@ -2014,6 +2045,27 @@ CALL sp_create_index_if_not_exists('zhi_article', 'idx_top_status_time', 'CREATE
 -- 标题唯一（仅约束未删除行）：应用层查重之外兜底并发写入；函数索引使已删除行不占用标题。
 -- MySQL 8.0.13+ 函数索引；建前需保证存量未删除行无重复标题
 CALL sp_create_index_if_not_exists('zhi_article', 'uk_article_title_alive', 'CREATE UNIQUE INDEX uk_article_title_alive ON zhi_article ((CASE WHEN del_flag = 0 THEN title END))');
+
+-- slug 唯一（仅约束未删除行、排除空串）：应用层查重之外兜底草稿/定时稿/恢复/回滚的并发与遗漏。
+-- 存量有重复时只输出告警、不自动改数据（避免误清别人的 URL），清理重复后重跑本脚本即可建索引。
+SET @dup_slug_count := (
+    SELECT COUNT(*) FROM (
+        SELECT slug FROM zhi_article
+        WHERE del_flag = 0 AND slug IS NOT NULL AND slug <> ''
+        GROUP BY slug HAVING COUNT(*) > 1
+    ) dup_slug
+);
+SET @has_slug_unique := (
+    SELECT COUNT(*) FROM information_schema.STATISTICS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'zhi_article' AND INDEX_NAME = 'uk_article_slug_alive'
+);
+SET @slug_unique_sql := IF(@has_slug_unique > 0, 'SELECT 1',
+    IF(@dup_slug_count > 0,
+       'SELECT ''WARN: zhi_article 存在重复 slug（未删除范围），未创建 uk_article_slug_alive，请先清理重复后重跑本脚本'' AS migration_warning',
+       'CREATE UNIQUE INDEX uk_article_slug_alive ON zhi_article ((CASE WHEN del_flag = 0 AND slug IS NOT NULL AND slug <> '''' THEN slug END))'));
+PREPARE slug_unique_stmt FROM @slug_unique_sql;
+EXECUTE slug_unique_stmt;
+DEALLOCATE PREPARE slug_unique_stmt;
 
 -- 博客设置表索引优化
 CALL sp_create_index_if_not_exists('zhi_setting', 'idx_config_key', 'CREATE INDEX idx_config_key ON zhi_setting(config_key)');

@@ -1,10 +1,8 @@
 package com.zhi.system.service.impl;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -308,26 +306,36 @@ public class CommentServiceImpl implements ICommentService
         return deleteCascade(targets);
     }
 
-    /** 逐层收集待删评论及其全部子孙回复（循环展开层级，避免依赖数据库递归语法） */
+    /** 逐层收集待删评论及其全部子孙回复（每层批量查询，查询次数与层级相关而非节点数） */
     private List<Comment> collectWithDescendants(List<Long> rootIds)
     {
         List<Comment> collected = new ArrayList<>();
         Set<Long> seen = new HashSet<>();
-        Deque<Long> queue = new ArrayDeque<>(rootIds);
-        while (!queue.isEmpty())
+        List<Long> levelIds = rootIds == null ? new ArrayList<>()
+            : rootIds.stream().filter(java.util.Objects::nonNull).distinct().collect(Collectors.toList());
+        while (!levelIds.isEmpty())
         {
-            Long currentId = queue.poll();
-            if (currentId == null || !seen.add(currentId))
+            List<Comment> level = commentMapper.selectCommentsByIds(levelIds);
+            List<Long> nextLevelIds = new ArrayList<>();
+            if (level != null)
             {
-                continue;
+                for (Comment comment : level)
+                {
+                    if (comment != null && comment.getId() != null && seen.add(comment.getId()))
+                    {
+                        collected.add(comment);
+                        nextLevelIds.add(comment.getId());
+                    }
+                }
             }
-            Comment comment = commentMapper.selectCommentById(currentId);
-            if (comment == null)
+            if (nextLevelIds.isEmpty())
             {
-                continue;
+                break;
             }
-            collected.add(comment);
-            queue.addAll(commentMapper.selectCommentIdsByParentId(currentId));
+            List<Long> childIds = commentMapper.selectCommentIdsByParentIds(nextLevelIds);
+            levelIds = childIds == null ? new ArrayList<>()
+                : childIds.stream().filter(id -> id != null && !seen.contains(id))
+                    .distinct().collect(Collectors.toList());
         }
         return collected;
     }
