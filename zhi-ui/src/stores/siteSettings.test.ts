@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useSiteSettingsStore } from './siteSettings'
 
@@ -276,5 +276,50 @@ describe('SiteSettings Store 测试', () => {
     expect(store.isFeatureEnabled('view_count_enabled')).toBe(false)
     expect(store.isFeatureEnabled('search_enabled')).toBe(true)
     expect(store.isFeatureEnabled('nothing_configured')).toBe(true)
+  })
+})
+
+describe('模板预览覆盖（?preview_template=）', () => {
+  // 必须独立建 pinia：外层 describe 的测试已在本文件较早实例化过 store，
+  // 复用泄漏的 active pinia 时 state() 不会重跑，URL 覆盖不生效
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  const originalSearch = window.location.search
+
+  const setSearch = (search: string) => {
+    window.history.replaceState(null, '', search || '/')
+  }
+
+  afterEach(() => {
+    setSearch(originalSearch)
+  })
+
+  it('初始 state 应采用 preview_template 指定的合法模板', () => {
+    setSearch('/?preview_template=mfg')
+    const store = useSiteSettingsStore()
+    expect(store.siteSettings.site_template).toBe('mfg')
+  })
+
+  it('updateSiteSettings 拉取到的站点数据不应冲掉预览覆盖', () => {
+    setSearch('/?preview_template=tech')
+    const store = useSiteSettingsStore()
+    store.updateSiteSettings({ site_template: 'consult', blog_name: 'X' } as any)
+    expect(store.siteSettings.site_template).toBe('tech')
+    expect(store.siteSettings.blog_name).toBe('X')
+  })
+
+  it('非法或缺失的 preview_template 忽略覆盖，走正常更新', () => {
+    setSearch('/?preview_template=not-a-template')
+    const store = useSiteSettingsStore()
+    expect(store.siteSettings.site_template).toBe('consult')
+    store.updateSiteSettings({ site_template: 'trade' } as any)
+    expect(store.siteSettings.site_template).toBe('trade')
+
+    setSearch('/')
+    const store2 = useSiteSettingsStore()
+    store2.updateSiteSettings({ site_template: 'digital' } as any)
+    expect(store2.siteSettings.site_template).toBe('digital')
   })
 })

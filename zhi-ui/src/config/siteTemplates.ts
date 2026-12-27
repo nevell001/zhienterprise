@@ -268,9 +268,26 @@ export const SITE_TEMPLATE_CLASS_NAMES = SITE_TEMPLATES.map(t => t.className)
 
 /** 非法值一律回退默认模板（与 featureSwitch 的宽松口径一致：只认合法字面量） */
 export function normalizeSiteTemplate(value: unknown): SiteTemplateId {
+  return isSiteTemplateId(value) ? value : DEFAULT_SITE_TEMPLATE_ID
+}
+
+export function isSiteTemplateId(value: unknown): value is SiteTemplateId {
   return SITE_TEMPLATES.some(t => t.id === value)
-    ? (value as SiteTemplateId)
-    : DEFAULT_SITE_TEMPLATE_ID
+}
+
+/**
+ * 模板预览覆盖：URL 带 ?preview_template=<id> 时返回该模板 id，否则空串。
+ *
+ * <p>仅用于后台「行业模板」页签的预览（弹窗 iframe / 新窗口打开）：前台站点读取后
+ * 只覆盖当前会话的视觉呈现，不写库、不影响其他访客。非法值返回空串，沿用已保存模板。</p>
+ */
+export function resolvePreviewTemplateOverride(search: string): string {
+  try {
+    const raw = new URLSearchParams(search).get('preview_template')?.trim() || ''
+    return isSiteTemplateId(raw) ? raw : ''
+  } catch {
+    return ''
+  }
 }
 
 export function getSiteTemplate(id: unknown): SiteTemplate {

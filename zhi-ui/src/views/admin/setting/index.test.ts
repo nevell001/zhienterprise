@@ -100,6 +100,11 @@ function mountPage() {
           props: ['label', 'value'],
           template: '<span class="opt">{{ label }}<slot /></span>'
         },
+        'el-tag': { template: '<span class="tag-stub"><slot /></span>' },
+        'el-dialog': {
+          props: ['modelValue', 'title'],
+          template: '<div v-if="modelValue" class="dlg-stub"><slot /><slot name="footer" /></div>'
+        },
         'el-color-picker': { props: ['modelValue'], template: '<span class="cp" />' },
         'el-radio-group': ElRadioGroupStub,
         'el-radio-button': { template: '<span class="rb"><slot /></span>' },
@@ -302,6 +307,25 @@ describe('SiteSetting 视图（行为）', () => {
 
     // 两个字段都渲染了上传控件（而非纯文本输入）
     expect(wrapper.findAll('.image-upload-stub')).toHaveLength(2)
+  })
+
+  it('「行业模板」页签以大图卡片渲染，点击「使用此模板」立即落库', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+
+    const templatePane = wrapper.findAll('.pane').find(p => p.text().includes('行业模板'))
+    expect(templatePane, '应有独立的行业模板页签').toBeTruthy()
+    const cards = templatePane!.findAll('.tpl-card')
+    expect(cards.length).toBe(5)
+
+    // 第 3 张卡（制造业）：点击卡片上的「使用此模板」应立即保存 site_template 并清前台缓存
+    const target = cards.find(c => c.text().includes('制造业'))!
+    const useBtn = target.findAll('button').find(b => b.text().includes('使用此模板'))
+    await useBtn!.trigger('click')
+    await flushPromises()
+
+    expect(updateSettingValueByKey).toHaveBeenCalledWith('site_template', 'mfg')
+    expect(clearSiteCache).toHaveBeenCalled()
   })
 
   it('切换功能开关会把开关的新值落库', async () => {

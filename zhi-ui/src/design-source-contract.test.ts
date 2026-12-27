@@ -54,7 +54,10 @@ const LIGHT_ONLY_HEX_CEILING: Record<string, number> = {
   'layout/components/Sidebar/SidebarItem.vue': 1,
   'layout/components/TagsView/index.vue': 4,
   'layout/index.vue': 1,
-  'views/error/401.vue': 2
+  'views/error/401.vue': 2,
+  // 模板大图卡片（2026-12-27）：.tpl-shot 是固定浅色的「迷你站点快照」——
+  // 等同截图，预览保真度要求它不随后台深色模式变化，色值全部由模板主色 --t-color 推导
+  'views/admin/setting/components/TemplateShowcase.vue': 8
 }
 
 // svgicon.ts 的 import 名单 = 运行时全局注册的 EP 图标

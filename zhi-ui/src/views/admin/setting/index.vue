@@ -193,6 +193,36 @@
           </el-form>
         </el-tab-pane>
 
+        <!-- 行业模板（大图选择与预览） -->
+        <el-tab-pane label="行业模板" name="template">
+          <el-alert
+            title="点击「使用此模板」直接切换：主色 / 圆角 / 母题主视觉 / 首页文案随模板整体切换，保存后前台全部页面即时生效。「预览」在新会话中打开站点首页，不影响已保存的设置。"
+            type="info"
+            :closable="false"
+            class="tab-alert"
+          />
+          <TemplateShowcase
+            :model-value="settingsMap.site_template"
+            @select="handleTemplateSelect"
+          />
+          <div class="cfg-row" style="margin-top: 16px">
+            <el-button
+              v-hasPermi="['site:nav:edit']"
+              type="primary"
+              plain
+              :loading="packApplying"
+              @click="applyTemplatePack"
+            >
+              应用模板包（覆盖首页内容与导航）
+            </el-button>
+            <span class="setting-tip" style="margin: 0">
+              将把「{{
+                activeTemplateName
+              }}」的首页模块内容、头部/页脚导航与栏目名称导入为站点数据（覆盖当前值）
+            </span>
+          </div>
+        </el-tab-pane>
+
         <!-- SEO 优化 -->
         <el-tab-pane label="SEO优化" name="seo">
           <el-form :model="settingsMap" label-width="120px">
@@ -336,44 +366,6 @@
               />
               <div class="setting-tip">
                 导航与首页区块的核心业务栏目名称，可按企业形态改为：产品中心 / 服务项目 / 解决方案
-              </div>
-            </el-form-item>
-            <el-form-item label="行业模板" prop="site_template">
-              <el-select v-model="settingsMap.site_template" style="width: 320px">
-                <el-option v-for="t in siteTemplates" :key="t.id" :value="t.id" :label="t.name">
-                  <span style="display: inline-flex; align-items: center; gap: 8px">
-                    <span
-                      :style="{
-                        width: '10px',
-                        height: '10px',
-                        borderRadius: '999px',
-                        background: t.color,
-                        display: 'inline-block',
-                        flex: 'none'
-                      }"
-                    ></span>
-                    {{ t.name }} · {{ t.industry }}
-                  </span>
-                </el-option>
-              </el-select>
-              <div class="setting-tip">
-                企业官网的行业形态：主色 / 圆角 / 母题主视觉 / 文案随模板整体切换（管理咨询 /
-                信息技术 / 制造业 / 商贸 / 数码产品），保存后前台全部页面（含表单、分页等 Element
-                组件）即时生效，后台不受影响
-              </div>
-              <div class="cfg-row" style="margin-top: 8px">
-                <el-button
-                  v-hasPermi="['site:nav:edit']"
-                  type="primary"
-                  plain
-                  :loading="packApplying"
-                  @click="applyTemplatePack"
-                >
-                  应用模板包（覆盖首页内容与导航）
-                </el-button>
-                <span class="setting-tip" style="margin: 0">
-                  将把该行业的首页模块内容、头部/页脚导航与栏目名称导入为站点数据（覆盖当前值）
-                </span>
               </div>
             </el-form-item>
           </el-form>
@@ -907,6 +899,7 @@ import {
 import ImageUpload from '@/components/ImageUpload'
 import ContentSectionCard from './components/ContentSectionCard.vue'
 import ContentFieldsEditor from './components/ContentFieldsEditor.vue'
+import TemplateShowcase from './components/TemplateShowcase.vue'
 import {
   METRIC_FIELDS,
   OUTCOME_FIELDS,
@@ -938,6 +931,17 @@ import {
 } from '@/utils/siteContent'
 
 const siteTemplates = SITE_TEMPLATES
+
+const activeTemplateName = computed(
+  () => siteTemplates.find(t => t.id === settingsMap.value.site_template)?.name || '当前模板'
+)
+
+/** 卡片「使用此模板」：写入 site_template 并立即保存（saveAllSettings 只提交变更键并清前台缓存） */
+async function handleTemplateSelect(id: string) {
+  if (settingsMap.value.site_template === id) return
+  settingsMap.value.site_template = id
+  await saveAllSettings()
+}
 const packApplying = ref(false)
 
 /** 应用行业模板包：覆盖首页模块内容 + 头部/页脚导航 + 栏目名（确认后执行） */

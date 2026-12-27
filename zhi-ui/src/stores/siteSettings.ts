@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { isSwitchOn } from '@/utils/featureSwitch'
 import { cssColorToHex } from '@/utils/theme'
 import { processAvatarUrl } from '@/api/site/avatar'
+import { resolvePreviewTemplateOverride } from '@/config/siteTemplates'
 
 interface SiteSettingsState {
   blog_name: string
@@ -55,6 +56,12 @@ interface SiteSettingsStoreState {
   lastUpdate: number
 }
 
+/** 模板预览覆盖（?preview_template=）：仅在当前浏览器会话生效，不落库 */
+function currentPreviewTemplateOverride(): string {
+  if (typeof window === 'undefined' || !window.location) return ''
+  return resolvePreviewTemplateOverride(window.location.search)
+}
+
 export const useSiteSettingsStore = defineStore('siteSettings', {
   state: (): SiteSettingsStoreState => ({
     siteSettings: {
@@ -89,7 +96,7 @@ export const useSiteSettingsStore = defineStore('siteSettings', {
       contact_phone: '',
       contact_address: '',
       contact_email: '',
-      site_template: 'consult',
+      site_template: currentPreviewTemplateOverride() || 'consult',
       theme_color: '',
       site_metrics: '',
       site_outcomes: '',
@@ -149,6 +156,11 @@ export const useSiteSettingsStore = defineStore('siteSettings', {
   actions: {
     updateSiteSettings(newSettings: Partial<SiteSettingsState>): void {
       this.siteSettings = { ...this.siteSettings, ...newSettings }
+      // 预览覆盖优先级最高：带 ?preview_template= 打开的前台页面始终呈现该模板
+      const previewOverride = currentPreviewTemplateOverride()
+      if (previewOverride) {
+        this.siteSettings.site_template = previewOverride
+      }
       this.lastUpdate = Date.now()
     },
 
