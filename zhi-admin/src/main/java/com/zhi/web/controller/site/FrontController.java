@@ -1,5 +1,6 @@
 package com.zhi.web.controller.site;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.Map;
@@ -121,7 +122,7 @@ public class FrontController extends BaseController
         Map<String, Object> settingsMap = new HashMap<>();
 
         try {
-            // 首先尝试从sys_config表获取（后台管理页面配置的数据）
+            // 与 /common/site/setting 同口径：zhi_setting（站点设置）优先，sys_config 仅补缺
             List<SysConfig> configList = null;
             try {
                 configList = sysConfigService.selectConfigList(new SysConfig());
@@ -129,26 +130,24 @@ public class FrontController extends BaseController
                 log.debug("sys_config表查询失败: {}", e.getMessage());
             }
 
-            // 如果sys_config表为空，则回退到zhi_setting表
-            if (configList == null || configList.isEmpty()) {
-                log.debug("sys_config表为空，回退到zhi_setting表");
-                Setting setting = new Setting();
-                setting.setDelFlag("0"); // 只查询未删除的设置
-                List<Setting> siteSettingList = settingService.selectSettingList(setting);
-
-                if (siteSettingList != null && !siteSettingList.isEmpty()) {
-                    for (Setting item : siteSettingList) {
-                        if (isConfigKey(item.getSettingKey())) {
-                            putConvertedSetting(settingsMap, item.getSettingKey(), item.getSettingValue());
-                        }
+            // 1) zhi_setting 表优先（后台「站点设置」配置的数据）
+            Setting setting = new Setting();
+            setting.setDelFlag("0"); // 只查询未删除的设置
+            List<Setting> siteSettingList = settingService.selectSettingList(setting);
+            if (siteSettingList != null) {
+                for (Setting item : siteSettingList) {
+                    // 空值视为未配置，留给 sys_config 补缺或走默认值（与 /common/site/setting 同口径）
+                    if (isConfigKey(item.getSettingKey())
+                            && item.getSettingValue() != null && !item.getSettingValue().trim().isEmpty()) {
+                        putConvertedSetting(settingsMap, item.getSettingKey(), item.getSettingValue());
                     }
                 }
-            } else {
-                // 使用sys_config表的数据（仅白名单内的键）
-                for (SysConfig config : configList) {
-                    if (isConfigKey(config.getConfigKey())) {
-                        putConvertedSetting(settingsMap, config.getConfigKey(), config.getConfigValue());
-                    }
+            }
+
+            // 2) sys_config 表只补 zhi_setting 没有的键（仅白名单内）
+            for (SysConfig config : configList != null ? configList : java.util.Collections.<SysConfig>emptyList()) {
+                if (isConfigKey(config.getConfigKey()) && !settingsMap.containsKey(config.getConfigKey())) {
+                    putConvertedSetting(settingsMap, config.getConfigKey(), config.getConfigValue());
                 }
             }
 
@@ -250,6 +249,8 @@ public class FrontController extends BaseController
         setDefaultSetting(settingsMap, "blog_name", "知企建站系统");
         setDefaultSetting(settingsMap, "blog_desc", "欢迎来到我的站点");
         setDefaultSetting(settingsMap, "contact_email", "");
+        // 与前端 store、SQL 种子、FrontSettingController 同口径：缺省即区块化企业首页
+        setDefaultSetting(settingsMap, "home_layout", "business");
     }
 
     /**
@@ -603,6 +604,18 @@ public class FrontController extends BaseController
     public TableDataInfo getArticleComments(@PathVariable("articleId") Long articleId,
                                             @RequestParam(value = "sort", required = false, defaultValue = "newest") String sort)
     {
+        // 功能开关：关闭后连读取一起拒绝，避免只隐藏前端入口（与留言板同一口径）
+        String commentEnabled = settingService.selectSettingValueByKey("comment_enabled");
+        if (SiteSwitchUtils.isOff(commentEnabled))
+        {
+            TableDataInfo disabled = new TableDataInfo();
+            disabled.setCode(500);
+            disabled.setMsg("评论功能已关闭");
+            disabled.setRows(new ArrayList<>());
+            disabled.setTotal(0);
+            return disabled;
+        }
+
         String normalizedSort = "oldest".equals(sort) ? "oldest" : "newest";
 
         Comment topQuery = new Comment();

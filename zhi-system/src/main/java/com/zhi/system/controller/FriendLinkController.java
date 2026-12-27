@@ -61,12 +61,17 @@ public class FriendLinkController extends BaseController
     }
 
     /**
-     * 查询前台展示的友情链接列表
+     * 查询前台展示的友情链接列表（friend_link_enabled 关闭时返回空，前端整块隐藏）
      */
     @Anonymous
     @GetMapping("/front/list")
     public AjaxResult frontList()
     {
+        String friendLinkEnabled = settingService.selectSettingValueByKey("friend_link_enabled");
+        if (SiteSwitchUtils.isOff(friendLinkEnabled))
+        {
+            return success(new java.util.ArrayList<>());
+        }
         List<FriendLink> list = friendLinkService.selectFrontFriendLinkList();
         return success(list);
     }

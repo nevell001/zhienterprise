@@ -83,7 +83,9 @@
               <div class="meta">
                 <span>{{ formatDate(article.createTime) }}</span>
                 <span class="dot-sep">·</span>
-                <span>👁 {{ article.viewCount || 0 }}</span>
+                <span v-if="siteSettingsStore.isFeatureEnabled('view_count_enabled')">
+                  👁 {{ article.viewCount || 0 }}
+                </span>
                 <span class="dot-sep">·</span>
                 <span>💬 {{ article.commentCount || 0 }}</span>
               </div>

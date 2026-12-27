@@ -24,7 +24,10 @@
           <el-icon><Calendar /></el-icon>
           {{ formatDate(article.createTime) }}
         </span>
-        <span class="article-card-meta-item">
+        <span
+          v-if="siteSettingsStore.isFeatureEnabled('view_count_enabled')"
+          class="article-card-meta-item"
+        >
           <el-icon><View /></el-icon>
           {{ article.viewCount || 0 }} 阅读
         </span>
@@ -48,6 +51,9 @@
 <script setup lang="ts">
 import { ArrowRight, Calendar, View } from '@element-plus/icons-vue'
 import { articleDetailPath } from '@/utils/articlePath'
+import { useSiteSettingsStore } from '@/stores/siteSettings'
+
+const siteSettingsStore = useSiteSettingsStore()
 
 interface ArticleCardTag {
   id: number | string

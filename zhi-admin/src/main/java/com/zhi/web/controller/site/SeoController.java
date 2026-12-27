@@ -70,6 +70,15 @@ public class SeoController
             {
                 continue;
             }
+            // 分类/标签导航关闭时入口已从前台消失，不再收录
+            if ("/category".equals(path) && SiteSwitchUtils.isOff(readSetting("nav_category_enabled")))
+            {
+                continue;
+            }
+            if ("/tag".equals(path) && SiteSwitchUtils.isOff(readSetting("nav_tag_enabled")))
+            {
+                continue;
+            }
             writeUrl(out, baseUrl + path, null);
         }
         // 首页被自定义页面接管、或官网模板首页形态时，文章列表页 /news 与首页内容不同，收录；

@@ -1,5 +1,6 @@
 <template>
-  <section class="pad surface">
+  <!-- 无友链数据时整块不渲染：企业官网展示「客户 A/B」这类占位名比留白更伤可信度 -->
+  <section v-if="partnerNames.length" class="pad surface">
     <div class="eh-wrap">
       <div class="tpl-sec-head rv">
         <div class="sec-tag">客户与案例</div>
@@ -16,23 +17,12 @@
 import { computed, onMounted, ref } from 'vue'
 import { getFrontFriendLinkList } from '@/api/site/friendLink'
 
-/** config.count 控制 Logo 墙格数（默认 8）；数据来源为友链，不足回退占位 */
+/** config.count 控制 Logo 墙格数（默认 8）；数据来源为友链，无数据整块隐藏 */
 const props = defineProps<{ config?: Record<string, any> }>()
 
 const count = computed(() => Number(props.config?.count) || 8)
 const cfg = computed(() => props.config ?? {})
 const partnerNames = ref<string[]>([])
-
-const FALLBACK_PARTNERS = [
-  '客户 A',
-  '客户 B',
-  '客户 C',
-  '客户 D',
-  '客户 E',
-  '客户 F',
-  '客户 G',
-  '客户 H'
-]
 
 onMounted(async () => {
   try {
@@ -42,16 +32,12 @@ onMounted(async () => {
       : ((raw as { data?: unknown[]; rows?: unknown[] })?.data ??
         (raw as { data?: unknown[]; rows?: unknown[] })?.rows ??
         [])
-    const names = (Array.isArray(list) ? list : [])
+    partnerNames.value = (Array.isArray(list) ? list : [])
       .map((item: unknown) => String((item as { name?: unknown })?.name ?? '').trim())
       .filter(Boolean)
       .slice(0, count.value)
-    partnerNames.value =
-      names.length > 0
-        ? [...names, ...FALLBACK_PARTNERS.slice(names.length)].slice(0, count.value)
-        : FALLBACK_PARTNERS.slice(0, count.value)
   } catch {
-    partnerNames.value = FALLBACK_PARTNERS.slice(0, count.value)
+    partnerNames.value = []
   }
 })
 </script>

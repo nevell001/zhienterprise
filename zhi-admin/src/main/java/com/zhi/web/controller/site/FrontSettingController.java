@@ -185,6 +185,10 @@ public class FrontSettingController extends BaseController {
             case "home_page_slug":
                 settings.put(configKey, "");
                 break;
+            case "home_layout":
+                // 缺省即区块化企业首页（与前端 store、SQL 种子一致），未跑种子的老库不静默退回博客列表
+                settings.put(configKey, "business");
+                break;
             case "business_label":
                 settings.put(configKey, "核心业务");
                 break;

@@ -20,7 +20,9 @@
           <p v-if="page.summary" class="custom-page-summary">{{ page.summary }}</p>
           <div v-if="!minimal" class="custom-page-meta">
             <span v-if="page.updateTime">更新于 {{ formatTime(page.updateTime) }}</span>
-            <span>浏览 {{ formatNumber(page.viewCount) }}</span>
+            <span v-if="siteSettingsStore.isFeatureEnabled('view_count_enabled')">
+              浏览 {{ formatNumber(page.viewCount) }}
+            </span>
           </div>
         </header>
 
@@ -35,6 +37,9 @@
 import { type SitePage } from '@/api/site/page'
 import { renderMarkdown } from '@/utils/markdown'
 import { sanitizeArticleContent } from '@/utils/sanitize'
+import { useSiteSettingsStore } from '@/stores/siteSettings'
+
+const siteSettingsStore = useSiteSettingsStore()
 
 /**
  * 自定义页面展示面板：被 /page/:slug 与「首页接管」两种场景复用。
