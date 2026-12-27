@@ -46,10 +46,51 @@
       <p class="rev-detail-meta">
         v{{ detail.revisionNo }} · {{ detail.editorName || '未知编辑' }}
         <span v-if="detail.createTime">· {{ detail.createTime }}</span>
+        <el-button
+          class="rev-compare-btn"
+          link
+          type="primary"
+          size="small"
+          :loading="diffLoading"
+          @click="toggleCompare"
+        >
+          {{ compareMode ? '查看原文' : '与当前版本对比' }}
+        </el-button>
       </p>
       <h3 class="rev-detail-title">{{ detail.title }}</h3>
       <p v-if="detail.summary" class="rev-detail-summary">{{ detail.summary }}</p>
-      <div class="rev-detail-content" v-html="detailHtml"></div>
+
+      <template v-if="compareMode">
+        <div v-if="diffError" class="rev-diff-error">{{ diffError }}</div>
+        <template v-else>
+          <p class="rev-diff-stats">
+            修订版
+            <span class="stat-del">−{{ diffStat.removed }}</span>
+            /
+            <span class="stat-add">+{{ diffStat.added }}</span>
+            行（相对当前已发布内容；红=修订版独有，绿=当前版本独有）
+          </p>
+          <div class="rev-diff">
+            <div
+              v-for="(group, gi) in diffGroups"
+              :key="gi"
+              class="diff-group"
+              :class="`diff-${group.type}`"
+            >
+              <span class="diff-mark">
+                {{ group.type === 'del' ? '−' : group.type === 'add' ? '+' : ' ' }}
+              </span>
+              <div class="diff-lines">
+                <div v-for="(text, ti) in group.texts" :key="ti" class="diff-line">
+                  {{ text || ' ' }}
+                </div>
+              </div>
+            </div>
+            <div v-if="diffGroups.length === 0" class="diff-empty">两个版本内容一致</div>
+          </div>
+        </template>
+      </template>
+      <div v-else class="rev-detail-content" v-html="detailHtml"></div>
     </div>
   </el-dialog>
 </template>
@@ -62,6 +103,8 @@ import {
 } from '@/api/admin/article'
 import type { ArticleRevision } from '@/types/api'
 import { sanitizeArticleContent } from '@/utils/sanitize'
+import { getArticle } from '@/api/admin/article'
+import { diffLines, groupDiffLines, diffStats, htmlToLines, type DiffLine } from '@/utils/diff'
 import { ElMessage, ElMessageBox } from '@/plugins/element-plus-service'
 
 const props = defineProps<{
@@ -85,6 +128,42 @@ const detailTitle = computed(() =>
 )
 const detailHtml = computed(() => sanitizeArticleContent(detail.value?.content || ''))
 
+/* ---------- 与当前版本对比 ---------- */
+const compareMode = ref(false)
+const diffLoading = ref(false)
+const diffError = ref('')
+const diffLinesList = ref<DiffLine[]>([])
+
+const diffGroups = computed(() => groupDiffLines(diffLinesList.value))
+const diffStat = computed(() => diffStats(diffLinesList.value))
+
+const toggleCompare = async () => {
+  if (compareMode.value) {
+    compareMode.value = false
+    return
+  }
+  if (!props.articleId || !detail.value) return
+  diffLoading.value = true
+  diffError.value = ''
+  try {
+    const response = await getArticle(Number(props.articleId))
+    const current = response?.data
+    if (!current) {
+      diffError.value = '无法加载当前版本（文章可能已被删除）'
+      return
+    }
+    diffLinesList.value = diffLines(
+      htmlToLines(detail.value.content || '').join('\n'),
+      htmlToLines(current.content || '').join('\n')
+    )
+    compareMode.value = true
+  } catch {
+    diffError.value = '加载当前版本失败'
+  } finally {
+    diffLoading.value = false
+  }
+}
+
 async function load() {
   if (!props.articleId) {
     revisions.value = []
@@ -100,6 +179,8 @@ async function load() {
 }
 
 async function openDetail(row: ArticleRevision) {
+  compareMode.value = false
+  diffError.value = ''
   const response = await getArticleRevision(row.id)
   detail.value = response.data || null
   detailVisible.value = true
@@ -208,6 +289,78 @@ watch(
   margin: 0 0 16px;
   color: var(--el-text-color-regular);
   font-size: 13px;
+}
+
+.rev-compare-btn {
+  margin-left: 12px;
+}
+
+.rev-diff-error {
+  padding: 12px;
+  color: var(--el-color-danger);
+  background: var(--el-fill-color-light);
+  border-radius: 6px;
+}
+
+.rev-diff-stats {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+
+  .stat-del {
+    color: var(--el-color-danger);
+    font-weight: 600;
+  }
+
+  .stat-add {
+    color: var(--el-color-success);
+    font-weight: 600;
+  }
+}
+
+.rev-diff {
+  max-height: 52vh;
+  overflow: auto;
+  font-family: var(--mo-font-mono, monospace);
+  font-size: 12px;
+  background: var(--el-fill-color-lighter);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+}
+
+.diff-group {
+  display: flex;
+  gap: 6px;
+  padding: 2px 8px;
+}
+
+.diff-del {
+  background: color-mix(in srgb, var(--el-color-danger) 12%, transparent);
+}
+
+.diff-add {
+  background: color-mix(in srgb, var(--el-color-success) 12%, transparent);
+}
+
+.diff-mark {
+  flex: none;
+  width: 14px;
+  color: var(--el-text-color-secondary);
+  font-weight: 600;
+  user-select: none;
+}
+
+.diff-lines {
+  min-width: 0;
+  flex: 1;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.diff-empty {
+  padding: 16px;
+  color: var(--el-text-color-secondary);
+  text-align: center;
 }
 
 .rev-detail-content {

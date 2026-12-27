@@ -32,6 +32,7 @@ import com.zhi.system.domain.Category;
 import com.zhi.system.domain.Tag;
 import com.zhi.system.service.IArticleService;
 import com.zhi.common.utils.html.MarkdownUtil;
+import com.zhi.system.service.IArticleEditLockService;
 import com.zhi.system.service.ICategoryService;
 import com.zhi.system.service.ITagService;
 import com.zhi.common.utils.poi.ExcelUtil;
@@ -71,6 +72,9 @@ public class ArticleController extends BaseController
 
     @Autowired
     private ICategoryService categoryService;
+
+    @Autowired
+    private IArticleEditLockService editLockService;
 
     @Autowired
     private ITagService tagService;
@@ -227,6 +231,37 @@ public class ArticleController extends BaseController
     public AjaxResult remove(@PathVariable("ids") Long[] ids)
     {
         return toAjax(articleService.deleteArticleByIds(ids));
+    }
+
+    /**
+     * 获取编辑锁状态（软锁，仅提示不阻断）
+     */
+    @PreAuthorize("@ss.hasPermi('zhi:article:edit')")
+    @GetMapping("/edit-lock/{id}")
+    public AjaxResult getEditLock(@PathVariable("id") Long id)
+    {
+        return success(editLockService.query(id));
+    }
+
+    /**
+     * 获取/续期编辑锁：他人持锁时返回持锁人与剩余时间（code=200 但 data.holder 非空）
+     */
+    @PreAuthorize("@ss.hasPermi('zhi:article:edit')")
+    @PostMapping("/edit-lock/{id}")
+    public AjaxResult acquireEditLock(@PathVariable("id") Long id)
+    {
+        return success(editLockService.acquire(id, getUserId(),
+                com.zhi.common.utils.SecurityUtils.getLoginUser().getUser().getNickName()));
+    }
+
+    /**
+     * 释放编辑锁（仅持锁人可释放）
+     */
+    @PreAuthorize("@ss.hasPermi('zhi:article:edit')")
+    @DeleteMapping("/edit-lock/{id}")
+    public AjaxResult releaseEditLock(@PathVariable("id") Long id)
+    {
+        return toAjax(editLockService.release(id, getUserId()) ? 1 : 0);
     }
 
     /**

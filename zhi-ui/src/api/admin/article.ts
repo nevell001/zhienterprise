@@ -188,3 +188,24 @@ export function updateArticleStatus(ids: number[], status: number): Promise<any>
     data: { ids, status }
   })
 }
+
+/**
+ * 文章编辑草稿锁（软锁，仅提示不阻断）：
+ * acquire 兼具「获取」与「续期」——data.holder 非空表示正被他人编辑
+ */
+export function acquireEditLock(
+  id: number
+): Promise<DataResult<{ holder: string; remainSeconds: number }>> {
+  return request({
+    url: `/system/article/edit-lock/${id}`,
+    method: 'post'
+  })
+}
+
+/** 释放编辑锁（仅持锁人可释放） */
+export function releaseEditLock(id: number): Promise<any> {
+  return request({
+    url: `/system/article/edit-lock/${id}`,
+    method: 'delete'
+  })
+}

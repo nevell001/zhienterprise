@@ -817,7 +817,9 @@ import {
   updateArticle,
   updateArticleStatus,
   updateArticleTopStatus,
-  updateArticleRecommendStatus
+  updateArticleRecommendStatus,
+  acquireEditLock,
+  releaseEditLock
 } from '@/api/admin/article'
 import { listCategory } from '@/api/admin/category'
 import { listTag } from '@/api/admin/tag'
@@ -1053,8 +1055,15 @@ async function getTagList() {
   }
 }
 
+/** 退出编辑时释放草稿锁（失败静默：锁有 TTL 自动过期兜底） */
+function releaseEditLockQuietly(id) {
+  if (!id) return
+  releaseEditLock(Number(id)).catch(() => {})
+}
+
 // 取消按钮
 function cancel() {
+  releaseEditLockQuietly(form.value.id)
   reset()
   open.value = false
 }
@@ -1163,6 +1172,32 @@ async function handleUpdate(row) {
   try {
     loading.value = true
     const response = await getArticle(id)
+
+    // 草稿锁（软锁，仅提示不阻断）：他人持锁时警示后写覆盖风险
+    let lockConfirmed = true
+    try {
+      const lockResponse = await acquireEditLock(Number(id))
+      const holder = lockResponse?.data?.holder
+      if (holder) {
+        const minutes = Math.max(1, Math.ceil((lockResponse?.data?.remainSeconds || 0) / 60))
+        try {
+          await ElMessageBox.confirm(
+            `该文章正在被「${holder}」编辑（约 ${minutes} 分钟后自动释放）。` +
+              '同时编辑会互相覆盖改动，建议稍后再试。',
+            '编辑冲突提醒',
+            { type: 'warning', confirmButtonText: '仍要编辑', cancelButtonText: '返回' }
+          )
+        } catch {
+          lockConfirmed = false
+        }
+      }
+    } catch {
+      // 锁服务异常不阻断编辑
+    }
+    if (!lockConfirmed) {
+      loading.value = false
+      return
+    }
 
     if (response.data) {
       // 深拷贝并确保数据类型正确
@@ -1456,6 +1491,7 @@ const submitForm = async (targetStatus?: 0 | 1 | 2) => {
         }
 
         editorSaveState.value = 'saved'
+        releaseEditLockQuietly(form.value.id)
         // 重置表单，清空所有字段
         reset()
         open.value = false
