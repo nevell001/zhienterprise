@@ -71,6 +71,14 @@
                     <div class="notif-item-title">
                       <span v-if="n.isRead !== 1" class="notif-dot"></span>
                       {{ n.title || notifTypeText(n.type) }}
+                      <span
+                        class="notif-item-delete"
+                        role="button"
+                        aria-label="删除该通知"
+                        @click.stop="removeNotification(n)"
+                      >
+                        ×
+                      </span>
                     </div>
                     <div class="notif-item-content">{{ n.content }}</div>
                     <div class="notif-item-time">{{ formatNotifTime(n.createTime) }}</div>
@@ -253,6 +261,7 @@ import { getPublishedPages, type SitePage } from '@/api/site/page'
 import {
   getNotificationList,
   getUnreadCount,
+  deleteNotifications,
   markAllAsRead,
   markAsRead,
   type SiteNotification
@@ -407,6 +416,18 @@ const handleNotifClick = async (n: SiteNotification) => {
     router.push('/admin/message')
   } else if (n.articleId) {
     router.push(`/article/${n.articleId}`)
+  }
+}
+
+const removeNotification = async (n: SiteNotification) => {
+  try {
+    await deleteNotifications([n.id])
+    notifications.value = notifications.value.filter(item => item.id !== n.id)
+    if (n.isRead !== 1) {
+      unreadCount.value = Math.max(0, unreadCount.value - 1)
+    }
+  } catch {
+    // 删除失败不阻断面板
   }
 }
 
@@ -1012,6 +1033,19 @@ function fetchPublishedPages() {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
 }
+.notif-item-delete {
+  float: right;
+  padding: 0 4px;
+  color: var(--el-text-color-placeholder, #a3a8ad);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.notif-item-delete:hover {
+  color: var(--el-color-danger);
+}
+
 .notif-item-time {
   margin-top: var(--mo-sp-1);
   font-size: 11px;

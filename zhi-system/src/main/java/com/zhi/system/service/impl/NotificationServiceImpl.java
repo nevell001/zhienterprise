@@ -145,6 +145,12 @@ public class NotificationServiceImpl implements INotificationService
     }
 
     @Override
+    public int deleteNotifications(Long[] ids, Long recipientId)
+    {
+        return notificationMapper.deleteNotificationByIds(ids, recipientId);
+    }
+
+    @Override
     public int markAllAsRead(Long recipientId)
     {
         return notificationMapper.markAllAsRead(recipientId);

@@ -45,6 +45,9 @@ public interface NotificationMapper
      */
     int markAllAsRead(@Param("recipientId") Long recipientId);
 
+    /** 按接收人隔离删除通知（防止删除他人通知） */
+    int deleteNotificationByIds(@Param("ids") Long[] ids, @Param("recipientId") Long recipientId);
+
     /**
      * 获取未读数量
      *

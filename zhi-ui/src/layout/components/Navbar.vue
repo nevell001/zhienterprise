@@ -71,7 +71,17 @@
                 :class="{ unread: item.isRead === 0 }"
                 @click="handleNotificationClick(item)"
               >
-                <div class="notification-title">{{ item.title }}</div>
+                <div class="notification-title">
+                  {{ item.title }}
+                  <span
+                    class="notification-delete"
+                    role="button"
+                    aria-label="删除该通知"
+                    @click.stop="handleDeleteNotification(item)"
+                  >
+                    ×
+                  </span>
+                </div>
                 <div class="notification-content">{{ item.content }}</div>
                 <div class="notification-meta">
                   <span class="notification-article">{{ item.articleTitle || '系统通知' }}</span>
@@ -132,6 +142,7 @@ import { useUserStore } from '@/stores/user'
 import { useSettingsStore } from '@/stores/settings'
 import {
   getUnreadCount,
+  deleteNotifications,
   getNotificationList,
   markAsRead,
   markAllAsRead,
@@ -263,6 +274,18 @@ function handleNotificationClick(item: SiteNotification) {
   } else if (item.articleId) {
     // 审核结果通知 → 跳到文章详情（评论者查看自己的评论）
     window.open(`/article/${item.articleId}`, '_blank')
+  }
+}
+
+const handleDeleteNotification = async (item: { id: number; isRead?: number }) => {
+  try {
+    await deleteNotifications([item.id])
+    notificationList.value = notificationList.value.filter(n => n.id !== item.id)
+    if (item.isRead === 0) {
+      unreadCount.value = Math.max(0, unreadCount.value - 1)
+    }
+  } catch {
+    // 删除失败不阻断面板
   }
 }
 
@@ -485,6 +508,19 @@ onUnmounted(() => {
     .notification-title {
       font-size: 13px;
       color: var(--el-text-color-primary);
+
+      .notification-delete {
+        float: right;
+        padding: 0 4px;
+        color: var(--el-text-color-placeholder);
+        font-size: 14px;
+        line-height: 1;
+        cursor: pointer;
+
+        &:hover {
+          color: var(--el-color-danger);
+        }
+      }
       margin-bottom: 4px;
       overflow: hidden;
       text-overflow: ellipsis;

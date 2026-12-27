@@ -46,6 +46,16 @@ export function getUnreadCount(): Promise<any> {
 }
 
 /**
+ * 删除当前用户的通知（支持批量）
+ */
+export function deleteNotifications(ids: Array<number | string>): Promise<any> {
+  return request({
+    url: `/api/notification/delete/${ids.join(',')}`,
+    method: 'delete'
+  })
+}
+
+/**
  * 批量标记通知为已读
  */
 export function markAsRead(ids: number[]) {

@@ -66,6 +66,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         )
     </insert>
 
+    <delete id="deleteNotificationByIds">
+        delete from zhi_notification where id in
+        <foreach item="id" collection="ids" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        and recipient_id = #{recipientId}
+    </delete>
+
     <update id="markAsRead">
         update zhi_notification
         set is_read = 1

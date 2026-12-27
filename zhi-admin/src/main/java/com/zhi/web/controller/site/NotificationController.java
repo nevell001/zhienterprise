@@ -4,6 +4,7 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -59,6 +60,17 @@ public class NotificationController extends BaseController
     {
         Long userId = SecurityUtils.getUserId();
         notificationService.markAsRead(ids, userId);
+        return AjaxResult.success();
+    }
+
+    /**
+     * 删除当前用户的站内信通知（支持批量，仅能删除自己的通知）
+     */
+    @DeleteMapping("/delete/{ids}")
+    public AjaxResult deleteNotifications(@PathVariable Long[] ids)
+    {
+        Long userId = SecurityUtils.getUserId();
+        notificationService.deleteNotifications(ids, userId);
         return AjaxResult.success();
     }
 

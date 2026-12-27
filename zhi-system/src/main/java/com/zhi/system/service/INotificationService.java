@@ -46,6 +46,15 @@ public interface INotificationService
     int markAsRead(Long[] ids, Long recipientId);
 
     /**
+     * 删除当前用户的站内信通知（按接收人隔离）
+     *
+     * @param ids 通知ID列表
+     * @param recipientId 接收人用户ID
+     * @return 删除条数
+     */
+    int deleteNotifications(Long[] ids, Long recipientId);
+
+    /**
      * 标记所有为已读
      *
      * @param recipientId 接收用户ID
