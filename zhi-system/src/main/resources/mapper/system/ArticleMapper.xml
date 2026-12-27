@@ -23,6 +23,7 @@
         <result property="coverUrl"    column="cover_url"    />
         <result property="categoryId"    column="category_id"    />
         <result property="categoryName"    column="category_name"    />
+        <result property="categoryAlias"    column="category_alias"    />
         <result property="authorId"    column="author_id"    />
         <result property="authorName"    column="author_name"    />
         <result property="isTop"    column="is_top"    />
@@ -59,7 +60,7 @@
         select ba.id, ba.title, ba.summary, ba.cover_url, ba.article_type, ba.slug, ba.industry, ba.scenario, ba.category_id, ba.author_id,
                ba.author_name, ba.is_top, ba.is_recommend, ba.status, ba.view_count,
                ba.like_count, ba.comment_count, ba.create_time, ba.update_time, ba.del_flag,
-               bc.name as category_name
+               bc.name as category_name, bc.alias as category_alias
         from zhi_article ba
         left join zhi_category bc on ba.category_id = bc.id and bc.del_flag = 0
         <where>
@@ -95,7 +96,7 @@
         select ba.id, ba.title, ba.summary, ba.content, ba.cover_url, ba.article_type, ba.category_id, ba.author_id,
                ba.author_name, ba.is_top, ba.is_recommend, ba.status, ba.view_count,
                ba.like_count, ba.comment_count, ba.create_time, ba.update_time, ba.del_flag,
-               bc.name as category_name
+               bc.name as category_name, bc.alias as category_alias
         from zhi_article ba
         left join zhi_category bc on ba.category_id = bc.id and bc.del_flag = 0
         <where>
@@ -120,7 +121,7 @@
                ba.selling_points, ba.spec_table, ba.gallery, ba.process_steps,
                ba.cover_url, ba.category_id, ba.author_id, ba.author_name, ba.is_top, ba.is_recommend, ba.status, ba.publish_time,
                ba.view_count, ba.like_count, ba.comment_count, ba.create_time, ba.update_time, ba.del_flag,
-               bc.name as category_name
+               bc.name as category_name, bc.alias as category_alias
         from zhi_article ba
         left join zhi_category bc on ba.category_id = bc.id and bc.del_flag = 0
         where ba.slug = #{slug} and ba.del_flag = 0 and ba.status = 1
@@ -135,7 +136,7 @@
                ba.cover_url, ba.category_id, ba.author_id,
                ba.author_name, ba.is_top, ba.is_recommend, ba.status, ba.publish_time, ba.view_count,
                ba.like_count, ba.comment_count, ba.create_time, ba.update_time, ba.del_flag,
-               bc.name as category_name
+               bc.name as category_name, bc.alias as category_alias
         from zhi_article ba
         left join zhi_category bc on ba.category_id = bc.id and bc.del_flag = 0
         where ba.id = #{id}
@@ -213,7 +214,7 @@
         select ba.id, ba.title, ba.summary, ba.cover_url, ba.article_type, ba.slug, ba.category_id, ba.author_id,
                ba.author_name, ba.is_top, ba.is_recommend, ba.status, ba.view_count,
                ba.like_count, ba.comment_count, ba.create_time, ba.update_time, ba.del_flag,
-               bc.name as category_name
+               bc.name as category_name, bc.alias as category_alias
         from zhi_article ba
         left join zhi_category bc on ba.category_id = bc.id and bc.del_flag = 0
         inner join zhi_article_tag bat on ba.id = bat.article_id
@@ -225,7 +226,7 @@
         select ba.id, ba.title, ba.summary, ba.cover_url, ba.article_type, ba.slug, ba.category_id, ba.author_id,
                ba.author_name, ba.is_top, ba.is_recommend, ba.status, ba.view_count,
                ba.like_count, ba.comment_count, ba.create_time, ba.update_time, ba.del_flag,
-               bc.name as category_name
+               bc.name as category_name, bc.alias as category_alias
         from zhi_article ba
         left join zhi_category bc on ba.category_id = bc.id and bc.del_flag = 0
         <where>
@@ -250,7 +251,7 @@
         select ba.id, ba.title, ba.summary, ba.cover_url, ba.article_type, ba.slug, ba.category_id, ba.author_id,
                ba.author_name, ba.is_top, ba.is_recommend, ba.status, ba.view_count,
                ba.like_count, ba.comment_count, ba.create_time, ba.update_time, ba.del_flag,
-               bc.name as category_name,
+               bc.name as category_name, bc.alias as category_alias,
                MATCH(ba.title, ba.content) AGAINST(#{keyword} IN NATURAL LANGUAGE MODE) as search_score
         from zhi_article ba
         left join zhi_category bc on ba.category_id = bc.id and bc.del_flag = 0
@@ -357,7 +358,7 @@
             ba.id, ba.title, ba.summary, ba.cover_url, ba.article_type, ba.slug, ba.category_id, ba.author_id,
             ba.author_name, ba.is_top, ba.is_recommend, ba.status, ba.view_count,
             ba.like_count, ba.comment_count, ba.create_time, ba.update_time, ba.del_flag,
-            bc.name as category_name
+            bc.name as category_name, bc.alias as category_alias
         FROM zhi_article ba
         LEFT JOIN zhi_category bc ON ba.category_id = bc.id AND bc.del_flag = 0
         WHERE ba.del_flag = 0
@@ -395,7 +396,7 @@
             ba.id, ba.title, ba.summary, ba.cover_url, ba.article_type, ba.slug, ba.category_id, ba.author_id,
             ba.author_name, ba.is_top, ba.is_recommend, ba.status, ba.view_count,
             ba.like_count, ba.comment_count, ba.create_time, ba.update_time, ba.del_flag,
-            bc.name as category_name
+            bc.name as category_name, bc.alias as category_alias
         FROM zhi_article ba
         LEFT JOIN zhi_category bc ON ba.category_id = bc.id AND bc.del_flag = 0
         WHERE ba.status = 1 AND ba.del_flag = 0 AND ba.id != #{id}

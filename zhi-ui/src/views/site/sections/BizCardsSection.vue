@@ -36,7 +36,7 @@
               v-for="item in card.items"
               :key="item.label"
               :class="{ clickable: item.id }"
-              @click="item.id && goBusinessItem(item.id)"
+              @click="item.id && goBusinessItem(item)"
             >
               {{ item.label }}
               <svg width="15" height="15" viewBox="0 0 15 15" fill="none" aria-hidden="true">
@@ -64,6 +64,7 @@ import type { Article } from '@/types'
 import { useSiteSettingsStore } from '@/stores/siteSettings'
 import { getSiteTemplate, type SiteTemplateShowcase } from '@/config/siteTemplates'
 import { logger } from '@/utils/logger'
+import { articleDetailPath } from '@/utils/articlePath'
 
 /** config.cardOne/cardTwo 可覆盖行业模板的两卡文案 */
 const props = defineProps<{ config?: Record<string, any> }>()
@@ -92,7 +93,9 @@ const bizCards = computed(() => {
   const two = card(tpl.value.biz.two, props.config?.cardTwo)
   const half = Math.ceil(businessItems.value.length / 2) || 3
   const toItems = (list: Article[], fallback: string[]) => {
-    const items = list.map(a => ({ id: a.id, label: a.title || '' })).filter(i => i.label)
+    const items = list
+      .map(a => ({ id: a.id, label: a.title || '', slug: a.slug, articleType: a.articleType }))
+      .filter(i => i.label)
     return items.length > 0 ? items : fallback.map(label => ({ id: undefined, label }))
   }
   return [
@@ -118,5 +121,6 @@ onMounted(async () => {
   }
 })
 
-const goBusinessItem = (id?: number) => id && router.push(`/business/${id}`)
+const goBusinessItem = (item?: { id?: number; slug?: string; articleType?: string }) =>
+  item?.id && router.push(articleDetailPath(item))
 </script>

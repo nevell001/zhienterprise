@@ -65,8 +65,8 @@
                 :class="`d${si % 3}`"
                 role="link"
                 tabindex="0"
-                @click="goItem(item.id)"
-                @keydown.enter.prevent="goItem(item.id)"
+                @click="goItem(item)"
+                @keydown.enter.prevent="goItem(item)"
               >
                 <div class="sol-board-tags">
                   <span v-if="item.industry" class="tag">{{ item.industry }}</span>
@@ -108,6 +108,7 @@ import { getArticleList } from '@/api/site'
 import type { Article } from '@/types'
 import { useSiteSettingsStore } from '@/stores/siteSettings'
 import { applySeo, canonicalUrl } from '@/utils/seo'
+import { articleDetailPath } from '@/utils/articlePath'
 import { useScrollReveal } from '@/composables/useScrollReveal'
 
 const router = useRouter()
@@ -245,8 +246,8 @@ onMounted(() => {
 })
 
 // 进入详情时携带筛选 query，详情页「返回」可复原当前筛选（方案文档 §3.2）
-const goItem = (id?: number) =>
-  id && router.push({ path: `/solutions/${id}`, query: { ...route.query } })
+const goItem = (item?: Article) =>
+  item && router.push({ path: articleDetailPath(item), query: { ...route.query } })
 </script>
 
 <style scoped>

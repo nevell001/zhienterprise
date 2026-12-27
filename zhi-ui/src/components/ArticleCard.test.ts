@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import ArticleCard from './ArticleCard.vue'
@@ -12,8 +13,10 @@ const stubs = {
   'el-icon': { template: '<span class="stub-icon"><slot /></span>' }
 }
 
-const mountCard = (article: Record<string, unknown>, index = 0) =>
-  mount(ArticleCard, { props: { article: article as never, index }, global: { stubs } })
+const mountCard = (article: Record<string, unknown>, index = 0) => {
+  setActivePinia(createPinia())
+  return mount(ArticleCard, { props: { article: article as never, index }, global: { stubs } })
+}
 
 describe('ArticleCard 组件', () => {
   it('应该渲染标题、元信息、摘要与文章标签', () => {

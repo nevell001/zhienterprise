@@ -100,6 +100,8 @@ export interface Article {
   coverUrl?: string
   categoryId?: number
   categoryName?: string
+  /** 分类别名（前台链接 alias 优先，回退数字 ID） */
+  categoryAlias?: string
   authorId?: number
   authorName?: string
   /** 内容类型：news 资讯（默认）business 核心业务 case 客户案例 solution 解决方案 */

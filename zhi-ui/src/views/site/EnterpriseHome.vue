@@ -78,7 +78,7 @@
                 v-for="item in card.items"
                 :key="item.label"
                 :class="{ clickable: item.id }"
-                @click="item.id && goBusinessItem(item.id)"
+                @click="item.id && goBusinessItem(item)"
               >
                 {{ item.label }}
                 <svg width="15" height="15" viewBox="0 0 15 15" fill="none" aria-hidden="true">
@@ -200,7 +200,7 @@
             :key="item.id"
             class="n-card rv"
             :class="`d${ni % 3}`"
-            @click="goNewsItem(item.id)"
+            @click="goNewsItem(item)"
           >
             <div class="n-thumb">
               <img
@@ -291,6 +291,7 @@ import { useSiteSettingsStore } from '@/stores/siteSettings'
 import BannerCarousel from '@/components/BannerCarousel.vue'
 import { parseBannerUrls } from '@/utils/uploadUrl'
 import { getSiteTemplate } from '@/config/siteTemplates'
+import { articleDetailPath } from '@/utils/articlePath'
 import { getHomeSolutions, getSiteMetrics, getSiteOutcomes } from '@/utils/siteContent'
 import { useScrollReveal } from '@/composables/useScrollReveal'
 import { useCountUp } from '@/composables/useCountUp'
@@ -343,7 +344,9 @@ const FALLBACK_PARTNERS = [
 const bizCards = computed(() => {
   const half = Math.ceil(businessItems.value.length / 2) || 3
   const toItems = (list: Article[], fallback: string[]) => {
-    const items = list.map(a => ({ id: a.id, label: a.title || '' })).filter(i => i.label)
+    const items = list
+      .map(a => ({ id: a.id, label: a.title || '', slug: a.slug, articleType: a.articleType }))
+      .filter(i => i.label)
     return items.length > 0 ? items : fallback.map(label => ({ id: undefined, label }))
   }
   return [
@@ -395,8 +398,9 @@ onMounted(async () => {
 })
 
 const formatDate = (date?: string) => (date ? parseTime(date, '{y}-{m}-{d}') : '')
-const goBusinessItem = (id?: number) => id && router.push(`/business/${id}`)
-const goNewsItem = (id?: number) => id && router.push(`/article/${id}`)
+const goBusinessItem = (item?: { id?: number; slug?: string; articleType?: string }) =>
+  item?.id && router.push(articleDetailPath(item))
+const goNewsItem = (item?: Article) => item && router.push(articleDetailPath(item))
 </script>
 
 <style scoped>

@@ -25,7 +25,7 @@
           :key="item.id"
           class="n-card rv"
           :class="`d${ni % 3}`"
-          @click="goNewsItem(item.id)"
+          @click="goNewsItem(item)"
         >
           <div class="n-thumb">
             <img
@@ -77,6 +77,7 @@ import { getArticleList } from '@/api/site'
 import type { Article } from '@/types'
 import { parseTime } from '@/utils/zhi'
 import { logger } from '@/utils/logger'
+import { articleDetailPath } from '@/utils/articlePath'
 
 /** config.count 控制展示条数（默认 3） */
 const props = defineProps<{ config?: Record<string, any> }>()
@@ -96,5 +97,5 @@ onMounted(async () => {
 })
 
 const formatDate = (date?: string) => (date ? parseTime(date, '{y}-{m}-{d}') : '')
-const goNewsItem = (id?: number) => id && router.push(`/article/${id}`)
+const goNewsItem = (item?: Article) => item && router.push(articleDetailPath(item))
 </script>

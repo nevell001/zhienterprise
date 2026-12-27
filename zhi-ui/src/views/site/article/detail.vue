@@ -347,13 +347,14 @@ const processedContent = computed(() => {
   return tempDiv.innerHTML
 })
 
-// 面包屑链路（≤3 级）：首页 → 分类 → 当前文章；分类优先数字 ID（路由兼容别名）
+// 面包屑链路（≤3 级）：首页 → 分类 → 当前文章；分类链接 alias 优先（回退数字 ID）
 const breadcrumbItems = computed(() => {
   const items: Array<{ label: string; to?: string }> = [{ label: '首页', to: '/' }]
   if (article.value?.categoryName) {
+    const categoryKey = article.value.categoryAlias || article.value.categoryId
     items.push({
       label: article.value.categoryName,
-      to: article.value.categoryId ? `/category/${article.value.categoryId}` : '/news'
+      to: categoryKey ? `/category/${categoryKey}` : '/news'
     })
   }
   items.push({ label: article.value?.title || '文章' })

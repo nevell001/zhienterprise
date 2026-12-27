@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS zhi_article (
 CREATE TABLE IF NOT EXISTS zhi_category (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(100) NOT NULL,
+    alias VARCHAR(100),
     description VARCHAR(500),
     sort_order INT DEFAULT 0,
     del_flag CHAR(1) DEFAULT '0',

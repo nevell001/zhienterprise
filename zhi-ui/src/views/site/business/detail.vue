@@ -146,6 +146,7 @@ import { applySeo, canonicalUrl } from '@/utils/seo'
 import { removeJsonLd, setJsonLd } from '@/utils/jsonld'
 import { sanitizeArticleContent } from '@/utils/sanitize'
 import { parseTime } from '@/utils/zhi'
+import { articleDetailPath } from '@/utils/articlePath'
 import { logger } from '@/utils/logger'
 import { useScrollReveal } from '@/composables/useScrollReveal'
 
@@ -243,6 +244,12 @@ const loadDetail = async (key: string) => {
       : await getArticleDetail(key, route.path)
     if (!detailGuard.isLatest(detailToken)) return
     if (response && response.code === 200 && response.data?.article) {
+      // 类型守卫：news 资讯误入本页（错拿链接/手改地址）时跳回规范入口，避免同一内容两套模板渲染
+      const type = String(response.data.article.articleType || 'business')
+      if (type !== 'business' && type !== 'case' && type !== 'solution') {
+        router.replace(articleDetailPath(response.data.article))
+        return
+      }
       article.value = response.data.article
       const siteName = settings.value.blog_name || '知企建站系统'
       applySeo({

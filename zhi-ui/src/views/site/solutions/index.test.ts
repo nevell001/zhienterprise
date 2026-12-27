@@ -25,7 +25,9 @@ const articleOf = (id: number, title: string, industry: string, scenario: string
   title,
   summary: `摘要${id}`,
   industry,
-  scenario
+  scenario,
+  // 真实列表查询必投影 article_type（见后端 ArticleListQueryShapeTest 契约），详情链接靠它分流
+  articleType: 'solution'
 })
 
 const ROWS = [

@@ -21,7 +21,7 @@
 
           <template v-else-if="items.length">
             <!-- 头条：16:9 大图 + 摘要（方案文档 §3.4 企业动态） -->
-            <article v-if="headline" class="enh-hero-card rv" @click="goItem(headline.id)">
+            <article v-if="headline" class="enh-hero-card rv" @click="goItem(headline)">
               <div class="enh-hero-media">
                 <img
                   v-if="headline.coverUrl"
@@ -85,7 +85,7 @@
                 :key="item.id"
                 class="enh-card rv"
                 :class="`d${ii % 2}`"
-                @click="goItem(item.id)"
+                @click="goItem(item)"
               >
                 <div class="enh-card-meta">
                   <span class="tag">企业动态</span>
@@ -138,6 +138,7 @@ import { getTagCloud } from '@/api/site/tag'
 import { useSiteSettingsStore } from '@/stores/siteSettings'
 import { applySeo, canonicalUrl } from '@/utils/seo'
 import { parseTime } from '@/utils/zhi'
+import { articleDetailPath } from '@/utils/articlePath'
 import { logger } from '@/utils/logger'
 import { useScrollReveal } from '@/composables/useScrollReveal'
 
@@ -208,7 +209,7 @@ onMounted(() => {
 })
 
 const formatDate = (date?: string) => (date ? parseTime(date, '{y}-{m}-{d}') : '')
-const goItem = (id?: number) => id && router.push(`/article/${id}`)
+const goItem = (item?: Article) => item && router.push(articleDetailPath(item))
 </script>
 
 <style scoped>

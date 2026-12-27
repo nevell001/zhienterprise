@@ -110,7 +110,7 @@
                 :key="item.id"
                 class="biz-card rv"
                 :class="`d${bi % 3}`"
-                @click="goItem(item.id)"
+                @click="goItem(item)"
               >
                 <div class="biz-thumb">
                   <img
@@ -193,6 +193,7 @@ import { DEFAULT_PAGE_COPY, getPageCopy } from '@/utils/siteContent'
 import { applySeo, canonicalUrl } from '@/utils/seo'
 import { parseTime } from '@/utils/zhi'
 import { logger } from '@/utils/logger'
+import { articleDetailPath } from '@/utils/articlePath'
 import { createRequestGuard } from '@/utils/requestGuard'
 import { useScrollReveal } from '@/composables/useScrollReveal'
 
@@ -349,8 +350,8 @@ const thumbStyle = (id?: number) => ({
 })
 
 // 进入详情时携带筛选 query，详情页「返回」与面包屑才能复原当前分类（方案文档 §3.2）
-const goItem = (id?: number) =>
-  id && router.push({ path: `/business/${id}`, query: { ...route.query } })
+const goItem = (item?: Article) =>
+  item && router.push({ path: articleDetailPath(item), query: { ...route.query } })
 
 // URL → 筛选：同一路由内 query 变化（导航/页脚入口、手改地址、前进后退）也要复原筛选
 watch(

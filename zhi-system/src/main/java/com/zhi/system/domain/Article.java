@@ -50,6 +50,9 @@ public class Article extends BaseEntity
     /** 分类名称（非数据库字段，用于显示） */
     private String categoryName;
 
+    /** 分类别名（非数据库字段，前台链接 alias 优先） */
+    private String categoryAlias;
+
     /** 作者ID */
     @Excel(name = "作者ID")
     private Long authorId;
@@ -352,6 +355,16 @@ public class Article extends BaseEntity
     public String getCategoryName()
     {
         return categoryName;
+    }
+
+    public void setCategoryAlias(String categoryAlias)
+    {
+        this.categoryAlias = categoryAlias;
+    }
+
+    public String getCategoryAlias()
+    {
+        return categoryAlias;
     }
 
     public void setAuthorId(Long authorId) 
