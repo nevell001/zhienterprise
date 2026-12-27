@@ -1,6 +1,7 @@
 package com.zhi.system.mapper;
 
 import java.util.List;
+import org.apache.ibatis.annotations.Param;
 import com.zhi.system.domain.Comment;
 
 /**
@@ -52,15 +53,31 @@ public interface CommentMapper
 
     /**
      * 批量删除博客评论
-     * 
+     *
      * @param ids 需要删除的博客评论主键集合
      * @return 结果
      */
     public int deleteCommentByIds(Long[] ids);
 
     /**
+     * 按主键列表批量物理删除（用于级联删除子孙回复）
+     *
+     * @param ids 待删除的评论主键集合
+     * @return 结果
+     */
+    public int deleteCommentList(@Param("ids") List<Long> ids);
+
+    /**
+     * 查询某评论的直接子回复 ID（级联删除时逐层向下收集）
+     *
+     * @param parentId 父评论 ID
+     * @return 直接子回复 ID 列表
+     */
+    public List<Long> selectCommentIdsByParentId(Long parentId);
+
+    /**
      * 删除博客评论信息
-     * 
+     *
      * @param id 博客评论主键
      * @return 结果
      */

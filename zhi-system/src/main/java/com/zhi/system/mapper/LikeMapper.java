@@ -26,4 +26,7 @@ public interface LikeMapper {
 
     /** 查询用户已点赞的评论ID集合 */
     public List<Long> selectLikedCommentIds(@Param("userId") Long userId, @Param("commentIds") List<Long> commentIds);
+
+    /** 级联删除评论时清理对应点赞记录 */
+    public int deleteCommentLikesByCommentIds(@Param("commentIds") List<Long> commentIds);
 }

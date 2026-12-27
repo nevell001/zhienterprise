@@ -42,4 +42,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </if>
     </select>
 
+    <!-- 级联删除评论时清理对应点赞记录 -->
+    <delete id="deleteCommentLikesByCommentIds">
+        DELETE FROM zhi_comment_like WHERE comment_id IN
+        <foreach collection="commentIds" item="commentId" open="(" separator="," close=")">
+            #{commentId}
+        </foreach>
+    </delete>
+
 </mapper>

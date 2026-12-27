@@ -1,6 +1,14 @@
 package com.zhi.system.service.impl;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,6 +22,7 @@ import com.zhi.common.utils.html.EscapeUtil;
 import com.zhi.common.core.domain.entity.SysUser;
 import com.zhi.system.mapper.ArticleMapper;
 import com.zhi.system.mapper.CommentMapper;
+import com.zhi.system.mapper.LikeMapper;
 import com.zhi.system.domain.Article;
 import com.zhi.system.domain.Comment;
 import com.zhi.system.domain.Notification;
@@ -36,6 +45,9 @@ public class CommentServiceImpl implements ICommentService
 
     @Autowired
     private CommentMapper commentMapper;
+
+    @Autowired
+    private LikeMapper likeMapper;
 
     @Autowired
     private ArticleMapper articleMapper;
@@ -244,8 +256,8 @@ public class CommentServiceImpl implements ICommentService
     }
 
     /**
-     * 批量删除博客评论（物理删除，发布中的评论同步文章评论数）
-     * 
+     * 批量删除博客评论（级联删除全部子孙回复，同步文章评论数并清理点赞记录）
+     *
      * @param ids 需要删除的博客评论主键集合
      * @return 结果
      */
@@ -253,20 +265,17 @@ public class CommentServiceImpl implements ICommentService
     @Transactional(rollbackFor = Exception.class)
     public int deleteCommentByIds(Long[] ids)
     {
-        if (ids == null)
+        if (ids == null || ids.length == 0)
         {
             return 0;
         }
-        for (Long id : ids)
-        {
-            decreaseIfPublished(id);
-        }
-        return commentMapper.deleteCommentByIds(ids);
+        List<Comment> targets = collectWithDescendants(Arrays.asList(ids));
+        return deleteCascade(targets);
     }
 
     /**
-     * 删除博客评论信息
-     * 
+     * 删除博客评论信息（级联删除全部子孙回复）
+     *
      * @param id 博客评论主键
      * @return 结果
      */
@@ -274,8 +283,53 @@ public class CommentServiceImpl implements ICommentService
     @Transactional(rollbackFor = Exception.class)
     public int deleteCommentById(Long id)
     {
-        decreaseIfPublished(id);
-        return commentMapper.deleteCommentById(id);
+        if (id == null)
+        {
+            return 0;
+        }
+        List<Comment> targets = collectWithDescendants(Collections.singletonList(id));
+        return deleteCascade(targets);
+    }
+
+    /** 逐层收集待删评论及其全部子孙回复（循环展开层级，避免依赖数据库递归语法） */
+    private List<Comment> collectWithDescendants(List<Long> rootIds)
+    {
+        List<Comment> collected = new ArrayList<>();
+        Set<Long> seen = new HashSet<>();
+        Deque<Long> queue = new ArrayDeque<>(rootIds);
+        while (!queue.isEmpty())
+        {
+            Long currentId = queue.poll();
+            if (currentId == null || !seen.add(currentId))
+            {
+                continue;
+            }
+            Comment comment = commentMapper.selectCommentById(currentId);
+            if (comment == null)
+            {
+                continue;
+            }
+            collected.add(comment);
+            queue.addAll(commentMapper.selectCommentIdsByParentId(currentId));
+        }
+        return collected;
+    }
+
+    /** 按已发布数批量扣减文章评论数 → 清理点赞记录 → 物理删除全部行 */
+    private int deleteCascade(List<Comment> targets)
+    {
+        if (targets.isEmpty())
+        {
+            return 0;
+        }
+        // 与 insert/audit/reject 的计数口径一致：仅已发布（status=1）计入文章评论数
+        targets.stream()
+                .filter(c -> "1".equals(c.getStatus()) && c.getArticleId() != null)
+                .collect(Collectors.groupingBy(Comment::getArticleId, Collectors.counting()))
+                .forEach((articleId, count) -> adjustArticleCommentCount(articleId, -count.intValue()));
+        List<Long> ids = targets.stream().map(Comment::getId).collect(Collectors.toList());
+        likeMapper.deleteCommentLikesByCommentIds(ids);
+        return commentMapper.deleteCommentList(ids);
     }
 
     /**
@@ -389,29 +443,6 @@ public class CommentServiceImpl implements ICommentService
         catch (Exception e)
         {
             logger.error("审核结果通知发送失败: commentId={}", commentId, e);
-        }
-    }
-
-    /**
-     * 删除前同步：若该评论当前处于发布状态，则减少文章评论数
-     */
-    private void decreaseIfPublished(Long commentId)
-    {
-        if (commentId == null)
-        {
-            return;
-        }
-        try
-        {
-            Comment existing = commentMapper.selectCommentById(commentId);
-            if (existing != null && "1".equals(existing.getStatus()))
-            {
-                adjustArticleCommentCount(existing.getArticleId(), -1);
-            }
-        }
-        catch (Exception e)
-        {
-            logger.warn("删除评论前查询失败: commentId={}, error={}", commentId, e.getMessage());
         }
     }
 

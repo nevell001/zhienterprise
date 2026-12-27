@@ -5,6 +5,7 @@ import com.zhi.system.domain.Comment;
 import com.zhi.system.domain.Notification;
 import com.zhi.system.mapper.ArticleMapper;
 import com.zhi.system.mapper.CommentMapper;
+import com.zhi.system.mapper.LikeMapper;
 import com.zhi.system.service.IArticleService;
 import com.zhi.system.service.INotificationService;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,6 +22,8 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
 
 /**
@@ -43,6 +46,9 @@ class CommentServiceImplTest {
 
     @Mock
     private INotificationService notificationService;
+
+    @Mock
+    private LikeMapper likeMapper;
 
     @InjectMocks
     private CommentServiceImpl commentService;
@@ -163,64 +169,88 @@ class CommentServiceImplTest {
     }
 
     /**
-     * 测试删除评论 - 成功
+     * 测试删除评论 - 级联删除子孙回复，仅已发布评论扣减文章计数
      */
     @Test
-    void testDeleteCommentById_Success() {
-        // 准备数据
-        when(commentMapper.deleteCommentById(1L)).thenReturn(1);
+    void testDeleteCommentById_Cascade() {
+        // 父评论已发布（计数-1），一条子回复待审核（不计数），一条孙回复已发布（计数-1）
+        Comment parent = testComment; // id=1, article=1, status=0(待审核)
+        parent.setStatus("1");
+        Comment reply = new Comment();
+        reply.setId(11L);
+        reply.setParentId(1L);
+        reply.setArticleId(1L);
+        reply.setStatus("0");
+        Comment grandReply = new Comment();
+        grandReply.setId(111L);
+        grandReply.setParentId(11L);
+        grandReply.setArticleId(1L);
+        grandReply.setStatus("1");
 
-        // 执行测试
+        when(commentMapper.selectCommentById(1L)).thenReturn(parent);
+        when(commentMapper.selectCommentIdsByParentId(1L)).thenReturn(List.of(11L));
+        when(commentMapper.selectCommentById(11L)).thenReturn(reply);
+        when(commentMapper.selectCommentIdsByParentId(11L)).thenReturn(List.of(111L));
+        when(commentMapper.selectCommentById(111L)).thenReturn(grandReply);
+        when(commentMapper.selectCommentIdsByParentId(111L)).thenReturn(Collections.emptyList());
+        when(commentMapper.deleteCommentList(any())).thenReturn(3);
+
         int result = commentService.deleteCommentById(1L);
 
-        // 验证结果
-        assertEquals(1, result);
-        verify(commentMapper).deleteCommentById(1L);
+        assertEquals(3, result);
+        // 已发布的父+孙 共 2 条 → 文章计数 -2
+        verify(articleMapper).changeCommentCount(1L, -2);
+        verify(likeMapper).deleteCommentLikesByCommentIds(any());
+        verify(commentMapper).deleteCommentList(argThat(ids -> {
+            List<?> list = (List<?>) ids;
+            return list.size() == 3 && list.containsAll(List.of(1L, 11L, 111L));
+        }));
     }
 
     /**
-     * 测试删除评论 - 不存在
+     * 测试删除评论 - 不存在时不触碰文章计数与点赞表
      */
     @Test
     void testDeleteCommentById_NotFound() {
-        // 准备数据
-        when(commentMapper.deleteCommentById(999L)).thenReturn(0);
+        when(commentMapper.selectCommentById(999L)).thenReturn(null);
 
-        // 执行测试
         int result = commentService.deleteCommentById(999L);
 
-        // 验证结果
         assertEquals(0, result);
-        verify(commentMapper).deleteCommentById(999L);
+        verify(articleMapper, never()).changeCommentCount(anyLong(), anyInt());
+        verify(likeMapper, never()).deleteCommentLikesByCommentIds(any());
+        verify(commentMapper, never()).deleteCommentList(any());
     }
 
     /**
-     * 测试批量删除评论 - 成功
+     * 测试批量删除评论 - 级联去重（同 ID 重复入参只删一次）
      */
     @Test
-    void testDeleteCommentByIds_Success() {
-        // 准备数据
-        when(commentMapper.deleteCommentByIds(any(Long[].class))).thenReturn(2);
+    void testDeleteCommentByIds_CascadeDedup() {
+        Comment c1 = new Comment();
+        c1.setId(1L);
+        c1.setArticleId(1L);
+        c1.setStatus("0");
+        when(commentMapper.selectCommentById(anyLong())).thenReturn(c1);
+        when(commentMapper.selectCommentIdsByParentId(anyLong())).thenReturn(Collections.emptyList());
+        when(commentMapper.deleteCommentList(any())).thenReturn(1);
 
-        // 执行测试
-        int result = commentService.deleteCommentByIds(new Long[]{1L, 2L});
+        int result = commentService.deleteCommentByIds(new Long[]{1L, 1L});
 
-        // 验证结果
-        assertEquals(2, result);
-        verify(commentMapper).deleteCommentByIds(any(Long[].class));
+        assertEquals(1, result);
+        verify(commentMapper).deleteCommentList(argThat(ids -> ((List<?>) ids).size() == 1));
+        verify(articleMapper, never()).changeCommentCount(anyLong(), anyInt());
     }
 
     /**
-     * 测试批量删除评论 - 空列表
+     * 测试批量删除评论 - 空列表直接返回
      */
     @Test
     void testDeleteCommentByIds_EmptyList() {
-        // 执行测试
         int result = commentService.deleteCommentByIds(new Long[]{});
 
-        // 验证结果
         assertEquals(0, result);
-        verify(commentMapper).deleteCommentByIds(any(Long[].class));
+        verify(commentMapper, never()).deleteCommentList(any());
     }
 
     /**

@@ -119,6 +119,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </foreach>
     </delete>
 
+    <!-- 级联删除：按收集到的完整子孙 ID 列表物理删除 -->
+    <delete id="deleteCommentList">
+        delete from zhi_comment where id in
+        <foreach item="id" collection="ids" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <!-- 级联删除：取直接子回复 ID，由服务层逐层向下收集 -->
+    <select id="selectCommentIdsByParentId" resultType="Long">
+        select id from zhi_comment where parent_id = #{parentId}
+    </select>
+
     <!-- 统计评论数量 -->
     <select id="selectCommentCount" parameterType="Comment" resultType="Long">
         select count(1) from zhi_comment
