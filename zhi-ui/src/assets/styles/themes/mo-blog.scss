@@ -1327,11 +1327,13 @@ html.dark.theme-mo-blog .el-table__inner-wrapper::before {
   background: var(--mo-n700);
 }
 
-/* 后台输入框：深色底 + 浅色文字。n700 在深色模式下是浅色文字色，
-   不能当背景（曾导致所有后台输入框变成白底）。 */
+/* 后台输入框：深色底 + 浅色文字。
+   n50/n700 等令牌的深色取值由 theme-dark.css 的 html.dark.theme-mo-blog
+   全局重映射提供（此前仅前台作用域有重映射，导致后台输入框在暗色下仍是浅底）。
+   文字用 n100（深色下的亮色阶），n700 在深色下是 #44403c，当文字色会不可读。 */
 html.dark.theme-mo-blog .el-input__wrapper {
   background: var(--mo-n50);
-  box-shadow: 0 0 0 1px var(--mo-n200) inset;
+  box-shadow: 0 0 0 1px var(--mo-n700) inset;
 }
 
 html.dark.theme-mo-blog .el-input__wrapper.is-focus {
@@ -1342,7 +1344,7 @@ html.dark.theme-mo-blog .el-input__wrapper.is-focus {
 
 html.dark.theme-mo-blog .el-input__inner,
 html.dark.theme-mo-blog .el-textarea__inner {
-  color: var(--mo-n700);
+  color: var(--mo-n100);
 }
 
 html.dark.theme-mo-blog .el-input__inner::placeholder,
@@ -1853,4 +1855,35 @@ html.dark.theme-mo-blog .card-title,
 html.dark.theme-mo-blog .article-title,
 html.dark.theme-mo-blog .htitle {
   color: var(--mo-n200);
+}
+
+/* ===== 管理后台深色补丁 =====
+   --mo-n* 的深色取值现已由 theme-dark.css 的裸 html.dark.theme-mo-blog 全局重映射，
+   浅色主题里「n100/n50 当表面、n800 当文字」的双重用途规则在暗色下需要显式纠偏：
+   表头/悬浮行改深色表面，卡片与弹层描边改 --mo-border，正文容器文字跟随 EP 变量。 */
+html.dark.theme-mo-blog .el-table th.el-table__cell {
+  background: var(--mo-n800);
+  color: var(--mo-n200);
+}
+
+html.dark.theme-mo-blog .el-table tr:hover > td.el-table__cell {
+  background: var(--mo-n800);
+}
+
+html.dark.theme-mo-blog .el-card,
+html.dark.theme-mo-blog .el-dialog,
+html.dark.theme-mo-blog .el-message-box {
+  border-color: var(--mo-border);
+}
+
+html.dark.theme-mo-blog body {
+  background: var(--mo-bg);
+  color: var(--el-text-color-primary);
+}
+
+html.dark.theme-mo-blog .editor-container,
+html.dark.theme-mo-blog .profile-container,
+html.dark.theme-mo-blog .login,
+html.dark.theme-mo-blog .register {
+  color: var(--el-text-color-primary);
 }

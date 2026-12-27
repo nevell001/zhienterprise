@@ -46,7 +46,13 @@ html.dark:not(.tpl-site) {
 /* Mo-Blog 主题深色：恢复棕色色阶
    注意：n300/n400 在浅色主题里是「次要文字色」（中灰 #d6d3d1 / #a8a29e），
    深色下必须仍是浅灰；曾误映射为 #57534e / #78716c（比卡片背景还深），
-   导致全站导航/页脚/文章摘要/元信息对比度只有 1.99~3.65:1。 */
+   导致全站导航/页脚/文章摘要/元信息对比度只有 1.99~3.65:1。
+
+   裸 html.dark.theme-mo-blog（无后代选择器）让【管理后台】也拿到同一套深色
+   令牌：后台大量规则直接消费 --mo-n50/n100/n800（输入框背景、表头、app-wrapper
+   铺底等），此前只有前台三个作用域有重映射，导致暗色下输入框/页面底色仍是浅色。
+   前台作用域选择器（.site-layout 等）特异性更高，取值与本块一致，行为不变。 */
+html.dark.theme-mo-blog,
 html.dark.theme-mo-blog .site-layout,
 html.dark.theme-mo-blog .mo-auth-page,
 html.dark.theme-mo-blog .mo-home-page {
