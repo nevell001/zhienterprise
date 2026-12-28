@@ -21,6 +21,11 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -235,6 +240,64 @@ class ArticleRevisionServiceTest {
         java.util.Set<Long> restored = new java.util.HashSet<>();
         tagCaptor.getAllValues().forEach(link -> restored.add(link.getTagId()));
         assertEquals(java.util.Set.of(2L, 5L), restored);
+    }
+
+    @Test
+    void pruneRevisionsEnforcesCountLimit() {
+        ReflectionTestUtils.setField(articleService, "revisionMaxCount", 2);
+        ReflectionTestUtils.setField(articleService, "revisionMaxAgeDays", 0);
+        ReflectionTestUtils.setField(articleService, "revisionMaxTotalBytes", 0L);
+        List<ArticleRevision> history = new ArrayList<>();
+        for (int no = 5; no >= 1; no--) {
+            history.add(revision((long) no, 1L, no, "标题" + no, "内容" + no));
+        }
+        when(articleRevisionMapper.selectRevisionList(1L)).thenReturn(history);
+        when(articleRevisionMapper.deleteRevisionsUpTo(1L, 3)).thenReturn(3);
+
+        assertEquals(3, articleService.pruneRevisions(1L));
+        verify(articleRevisionMapper).deleteRevisionsUpTo(1L, 3);
+    }
+
+    @Test
+    void pruneRevisionsEnforcesAgeLimit() {
+        ReflectionTestUtils.setField(articleService, "revisionMaxCount", 20);
+        ReflectionTestUtils.setField(articleService, "revisionMaxAgeDays", 180);
+        ReflectionTestUtils.setField(articleService, "revisionMaxTotalBytes", 0L);
+        long old = System.currentTimeMillis() - 200L * 24 * 3600 * 1000;
+        List<ArticleRevision> history = new ArrayList<>();
+        ArticleRevision latest = revision(3L, 1L, 3, "当前", "当前内容");
+        latest.setCreateTime(new Date());
+        ArticleRevision old1 = revision(2L, 1L, 2, "旧2", "旧内容2");
+        old1.setCreateTime(new Date(old));
+        ArticleRevision old2 = revision(1L, 1L, 1, "旧1", "旧内容1");
+        old2.setCreateTime(new Date(old - 1000));
+        history.add(latest);
+        history.add(old1);
+        history.add(old2);
+        when(articleRevisionMapper.selectRevisionList(1L)).thenReturn(history);
+        when(articleRevisionMapper.deleteRevisionsUpTo(1L, 2)).thenReturn(2);
+
+        assertEquals(2, articleService.pruneRevisions(1L));
+        verify(articleRevisionMapper).deleteRevisionsUpTo(1L, 2);
+        // 始终保留最新一版
+        assertEquals("当前", history.get(0).getTitle());
+    }
+
+    @Test
+    void pruneRevisionsEnforcesTotalSizeLimit() {
+        ReflectionTestUtils.setField(articleService, "revisionMaxCount", 20);
+        ReflectionTestUtils.setField(articleService, "revisionMaxAgeDays", 0);
+        ReflectionTestUtils.setField(articleService, "revisionMaxTotalBytes", 100L);
+        List<ArticleRevision> history = new ArrayList<>();
+        for (int no = 3; no >= 1; no--) {
+            history.add(revision((long) no, 1L, no, "标题" + no, "内容" + no));
+        }
+        when(articleRevisionMapper.selectRevisionList(1L)).thenReturn(history);
+        when(articleRevisionMapper.selectRevisionStorageBytes(1L)).thenReturn(150L, 60L);
+        when(articleRevisionMapper.deleteRevisionsUpTo(1L, 1)).thenReturn(1);
+
+        assertEquals(1, articleService.pruneRevisions(1L));
+        verify(articleRevisionMapper).deleteRevisionsUpTo(1L, 1);
     }
 
     private Article article(Long id, String title, String content) {

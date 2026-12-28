@@ -1,0 +1,38 @@
+package com.zhi.web.task;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+import com.zhi.system.service.IArticleService;
+
+/**
+ * 文章修订历史保留策略清理任务：每日清理超过数量/天数/总字节上限的旧快照。
+ */
+@Component("articleRevisionCleanTask")
+public class ArticleRevisionCleanTask
+{
+    private static final Logger log = LoggerFactory.getLogger(ArticleRevisionCleanTask.class);
+
+    @Autowired
+    private IArticleService articleService;
+
+    @Scheduled(cron = "0 30 3 * * ?")
+    public void cleanRevisionHistories()
+    {
+        try
+        {
+            int deleted = articleService.pruneAllRevisionHistories();
+            if (deleted > 0)
+            {
+                log.info("文章修订历史清理完成：删除 {} 个旧版本", deleted);
+            }
+        }
+        catch (Exception e)
+        {
+            log.error("文章修订历史清理任务执行失败", e);
+        }
+    }
+}

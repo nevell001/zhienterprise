@@ -30,6 +30,12 @@ public interface ArticleRevisionMapper
     /** 彻底删除文章时清理其全部修订历史 */
     int deleteRevisionsByArticleIds(Long[] articleIds);
 
+    /** 查询存在修订历史的文章 ID（每日保留策略清理用） */
+    List<Long> selectArticleIdsWithRevisions();
+
+    /** 某篇文章全部修订快照的近似存储字节数（用于 20MB 总量上限清理） */
+    long selectRevisionStorageBytes(@Param("articleId") Long articleId);
+
     /** 单个文件是否被某条修订历史引用（单文件检查用） */
     List<MediaReference> selectMediaReferences(@Param("keyword") String keyword);
 

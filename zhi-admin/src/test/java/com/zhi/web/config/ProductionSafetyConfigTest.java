@@ -52,6 +52,33 @@ class ProductionSafetyConfigTest {
             "生产环境 dev-print-code 必须为 false");
     }
 
+    @Test
+    @DisplayName("Druid 连接池与 Tomcat 线程数匹配，且从环境变量读取而非写死 20")
+    @SuppressWarnings("unchecked")
+    void druidPoolIsAlignedWithTomcatAndEnvTemplate() throws IOException {
+        Map<String, Object> yaml = loadFilteredYaml("application.yml");
+        Map<String, Object> spring = (Map<String, Object>) yaml.get("spring");
+        Map<String, Object> datasource = (Map<String, Object>) spring.get("datasource");
+        Map<String, Object> druid = (Map<String, Object>) datasource.get("druid");
+        // 数据源实际绑定前缀是 spring.datasource.druid.master（见 DruidConfig）
+        Map<String, Object> master = (Map<String, Object>) druid.get("master");
+        assertEquals("${DB_POOL_MAX_ACTIVE:50}", master.get("max-active"));
+        assertEquals("${DB_POOL_MAX_WAIT:5000}", master.get("max-wait"));
+        assertEquals("${DB_POOL_INITIAL_SIZE:5}", master.get("initial-size"));
+        assertEquals("${DB_POOL_MIN_IDLE:5}", master.get("min-idle"));
+
+        Map<String, Object> server = (Map<String, Object>) yaml.get("server");
+        Map<String, Object> tomcat = (Map<String, Object>) server.get("tomcat");
+        Map<String, Object> threads = (Map<String, Object>) tomcat.get("threads");
+        assertEquals(200, threads.get("max"));
+
+        String envExample = Files.readString(repoFile(".env.example"));
+        assertTrue(envExample.contains("DB_POOL_MAX_ACTIVE=50"));
+        assertTrue(envExample.contains("DB_POOL_MAX_WAIT=5000"));
+        assertTrue(envExample.contains("ARTICLE_REVISION_MAX_COUNT=20"));
+        assertTrue(envExample.contains("ARTICLE_REVISION_MAX_AGE_DAYS=180"));
+    }
+
     /**
      * 跨文件配置契约（行为覆盖不到：这里断言的是两份 yml 合并后的最终生效值）。
      * Spring 按 key 合并 profile，基础 application.yml 里的

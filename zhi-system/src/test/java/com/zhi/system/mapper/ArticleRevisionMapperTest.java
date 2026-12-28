@@ -60,6 +60,17 @@ class ArticleRevisionMapperTest {
         assertNull(articleRevisionMapper.selectLatestRevision(2L));
     }
 
+    @Test
+    void revisionStorageBytesAndArticleIds() {
+        insertRevision(5L, 1, "v1", "内容一");
+        insertRevision(5L, 2, "v2", "内容二");
+        insertRevision(6L, 1, "另一篇", "内容");
+
+        long bytes = articleRevisionMapper.selectRevisionStorageBytes(5L);
+        assertTrue(bytes > 0, "应能统计修订快照的存储字节数");
+        assertEquals(List.of(5L, 6L), articleRevisionMapper.selectArticleIdsWithRevisions());
+    }
+
     private void insertRevision(Long articleId, int revisionNo, String title, String content) {
         ArticleRevision revision = new ArticleRevision();
         revision.setArticleId(articleId);

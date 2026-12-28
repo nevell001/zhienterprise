@@ -69,14 +69,15 @@ spring:
           url:
           username:
           password:
-        # 初始连接数
-        initial-size: 10
+        # 初始连接数（与 .env.example 的 DB_POOL_* 对齐，可按实例/数据库上限调整）
+        initial-size: ${DB_POOL_INITIAL_SIZE:5}
         # 最小连接池数量
-        min-idle: 10
-        # 最大连接池数量
-        max-active: 20
-        # 配置获取连接等待超时的时间
-        max-wait: 10000
+        min-idle: ${DB_POOL_MIN_IDLE:5}
+        # 最大连接池数量：Tomcat 200 线程但连接池仅 20 会让请求线程在池上排队 10s，
+        # 默认提升到 50 并允许环境变量覆盖；MySQL compose max_connections=200，留出多实例余量
+        max-active: ${DB_POOL_MAX_ACTIVE:50}
+        # 配置获取连接等待超时的时间（默认 5s，避免高并发下线程长时间阻塞）
+        max-wait: ${DB_POOL_MAX_WAIT:5000}
         # 配置连接超时时间
         connect-timeout: 30000
         # 配置网络超时时间
@@ -352,3 +353,13 @@ info:
       enabled: true
       tags:
         application: ${spring.application.name}
+
+# 文章修订历史保留策略（保存时即时清理 + 每日 03:30 任务清理）
+article:
+  revision:
+    # 每篇文章最多保留的修订版本数
+    max-count: ${ARTICLE_REVISION_MAX_COUNT:20}
+    # 最长保留天数（0 表示不限制）
+    max-age-days: ${ARTICLE_REVISION_MAX_AGE_DAYS:180}
+    # 每篇文章修订历史总字节上限（默认 20MB；0 表示不限制）
+    max-total-bytes: ${ARTICLE_REVISION_MAX_TOTAL_BYTES:20971520}

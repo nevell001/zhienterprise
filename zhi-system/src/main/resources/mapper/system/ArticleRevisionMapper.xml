@@ -91,6 +91,30 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </foreach>
     </delete>
 
+    <select id="selectArticleIdsWithRevisions" resultType="Long">
+        SELECT DISTINCT article_id FROM zhi_article_revision ORDER BY article_id
+    </select>
+
+    <!-- 按 utf8mb4 实际字节近似统计：正文、Markdown 源与 JSON 快照是容量大头 -->
+    <select id="selectRevisionStorageBytes" resultType="long">
+        SELECT COALESCE(SUM(
+            COALESCE(OCTET_LENGTH(content), 0)
+            + COALESCE(OCTET_LENGTH(content_md), 0)
+            + COALESCE(OCTET_LENGTH(summary), 0)
+            + COALESCE(OCTET_LENGTH(cover_url), 0)
+            + COALESCE(OCTET_LENGTH(seo_title), 0)
+            + COALESCE(OCTET_LENGTH(seo_keywords), 0)
+            + COALESCE(OCTET_LENGTH(seo_description), 0)
+            + COALESCE(OCTET_LENGTH(selling_points), 0)
+            + COALESCE(OCTET_LENGTH(spec_table), 0)
+            + COALESCE(OCTET_LENGTH(gallery), 0)
+            + COALESCE(OCTET_LENGTH(process_steps), 0)
+            + COALESCE(OCTET_LENGTH(tag_ids), 0)
+        ), 0)
+        FROM zhi_article_revision
+        WHERE article_id = #{articleId}
+    </select>
+
     <!-- 单个文件是否被历史版本引用（历史版本里只改了正文/封面等，旧图片可能不再出现在当前文章中） -->
     <select id="selectMediaReferences" resultType="MediaReference">
         SELECT 'article_revision' AS reference_type, id AS reference_id, title AS reference_title

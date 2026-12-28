@@ -13,6 +13,7 @@ import com.zhi.common.core.domain.model.LoginUser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import com.zhi.common.cache.annotation.SiteCacheable;
 import com.zhi.common.cache.annotation.SiteCacheEvict;
 import org.springframework.stereotype.Service;
@@ -45,8 +46,17 @@ public class ArticleServiceImpl implements IArticleService
 {
     private static final Logger logger = LoggerFactory.getLogger(ArticleServiceImpl.class);
 
-    /** 每篇文章保留的历史版本数量，超出后清理最旧的版本 */
-    private static final int MAX_REVISIONS = 20;
+    /** 每篇文章最多保留的修订版本数（可在 application.yml 中调整） */
+    @Value("${article.revision.max-count:20}")
+    private int revisionMaxCount = 20;
+
+    /** 修订版本最长保留天数（0=不限；默认 180 天） */
+    @Value("${article.revision.max-age-days:180}")
+    private int revisionMaxAgeDays = 180;
+
+    /** 每篇文章修订历史总字节上限（0=不限；默认 20MB，按字段字节近似） */
+    @Value("${article.revision.max-total-bytes:20971520}")
+    private long revisionMaxTotalBytes = 20L * 1024 * 1024;
 
     @Autowired
     private ArticleMapper articleMapper;
@@ -515,13 +525,89 @@ public class ArticleServiceImpl implements IArticleService
         }
         revision.setCreateTime(DateUtils.getNowDate());
         articleRevisionMapper.insertRevision(revision);
+        pruneRevisions(articleId);
+    }
 
-        // 列表只查元数据，超出保留数量时删掉最旧的版本
-        List<ArticleRevision> history = articleRevisionMapper.selectRevisionList(articleId);
-        if (history.size() > MAX_REVISIONS) {
-            ArticleRevision cutoff = history.get(MAX_REVISIONS);
-            articleRevisionMapper.deleteRevisionsUpTo(articleId, cutoff.getRevisionNo());
+    /**
+     * 修订历史保留策略：每篇最多 max-count 版、最长 max-age-days 天、总字节不超过 max-total-bytes；
+     * 始终保留最新一版（当前内容），其余超出部分从最旧版本开始删除。
+     */
+    int pruneRevisions(Long articleId)
+    {
+        if (articleId == null)
+        {
+            return 0;
         }
+        List<ArticleRevision> history = articleRevisionMapper.selectRevisionList(articleId);
+        if (history == null || history.size() <= 1)
+        {
+            return 0;
+        }
+        int deleted = 0;
+        Integer deleteUpTo = null;
+
+        int maxCount = Math.max(1, revisionMaxCount);
+        if (history.size() > maxCount)
+        {
+            deleteUpTo = history.get(maxCount).getRevisionNo();
+        }
+        if (revisionMaxAgeDays > 0)
+        {
+            long cutoffMillis = System.currentTimeMillis() - revisionMaxAgeDays * 24L * 3600L * 1000L;
+            for (int i = 1; i < history.size(); i++)
+            {
+                ArticleRevision item = history.get(i);
+                if (item.getCreateTime() != null && item.getCreateTime().getTime() < cutoffMillis
+                        && item.getRevisionNo() != null)
+                {
+                    deleteUpTo = deleteUpTo == null ? item.getRevisionNo()
+                        : Math.max(deleteUpTo, item.getRevisionNo());
+                }
+            }
+        }
+        if (deleteUpTo != null)
+        {
+            final int cutoffNo = deleteUpTo;
+            deleted += articleRevisionMapper.deleteRevisionsUpTo(articleId, cutoffNo);
+            history.removeIf(item -> item.getRevisionNo() != null && item.getRevisionNo() <= cutoffNo);
+        }
+        if (revisionMaxTotalBytes > 0)
+        {
+            // 至少保留最新一版；每次只删最旧一版并重新统计，避免 20MB 上限被长文版本持续突破
+            while (history.size() > 1)
+            {
+                long bytes = articleRevisionMapper.selectRevisionStorageBytes(articleId);
+                if (bytes <= revisionMaxTotalBytes)
+                {
+                    break;
+                }
+                ArticleRevision oldest = history.get(history.size() - 1);
+                if (oldest == null || oldest.getRevisionNo() == null)
+                {
+                    break;
+                }
+                deleted += articleRevisionMapper.deleteRevisionsUpTo(articleId, oldest.getRevisionNo());
+                history.remove(history.size() - 1);
+            }
+        }
+        return deleted;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int pruneAllRevisionHistories()
+    {
+        List<Long> articleIds = articleRevisionMapper.selectArticleIdsWithRevisions();
+        if (articleIds == null || articleIds.isEmpty())
+        {
+            return 0;
+        }
+        int deleted = 0;
+        for (Long articleId : articleIds)
+        {
+            deleted += pruneRevisions(articleId);
+        }
+        return deleted;
     }
 
     /** 标签 ID 列表 → 规范化快照（升序、去重、逗号分隔；无标签为空串） */

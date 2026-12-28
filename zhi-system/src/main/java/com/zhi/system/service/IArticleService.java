@@ -287,4 +287,9 @@ public interface IArticleService
      * @return 发布的文章数量
      */
     public int publishScheduledArticles();
+
+    /**
+     * 清理所有文章的过期/超量修订历史（每日任务调用），返回删除的版本数量
+     */
+    public int pruneAllRevisionHistories();
 }
