@@ -8,7 +8,7 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| 后端 `mvn test` | **1533 tests，0 failures / 0 errors / 0 skipped** |
+| 后端 `mvn test` | **1534 tests，0 failures / 0 errors / 0 skipped** |
 | 前端 `npm run test` | **231 文件 / 2035 tests 全过** |
 | 前端 `npm run typecheck` | 通过 |
 | 前端 `npm run lint:check` | 通过（仅 1 个不影响退出码的 warning） |
@@ -16,7 +16,7 @@
 | 后端 `mvn checkstyle:check` | 通过 |
 | `git diff --check` | 通过 |
 
-> 相比修复前：后端 +42 条测试，前端 +15 条测试；均为本次回归新增。
+> 相比修复前：后端 +43 条测试，前端 +15 条测试；均为本次回归新增。
 
 ## 二、第一波：高优先级（全部完成）
 
@@ -113,8 +113,8 @@
 ### 仍未处理（剩余）
 
 - 产品/数据决策：重置密码是否受注册开关约束；SQL 种子弱口令哈希；GRANT 写死库名；collation 混用。
-- 旧低危：开发态 `/system/article` XSS 豁免、`CacheAspect` 粗糙 SpEL 替换、SiteLayout 静默默认值、旧 `SiteCacheManager` 死代码清理、19 条冗余权限串。
-- 前端低项：模板包/部分保存真正的跨接口回滚、预览返回路径等。
+- 旧低危：开发态 `/system/article` XSS 豁免、SiteLayout 静默默认值、旧 `SiteCacheManager` 死代码清理、19 条冗余权限串。
+- 前端低项：预览返回路径等。
 - 性能低项：Druid 连接池参数与线程数匹配、修订历史时长/体积保留策略、定时任务可观测指标。
 
 ## 七、剩余低优先级批次（2026-12-28 续三）
@@ -126,3 +126,11 @@
 - **企业模板搜索入口**：桌面导航与移动抽屉新增 `/search` 入口。
 - **Banner 上传压缩**：`ImageUpload` 增加 `compress` 选项（默认关闭），设置页 Banner 开启；裁剪/跳过后上传前压缩到最大 1920×1080 JPEG，若压缩结果反而更大则回退原图。
 - **验证**：后端 1533 tests、前端 231 文件 / 2035 tests；typecheck、lint、format、build、checkstyle、`git diff --check` 全部通过。
+
+
+## 八、最后低风险收尾（2026-12-28 续四）
+
+- **CacheAspect SpEL 占位符替换**：参数名按长度倒序替换，并用 `#token(?![A-Za-z0-9_])` 完整标识符边界，避免 `#id` 误替换 `#idList` 的前缀；替换值使用 `Matcher.quoteReplacement` 处理 `$`/反斜杠。新增重名参数串测试。
+- **模板包应用失败回滚**：`applyTemplatePack` 应用前尽量快照 header/footer 导航与首页 builder 页；任一步失败时按已成功步骤回滚导航/首页/栏目名（无导航列表权限时跳过快照，不阻断应用），最后重新拉取设置反映真实状态。
+- **设置保存部分失败恢复**：`saveAllSettings` 记录成功项；存在部分失败时先重新拉取服务端真实设置，再提示失败键，避免界面仍显示旧值或误以为全部失败。
+- **验证**：后端 1534 tests、前端 231 文件 / 2035 tests；typecheck、lint、format、build、checkstyle、`git diff --check` 均通过。

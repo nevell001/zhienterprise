@@ -199,4 +199,20 @@ class CacheAspectTest {
             new Object[] { joinPoint, "zhi:search:#keyword:#article" });
         assertFalse(noPage.contains(":p3:s20"), "无分页时不应带页码：" + noPage);
     }
+
+    @Test
+    void overlappingParameterNamesDoNotCorruptEachOther() throws Exception {
+        org.aspectj.lang.reflect.MethodSignature signature = mock(org.aspectj.lang.reflect.MethodSignature.class);
+        when(signature.getParameterNames()).thenReturn(new String[] { "id", "idList" });
+        when(joinPoint.getSignature()).thenReturn(signature);
+        when(joinPoint.getArgs()).thenReturn(new Object[] { "1", "[2,3]" });
+
+        String key = (String) invokePrivate("buildCacheKey",
+            new Class<?>[] { ProceedingJoinPoint.class, String.class },
+            new Object[] { joinPoint, "sitecache:x:#id:#idList" });
+
+        // 旧实现先替换 #id 会把 #idList 破坏成 1List；这里必须保持完整占位符语义
+        assertTrue(key.startsWith("sitecache:x:1:[2,3]"), key);
+        assertFalse(key.contains("idList"), key);
+    }
 }

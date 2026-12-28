@@ -996,7 +996,7 @@ import {
 } from '@/config/siteTemplates'
 import { getTemplatePack } from '@/config/templatePacks'
 import { listPage, updatePage } from '@/api/admin/page'
-import { importNav } from '@/api/admin/nav'
+import { importNav, listNav } from '@/api/admin/nav'
 import {
   DEFAULT_PAGE_COPY,
   DEFAULT_CHANNELS,
@@ -1082,10 +1082,25 @@ async function applyTemplatePack() {
   }
 
   packApplying.value = true
+  let homeRow: any = null
+  let homeApplied = false
+  let navApplied = false
+  let labelApplied = false
+  let navSnapshot: { header: any[]; footer: any[] } | null = null
   try {
+    // 尽量先快照导航，失败时用于回滚；没有导航列表权限的账号跳过快照，不阻断应用
+    try {
+      const [headerRes, footerRes] = await Promise.all([listNav('header'), listNav('footer')])
+      navSnapshot = {
+        header: Array.isArray(headerRes?.data) ? headerRes.data : [],
+        footer: Array.isArray(footerRes?.data) ? footerRes.data : []
+      }
+    } catch {
+      navSnapshot = null
+    }
     // 1. 首页 builder 页：覆盖 sections
     const res = await listPage({ pageNum: 1, pageSize: 50, slug: 'home' })
-    const homeRow = (res.rows || res.data || []).find((p: any) => p.slug === 'home')
+    homeRow = (res.rows || res.data || []).find((p: any) => p.slug === 'home')
     if (homeRow?.id) {
       await updatePage({
         ...homeRow,
@@ -1093,21 +1108,40 @@ async function applyTemplatePack() {
         pageType: 'builder',
         status: '1'
       } as any)
+      homeApplied = true
     } else {
       proxy?.$modal?.msgWarning('未找到首页（slug=home），请先重跑初始化脚本')
       return
     }
     // 2. 导航（头部/页脚，事务内重建）
     await Promise.all([importNav('header', pack.headerNav), importNav('footer', pack.footerNav)])
+    navApplied = true
     // 3. 栏目名称
     await updateSettingValueByKey('business_label', pack.settings.business_label)
+    labelApplied = true
 
     siteSettingsStore.updateSiteSettings({
       business_label: pack.settings.business_label
     })
     proxy?.$modal?.msgSuccess(`已应用「${pack.name}」模板包`)
   } catch (error: any) {
-    // 模板包涉及页面/导航/设置三处写入，跨接口无法真正回滚；失败时提示并重新拉取当前生效状态
+    // 模板包涉及页面/导航/设置三处写入：失败时按已成功步骤尽力回滚，再重新拉取当前生效状态
+    try {
+      if (labelApplied) {
+        await updateSettingValueByKey('business_label', originalSettings.value.business_label ?? '')
+      }
+      if (navApplied && navSnapshot) {
+        await Promise.all([
+          importNav('header', navSnapshot.header),
+          importNav('footer', navSnapshot.footer)
+        ])
+      }
+      if (homeApplied && homeRow) {
+        await updatePage({ ...homeRow } as any)
+      }
+    } catch {
+      // 回滚也失败时保留错误提示，并通过下面的 getAllSettings 展示当前真实状态
+    }
     proxy?.$modal?.msgError(error?.msg || error?.message || '应用模板包失败，请重试')
     await getAllSettings().catch(() => {})
   } finally {
@@ -1745,6 +1779,7 @@ async function saveAllSettings() {
     }
 
     const failed: string[] = []
+    let succeeded = 0
     for (const item of modified) {
       try {
         // 统计代码走独立权限接口，普通内容管理员的 zhi:setting:edit 不能写入可执行脚本
@@ -1754,6 +1789,8 @@ async function saveAllSettings() {
             : await updateSettingValueByKey(item.key, item.value)
         if (response?.code !== 200) {
           failed.push(item.key)
+        } else {
+          succeeded++
         }
       } catch {
         failed.push(item.key)
@@ -1761,6 +1798,10 @@ async function saveAllSettings() {
     }
 
     if (failed.length > 0) {
+      // 部分成功时服务端已经落库：重新拉取真实状态，避免界面仍显示旧值/误以为全部失败
+      if (succeeded > 0) {
+        await getAllSettings()
+      }
       throw new Error(`以下设置保存失败: ${failed.join(', ')}`)
     }
 

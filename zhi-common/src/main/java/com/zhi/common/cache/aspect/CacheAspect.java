@@ -13,6 +13,8 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 缓存切面处理器
@@ -206,20 +208,28 @@ public class CacheAspect
                 Object argValue = args[i];
 
                 // 替换 #p[i]
-                result = result.replace("#p" + i, keyFragment(argValue));
+                result = replacePlaceholder(result, "p" + i, keyFragment(argValue));
                 // 替换 #a[i] (Spring 也支持这种格式)
-                result = result.replace("#a" + i, keyFragment(argValue));
+                result = replacePlaceholder(result, "a" + i, keyFragment(argValue));
             }
 
             // 然后处理按参数名的引用 #paramName
             if (paramNames != null && paramNames.length > 0) {
-                for (int i = 0; i < paramNames.length; i++) {
-                    String paramName = paramNames[i];
-                    Object argValue = args[i];
-
+                // 长参数名优先，且只匹配完整标识符，避免 #article 误替换 #articleType 的前缀
+                Integer[] order = new Integer[paramNames.length];
+                for (int i = 0; i < order.length; i++) {
+                    order[i] = i;
+                }
+                java.util.Arrays.sort(order, (a, b) -> Integer.compare(
+                    paramNames[b].length(), paramNames[a].length()));
+                for (int idx : order) {
+                    String paramName = paramNames[idx];
+                    if (idx >= args.length) {
+                        continue;
+                    }
+                    Object argValue = args[idx];
                     log.debug("resolveSpEL: 处理参数名 = {}, 值 = {}", paramName, argValue);
-                    
-                    result = result.replace("#" + paramName, keyFragment(argValue));
+                    result = replacePlaceholder(result, paramName, keyFragment(argValue));
                 }
             }
 
@@ -230,5 +240,11 @@ public class CacheAspect
             log.debug("resolveSpEL: 普通字符串，直接返回 = {}", expression);
             return expression;
         }
+    }
+
+    /** 按完整占位符替换：#name 不匹配 #nameLonger；替换值中的 $ / \\ 按字面量处理 */
+    private String replacePlaceholder(String expression, String token, String value) {
+        String regex = "#" + Pattern.quote(token) + "(?![A-Za-z0-9_])";
+        return Pattern.compile(regex).matcher(expression).replaceAll(Matcher.quoteReplacement(value));
     }
 }
