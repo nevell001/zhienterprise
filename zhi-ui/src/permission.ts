@@ -14,6 +14,7 @@ NProgress.configure({ showSpinner: false })
 // 站点前台一律使用短路径（不带 /blog 前缀），与路由表 router/site.ts 保持一致
 const whiteList = [
   '/login',
+  '/force-password',
   '/register',
   '/forgot-password',
   '/index',
@@ -91,6 +92,21 @@ router.beforeEach(
             clearAuthHint()
           }
 
+          // 默认口令强制改密：未完成改密前不允许进入其它页面（后端同样拦截管理接口）
+          if (to.path === '/force-password') {
+            if (!userStore.name) {
+              next({ path: '/login', query: { redirect: '/force-password' }, replace: true })
+              return
+            }
+            if (!userStore.mustChangePassword) {
+              next({ path: '/', replace: true })
+              return
+            }
+          } else if (userStore.mustChangePassword) {
+            next({ path: '/force-password', replace: true })
+            return
+          }
+
           // 如果后台路由还没生成，则预生成
           const hasGeneratedRoutes = permissionStore.routesGenerated
           if (!hasGeneratedRoutes && userStore.roles.length > 0) {
@@ -154,6 +170,10 @@ router.beforeEach(
             next()
           } else {
             // token 有效，已获取到用户信息，重定向到首页或 redirect 参数指定的页面
+            if (userStore.mustChangePassword) {
+              next({ path: '/force-password', replace: true })
+              return
+            }
             const redirect = to.query.redirect as string
             if (redirect && redirect !== '/login' && redirect !== '/' && redirect !== '/index') {
               next({ path: redirect, replace: true })
@@ -167,12 +187,23 @@ router.beforeEach(
           const hasUserInfo = userStore.roles.length > 0
           const hasGeneratedRoutes = permissionStore.routesGenerated
 
+          if (userStore.mustChangePassword) {
+            next({ path: '/force-password', replace: true })
+            NProgress.done()
+            return
+          }
+
           if (!hasUserInfo || !hasGeneratedRoutes) {
             // 判断当前用户信息和后台动态菜单是否已初始化
             try {
               if (!hasUserInfo) {
                 permissionStore.routesGenerated = false
                 await userStore.getInfo()
+              }
+              if (userStore.mustChangePassword) {
+                next({ path: '/force-password', replace: true })
+                NProgress.done()
+                return
               }
               // 生成可访问的路由表
               const accessRoutes = await permissionStore.generateRoutes()
@@ -231,6 +262,11 @@ router.beforeEach(
         // 不要按「需要登录」处理 —— 那会把普通访客骗到登录页
         if (to.matched.length === 0 && to.path !== '/404') {
           next({ path: '/404', replace: true })
+          NProgress.done()
+          return
+        }
+        if (to.path === '/force-password') {
+          next(`/login?redirect=${to.fullPath}`)
           NProgress.done()
           return
         }

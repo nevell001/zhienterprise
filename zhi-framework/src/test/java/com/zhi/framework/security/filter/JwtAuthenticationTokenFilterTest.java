@@ -110,6 +110,35 @@ class JwtAuthenticationTokenFilterTest
     }
 
     @Test
+    void defaultPasswordSessionIsBlockedFromAdminApisUntilChanged() throws Exception
+    {
+        LoginUser loginUser = session("admin");
+        loginUser.setMustChangePassword(true);
+        when(tokenService.getLoginUser(any())).thenReturn(loginUser);
+        request.setMethod("GET");
+        request.setRequestURI("/system/user/list");
+
+        doFilter();
+
+        verify(chain, never()).doFilter(any(), any());
+        assertThat(response.getContentAsString()).contains("428").contains("默认密码");
+    }
+
+    @Test
+    void defaultPasswordSessionCanStillCallUpdatePassword() throws Exception
+    {
+        LoginUser loginUser = session("admin");
+        loginUser.setMustChangePassword(true);
+        when(tokenService.getLoginUser(any())).thenReturn(loginUser);
+        request.setMethod("PUT");
+        request.setRequestURI("/system/user/profile/updatePwd");
+
+        doFilter();
+
+        verify(chain).doFilter(request, response);
+    }
+
+    @Test
     void alreadyAuthenticatedRequestIsNotOverwrittenNorRefreshed() throws Exception
     {
         SecurityContextHolder.getContext().setAuthentication(

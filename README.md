@@ -21,7 +21,7 @@
 | 管理后台 | http://localhost:3000/admin |
 | API 文档 | http://localhost:8080/swagger-ui.html |
 
-默认账号 `admin`，默认密码 `admin123` —— ⚠️ **公网部署前必须修改**（RuoYi 知名默认口令，哈希见 `sql/00_init_database.sql`）：
+默认账号 `admin`，默认密码 `admin123` —— 使用该口令登录后，系统会强制跳转到改密页，未改密前无法访问管理接口；⚠️ **公网部署前也请直接修改**（RuoYi 知名默认口令，哈希见 `sql/00_init_database.sql`）：
 
 ```sql
 UPDATE sys_user SET password = '<你的 bcrypt 哈希>' WHERE user_name = 'admin';

@@ -8,15 +8,15 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| 后端 `mvn test` | **1534 tests，0 failures / 0 errors / 0 skipped** |
-| 前端 `npm run test` | **231 文件 / 2035 tests 全过** |
+| 后端 `mvn test` | **1538 tests，0 failures / 0 errors / 0 skipped** |
+| 前端 `npm run test` | **231 文件 / 2038 tests 全过** |
 | 前端 `npm run typecheck` | 通过 |
 | 前端 `npm run lint:check` | 通过（仅 1 个不影响退出码的 warning） |
 | 前端 `npm run build:prod` | 成功 |
 | 后端 `mvn checkstyle:check` | 通过 |
 | `git diff --check` | 通过 |
 
-> 相比修复前：后端 +43 条测试，前端 +15 条测试；均为本次回归新增。
+> 相比修复前：后端 +47 条测试，前端 +18 条测试；均为本次回归新增。
 
 ## 二、第一波：高优先级（全部完成）
 
@@ -112,7 +112,7 @@
 
 ### 仍未处理（剩余）
 
-- 产品/数据决策：管理员默认口令 `admin/admin123` 的首次登录强制改密（README 已警示部署后立即修改）；表 collation 混用。
+- 产品/数据决策：表 collation 混用。
 - 旧低危：开发态 `/system/article` XSS 豁免（生产 profile 已被 `/api/**,/index` 覆盖）、SiteLayout 静默默认值、旧 `SiteCacheManager` 死代码清理、19 条冗余权限串。
 - 性能低项：Druid 连接池参数与线程数匹配、修订历史时长/体积保留策略、定时任务可观测指标。
 
@@ -142,3 +142,13 @@
 - **重置密码与注册开关**：明确找回密码面向存量账号，关闭注册不应导致存量用户无法找回密码；在 `AuthController.resetPassword` 补充说明注释，行为保持不变。
 - **预览返回文案**：`ArticlePreviewBanner` 由「返回编辑」改为准确的「返回管理列表」（当前返回目标仍是管理列表）。
 - **再次验证**：自定义库名全新执行 + 重复执行 `sql/00_init_database.sql` 均 exit 0；50 张表、slug 唯一索引存在；zhiqi 默认口令账号停用；临时容器已清理。
+
+
+## 十、管理员默认口令首次登录强制改密（2026-12-28 续六）
+
+- **后端会话标记**：`LoginUser` 新增 `mustChangePassword`；`SysLoginService.login()` 在验密成功后检查口令是否为公开默认口令 `admin123`（不保存明文，只存布尔标记进 Redis 会话）。`TokenService` 新增按 JWT 读取缓存会话的方法；`/auth/login` 与 `/auth/user/info` 均返回 `mustChangePassword`。
+- **服务端强制拦截**：`JwtAuthenticationTokenFilter` 对 `mustChangePassword=true` 的会话只放行 `PUT /system/user/profile/updatePwd` 与前台公开接口（`/api/**`、`/common/site/**`、`/auth/**` 等），`/system/**`、`/monitor/**`、`/tool/**`、`/manage/**`、`/common/**`（非公开）统一返回 `code=428`，不能只靠前端绕过。改密成功后 `updatePwd` 已使该用户全部会话失效，必须用新密码重新登录。
+- **前端拦截与改密页**：新增 `/force-password` 页面（`ForcePasswordChange.vue`），路由守卫在任意页面检测到 `mustChangePassword` 时重定向到改密页；改密页校验旧密码、新密码强度与确认密码，成功后清理本地登录态回登录页。nginx SPA 白名单同步加入 `/force-password`。
+- **测试**：新增 `SysLoginServiceDefaultPasswordTest`、`JwtAuthenticationTokenFilterTest` 强制拦截/放行用例、`UnifiedAuthControllerTest` 登录响应标记用例；前端新增 user store 与路由守卫强制跳转测试。README 同步说明首次登录强制改密。
+- **验证**：后端 1538 tests、前端 231 文件 / 2038 tests；typecheck、lint、format、build、checkstyle、`git diff --check` 全部通过。
+- **说明**：升级前已登录的存量会话不会回溯标记，管理员需重新登录一次才会触发强制改密；默认口令仍保留在初始化种子中用于首次登录，登录后只能改密，不能访问管理接口。

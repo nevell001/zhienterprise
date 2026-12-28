@@ -27,6 +27,11 @@ const routes: ExtendedRouteRecordRaw[] = [
     component: () => import('@/views/UnifiedLogin.vue')
   },
   {
+    path: '/force-password',
+    component: () => import('@/views/ForcePasswordChange.vue'),
+    meta: { title: '修改初始密码' }
+  },
+  {
     path: '/index',
     redirect: '/'
   },

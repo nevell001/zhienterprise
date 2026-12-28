@@ -37,6 +37,9 @@ import com.zhi.system.service.ISysUserService;
 @Component
 public class SysLoginService
 {
+    /** 初始管理员/演示账号的公开默认口令；登录后必须强制修改 */
+    private static final String DEFAULT_ADMIN_PASSWORD = "admin123";
+
     @Autowired
     private TokenService tokenService;
 
@@ -110,6 +113,8 @@ public class SysLoginService
         }
         AsyncManager.me().execute(AsyncFactory.recordLogininfor(username, Constants.LOGIN_SUCCESS, MessageUtils.message("user.login.success")));
         LoginUser loginUser = (LoginUser) authentication.getPrincipal();
+        // 仍在使用公开默认口令的账号首次登录必须改密（标记随登录会话存 Redis）
+        loginUser.setMustChangePassword(DEFAULT_ADMIN_PASSWORD.equals(password));
         recordLoginInfo(loginUser.getUserId());
         // 生成token（记住我使用更长的过期时间）
         return tokenService.createToken(loginUser, Boolean.TRUE.equals(rememberMe));

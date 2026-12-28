@@ -64,6 +64,14 @@ describe('User Store 测试', () => {
   })
 
   describe('login action', () => {
+    it('应该把登录响应的 mustChangePassword 写入状态', async () => {
+      mockUnifiedLogin.mockResolvedValue({ code: 200, data: { mustChangePassword: true } })
+
+      await userStore.login({ username: 'admin', password: 'admin123' })
+
+      expect(userStore.mustChangePassword).toBe(true)
+    })
+
     it('应该成功登录并设置 token', async () => {
       const userInfo = {
         username: 'admin',

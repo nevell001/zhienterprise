@@ -69,7 +69,14 @@ public class TokenService
     public LoginUser getLoginUser(HttpServletRequest request)
     {
         // 获取请求携带的令牌
-        String token = getToken(request);
+        return getLoginUserByToken(getToken(request));
+    }
+
+    /**
+     * 按 JWT 令牌解析缓存中的登录用户（登录响应需要回传 mustChangePassword 等会话标记）
+     */
+    public LoginUser getLoginUserByToken(String token)
+    {
         if (StringUtils.isNotEmpty(token))
         {
             try

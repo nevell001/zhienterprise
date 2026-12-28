@@ -9,6 +9,7 @@ import com.zhi.common.enums.LimitType;
 import com.zhi.common.utils.StringUtils;
 import com.zhi.framework.web.service.SysLoginService;
 import com.zhi.framework.web.service.AuthCookieService;
+import com.zhi.framework.web.service.TokenService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.http.HttpServletRequest;
@@ -33,6 +34,9 @@ public class UnifiedAuthController extends BaseController
 
     @Autowired
     private AuthCookieService authCookieService;
+
+    @Autowired
+    private TokenService tokenService;
 
     /**
      * 统一登录接口
@@ -64,6 +68,10 @@ public class UnifiedAuthController extends BaseController
             // 返回token，前端根据获取的用户信息判断用户类型
             Map<String, Object> result = new HashMap<>();
             result.put("token", token);
+            com.zhi.common.core.domain.model.LoginUser loginUser =
+                tokenService.getLoginUserByToken(token);
+            result.put("mustChangePassword",
+                loginUser != null && loginUser.isMustChangePassword());
 
             return AjaxResult.success("登录成功", result);
         }
@@ -112,6 +120,7 @@ public class UnifiedAuthController extends BaseController
             result.put("avatar", user.getAvatar());
             result.put("email", user.getEmail());
             result.put("userType", user.getUserType());
+            result.put("mustChangePassword", loginUser.isMustChangePassword());
 
             logger.info("📊 返回用户信息 - userType: {}", result.get("userType"));
             return AjaxResult.success(result);

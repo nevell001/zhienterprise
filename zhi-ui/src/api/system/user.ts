@@ -127,3 +127,14 @@ export function deptTreeSelect(): Promise<any> {
     method: 'get'
   })
 }
+
+/**
+ * 修改当前登录用户密码（默认口令首次登录强制改密也走此接口）
+ */
+export function updateProfilePassword(oldPassword: string, newPassword: string): Promise<any> {
+  return request({
+    url: '/system/user/profile/updatePwd',
+    method: 'put',
+    data: { oldPassword, newPassword }
+  })
+}

@@ -192,4 +192,35 @@ describe('登录页路由守卫（行为）', () => {
     // token 字段只作登录态标记，真实 JWT 在 HttpOnly Cookie 中
     expect(userStore.token).toBe('cookie-session')
   })
+
+  it('默认口令会话访问其它页面会被重定向到强制改密页', async () => {
+    authToken.value = 'valid-token'
+    const userStore = useUserStore()
+    vi.spyOn(userStore, 'getInfo').mockImplementation(async () => {
+      userStore.name = 'admin'
+      userStore.roles = ['admin']
+      userStore.mustChangePassword = true
+      return { code: 200 }
+    })
+    usePermissionStore().routesGenerated = true
+
+    await router.push({ path: '/news', query: { case: 'force-redirect' } })
+
+    expect(router.currentRoute.value.path).toBe('/force-password')
+  })
+
+  it('默认口令会话可以停留在强制改密页', async () => {
+    authToken.value = 'valid-token'
+    const userStore = useUserStore()
+    vi.spyOn(userStore, 'getInfo').mockImplementation(async () => {
+      userStore.name = 'admin'
+      userStore.roles = ['admin']
+      userStore.mustChangePassword = true
+      return { code: 200 }
+    })
+
+    await router.push({ path: '/force-password', query: { case: 'force-page' } })
+
+    expect(router.currentRoute.value.path).toBe('/force-password')
+  })
 })

@@ -73,6 +73,12 @@ public class LoginUser implements UserDetails
      */
     private SysUser user;
 
+    /**
+     * 是否必须先修改默认口令：登录时口令仍是公开默认口令（admin123）则为 true。
+     * 仅用于强制改密拦截，不保存明文口令。
+     */
+    private boolean mustChangePassword;
+
     public LoginUser()
     {
     }
@@ -258,6 +264,16 @@ public class LoginUser implements UserDetails
     public void setUser(SysUser user)
     {
         this.user = user;
+    }
+
+    public boolean isMustChangePassword()
+    {
+        return mustChangePassword;
+    }
+
+    public void setMustChangePassword(boolean mustChangePassword)
+    {
+        this.mustChangePassword = mustChangePassword;
     }
 
     @Override

@@ -21,6 +21,7 @@ interface UserState {
   roles: string[]
   permissions: string[]
   userType: string
+  mustChangePassword: boolean
 }
 
 export const useUserStore = defineStore('user', {
@@ -33,7 +34,8 @@ export const useUserStore = defineStore('user', {
     avatar: '',
     roles: [],
     permissions: [],
-    userType: ''
+    userType: '',
+    mustChangePassword: false
   }),
 
   actions: {
@@ -49,6 +51,7 @@ export const useUserStore = defineStore('user', {
       }
       // 登录成功后服务端通过 Set-Cookie 下发 HttpOnly JWT；响应体里的 token 仅供 API 客户端兼容
       this.token = 'cookie-session'
+      this.mustChangePassword = Boolean(res?.data?.mustChangePassword)
     },
 
     /**
@@ -84,6 +87,7 @@ export const useUserStore = defineStore('user', {
       // 如果都没有，默认为 '01'（普通用户）而非 '00'（管理员）
       const rawUserType = data.userType ?? user.userType
       this.userType = rawUserType != null ? String(rawUserType) : '01'
+      this.mustChangePassword = Boolean(data.mustChangePassword)
 
       this.token = 'cookie-session'
       return res
@@ -96,16 +100,27 @@ export const useUserStore = defineStore('user', {
       return new Promise((resolve, reject) => {
         logout()
           .then(() => {
-            this.token = ''
-            this.roles = []
-            this.permissions = []
-            clearAuthHint()
+            this.clearAuthState()
             resolve()
           })
           .catch(error => {
             reject(error)
           })
       })
+    },
+
+    /** 清空本地登录态与登录提示（服务端 HttpOnly Cookie 在改密后已随会话一起失效） */
+    clearAuthState(): void {
+      this.token = ''
+      this.userId = undefined
+      this.name = ''
+      this.nickName = ''
+      this.avatar = ''
+      this.roles = []
+      this.permissions = []
+      this.userType = ''
+      this.mustChangePassword = false
+      clearAuthHint()
     }
   }
 })
