@@ -37,10 +37,16 @@
 - 文档：`docs/VERSION_MANAGEMENT.md`。
 - 测试：`zhi-ui/src/release-assets.test.ts` 新增 CI 门禁一致性断言（Compose 校验、Gitee 脚本校验、发行版版本守卫）。
 
-## 四、当前残余
+## 四、当前残余（随 §五更新）
 
-- **未在远端真实运行流水线**：本轮只做了本地等价校验；Gitee Go 构建镜像是否具备/需要 Docker、以及 Gitee 变量解析细节需首次真实 tag 运行确认。
-- **Gitee 侧仍不跑依赖审计与 Compose 校验**：依赖审计因 npmmirror 不支持审计端点而保留在 GitHub 侧；Gitee 侧 Compose 校验依赖构建镜像是否提供 Docker，本轮未强加。
-- **Gitee 发布元数据仍手工维护**：已加 fail-fast 守卫；未来可评估用流水线变量或脚本进一步自动化，但当前未在 Gitee Go 实机验证动态变量，故不贸然改动。
-- **带 dev 依赖的完整 `npm audit` 仍有告警**（含 Vite 等构建/测试工具链）；CI 的 prod-only 门禁不受影响。
-- **deploy job 仍是注释骨架**：GitHub/Gitee 的自动部署脚本尚未启用；启用前需按 release 产物布局重写并验证。
+- **Gitee Go 尚未实际运行**：本机无 Gitee 登录态/凭据，无法触发并观察流水线；Gitee 侧 npmjs 审计端点可达性、`check:compose`、Release 守卫及 `deploy@agent` 需首次真实运行确认。
+- **Gitee 发布元数据仍手工维护**：已加 fail-fast 守卫；未来可评估用流水线变量或脚本进一步自动化，但未在 Gitee Go 实机验证动态变量，故不贸然改动。
+- **完整 `npm audit` 仍有 4 个中危**：剩余为 `@vue/test-utils` 间接引入的 `js-beautify`/`editorconfig`/`minimatch` 开发测试链，无安全升级路径；产线依赖审计仍为 0 漏洞，CI 的 prod-only 门禁不受影响。
+- **自动部署尚未真实执行**：GitHub/Gitee 部署 job 与 `deploy-release.sh` 已实现并通过本机脚本测试，但未配置服务器与 SSH/主机组凭据，未做真实发版部署。
+
+## 五、残余项闭环本轮更新（2026-12-28 续）
+
+- **Gitee CI 对齐**：四个 Gitee 流水线均补 `npm run audit`（显式指向 npmjs）与 `npm run check:compose`。新增 `zhi-ui/scripts/check-compose.mjs` 做 Compose YAML/服务结构静态校验，不依赖 Docker；GitHub 侧继续执行 `docker compose config -q` 完整语义校验。两个平台的 README 同步更新差异说明。
+- **自动部署**：新增 `scripts/deploy-release.sh`（校验 release 三个产物、备份、原子替换 jar/frontend/sql、调用发布包内 `upgrade.sh`、健康检查、更新 scripts；不覆盖 nginx/compose）。GitHub `release.yml` 新增由 `vars.DEPLOY_ENABLED == 'true'` 控制的 `deploy` job（`appleboy/scp-action@v1.0.0` + `appleboy/ssh-action@v1.2.5`）；Gitee `ReleasePipeline.yml` 新增手动 `deploy` 阶段（`deploy@agent`，`hostGroupID` 为占位）。部署入口默认不启用，需要服务器与凭据。
+- **依赖审计**：开发依赖升级后完整 `npm audit` 剩 4 个中危（0 高/0 严重），产线依赖仍为 0；jsdom 27 兼容问题修复并重新跑全量前端。
+- **全量验证**：`mvn -B clean verify` 通过（1558 tests、Checkstyle 0 violations）；前端 `npm ci`、audit、`check:compose`、lint、format、typecheck、`test:coverage`（234 文件 / 2070 tests）、build 全部通过；四份 Compose `docker compose config -q`、`bash -n scripts/*.sh`、全部 YAML 解析通过；`release-assets.test.ts` 27 条通过（含部署脚本成功/失败路径与部署 job 契约）。

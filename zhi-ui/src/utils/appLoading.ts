@@ -62,11 +62,11 @@ export function renderStartupError(error: unknown, doc: Document = document): vo
   const panel = doc.createElement('div')
   panel.className = 'app-startup-error'
   panel.style.cssText =
-    `min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:${palette.pageBg};color:${palette.pageText};` +
+    `min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background-color:${palette.pageBg};color:${palette.pageText};` +
     'font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;'
 
   const card = doc.createElement('div')
-  card.style.cssText = `max-width:560px;width:100%;padding:24px;border:1px solid ${palette.cardBorder};border-radius:8px;background:${palette.cardBg};box-shadow:0 10px 24px ${palette.cardShadow};`
+  card.style.cssText = `max-width:560px;width:100%;padding:24px;border:1px solid ${palette.cardBorder};border-radius:8px;background-color:${palette.cardBg};box-shadow:0 10px 24px ${palette.cardShadow};`
 
   const title = doc.createElement('h1')
   title.style.cssText = 'margin:0 0 12px;font-size:20px;line-height:1.4;'
@@ -78,7 +78,7 @@ export function renderStartupError(error: unknown, doc: Document = document): vo
     '前端运行时遇到错误，页面没有正常挂载。请把下面的错误信息发给开发者定位。'
 
   const detail = doc.createElement('pre')
-  detail.style.cssText = `margin:0;white-space:pre-wrap;word-break:break-word;font-size:13px;line-height:1.6;color:${palette.detailText};background:${palette.detailBg};border-radius:6px;padding:12px;`
+  detail.style.cssText = `margin:0;white-space:pre-wrap;word-break:break-word;font-size:13px;line-height:1.6;color:${palette.detailText};background-color:${palette.detailBg};border-radius:6px;padding:12px;`
   detail.textContent = detailText
 
   card.append(title, description, detail)

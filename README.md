@@ -21,11 +21,7 @@
 | 管理后台 | http://localhost:3000/admin |
 | API 文档 | http://localhost:8080/swagger-ui.html |
 
-默认账号 `admin`，默认密码 `admin123` —— 使用该口令登录后，系统会强制跳转到改密页，未改密前无法访问管理接口；⚠️ **公网部署前也请直接修改**（RuoYi 知名默认口令，哈希见 `sql/00_init_database.sql`）：
-
-```sql
-UPDATE sys_user SET password = '<你的 bcrypt 哈希>' WHERE user_name = 'admin';
-```
+管理员账号为 `admin`，**不再内置默认口令**。首次部署前在 `.env` 中设置 `INIT_ADMIN_PASSWORD`（8–20 位，同时包含字母和数字，不能是公开弱口令），首次启动时系统会用它初始化管理员口令；初始化成功后请从部署环境中移除该变量。未设置时前台仍可访问，但管理员无法登录。已有管理员口令的数据库不受影响；仍在使用旧版公开默认口令的存量账号，登录后会被强制改密。
 
 ## 快速开始
 
@@ -34,6 +30,7 @@ UPDATE sys_user SET password = '<你的 bcrypt 哈希>' WHERE user_name = 'admin
 ```bash
 # Docker（推荐）
 cp .env.example .env
+# 首次启动前在 .env 中设置 INIT_ADMIN_PASSWORD（以及数据库、Redis 密码）
 docker compose -f docker-compose.dev.yml up -d --build
 
 # 手动启动
@@ -42,7 +39,7 @@ mvn clean install -DskipTests && mvn -pl zhi-admin spring-boot:run
 cd zhi-ui && npm install && npm run dev
 ```
 
-> 项目没有默认 `docker-compose.yml`，必须指定 dev / prod / release（release 为免源码构建的发行版部署，见 [docs/DEPLOYMENT_RELEASE.md](docs/DEPLOYMENT_RELEASE.md)）；公共基础设施（mysql / redis / 监控 / 数据卷 / 网络）在 [docker-compose.base.yml](docker-compose.base.yml)，三套编排通过 `extends` 继承。3306 端口被占用时可改映射并在 `.env` 设 `DB_PORT`。
+> 项目没有默认 `docker-compose.yml`，必须指定 dev / prod / release（release 为免源码构建的发行版部署，见 [docs/DEPLOYMENT_RELEASE.md](docs/DEPLOYMENT_RELEASE.md)）；公共基础设施（mysql / redis / 数据卷 / 网络）在 [docker-compose.base.yml](docker-compose.base.yml)，三套编排通过 `extends` 继承。3306 端口被占用时可改映射并在 `.env` 设 `DB_PORT`。
 
 ## 升级已有数据库
 
@@ -53,7 +50,7 @@ mysql -u root -p zhienterprise < sql/00_init_database.sql
 redis-cli -a "$REDIS_PASSWORD" DEL zhi:settings:all   # 或后台保存一次设置以清缓存
 ```
 
-- **v1.1.0 无表/列变更**，仅新增设置种子 `site_logo`、`site_banner`、`contact_form_enabled`（默认 `true`），并把 `comment_enabled` 新库默认值改为 `false`
+- **以 `sql/00_init_database.sql` 为唯一结构来源**：本版本包含修订历史 `tag_ids`、邮件日志 `claim_time` 等迁移列；升级请重跑脚本。后端启动时会自检核心表与迁移列，缺项会列出并阻止启动。
 - `INSERT IGNORE` **不会覆盖存量值**；存量库如需按企业官网默认关闭评论，手动执行：
   `UPDATE zhi_setting SET config_value='false' WHERE config_key='comment_enabled';`
 - 已下线功能的旧设置行与 `zhi_bookmark` 表保留无害，无需清理；Logo/Banner 历史绝对地址无需迁移（前端自动收敛）

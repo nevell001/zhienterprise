@@ -1070,7 +1070,7 @@ public class ArticleServiceImpl implements IArticleService
      * @return 博客文章集合
      */
     @Override
-    @SiteCacheable(key = "sitecache:hot:#article.hashCode()", ttl = 60, timeUnit = TimeUnit.MINUTES)
+    @SiteCacheable(key = "sitecache:hot:#article", ttl = 60, timeUnit = TimeUnit.MINUTES)
     public List<Article> selectArticleListWithCache(Article article)
     {
         return selectArticleList(article);

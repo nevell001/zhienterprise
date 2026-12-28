@@ -308,6 +308,7 @@ const applyCustomJs = () => {
   customJsCleanup?.()
   customJsCleanup = null
   if (
+    typeof window === 'undefined' ||
     route.meta.preview === true ||
     new URLSearchParams(window.location.search).has('preview_template')
   )

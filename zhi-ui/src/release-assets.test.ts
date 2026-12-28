@@ -25,7 +25,7 @@ const ROOT = resolve(process.cwd(), '..')
 const read = (path: string) => readFileSync(resolve(ROOT, path), 'utf-8')
 
 const RELEASE_WORKFLOWS = ['.github/workflows/release.yml', '.workflow/ReleasePipeline.yml']
-const SCRIPTS = ['common.sh', 'backup.sh', 'restore.sh', 'upgrade.sh']
+const SCRIPTS = ['common.sh', 'backup.sh', 'restore.sh', 'upgrade.sh', 'deploy-release.sh']
 
 /**
  * 用假 docker 跑真实脚本：验证产物/恢复/升级顺序，而不是只 grep 脚本文本。
@@ -138,12 +138,41 @@ describe('CI 门禁一致性', () => {
     expect(read(file)).toContain('bash -n "$f"')
   })
 
+  it.each([
+    '.workflow/BranchPipeline.yml',
+    '.workflow/PRPipeline.yml',
+    '.workflow/MasterPipeline.yml',
+    '.workflow/ReleasePipeline.yml'
+  ])('%s 执行依赖审计与 Compose 静态校验', file => {
+    const source = read(file)
+
+    expect(source).toContain('npm run audit')
+    expect(source).toContain('npm run check:compose')
+  })
+
   it('Gitee 发布前校验写死的发行版元数据与触发 tag 一致', () => {
     const source = read('.workflow/ReleasePipeline.yml')
 
     expect(source).toContain('RELEASE_TAG=$(sed -n')
     expect(source).toContain('[ "$RELEASE_TAG" = "v$TAG_VERSION" ]')
     expect(source).toContain('releaseName=$RELEASE_NAME')
+  })
+
+  it('GitHub Release 提供由 DEPLOY_ENABLED 控制的部署 job', () => {
+    const source = read('.github/workflows/release.yml')
+
+    expect(source).toContain("vars.DEPLOY_ENABLED == 'true'")
+    expect(source).toContain('deploy-release.sh')
+    expect(source).toContain('needs: publish')
+  })
+
+  it('Gitee Release 提供手动触发的发布部署阶段', () => {
+    const source = read('.workflow/ReleasePipeline.yml')
+
+    expect(source).toContain('name: deploy')
+    expect(source).toContain('trigger: manual')
+    expect(source).toContain('deploy-release.sh')
+    expect(source).toContain('deploy@agent')
   })
 })
 
@@ -172,6 +201,103 @@ describe('备份 / 恢复 / 升级脚本的关键约定', () => {
 
     expect(initIndex).toBeGreaterThan(-1)
     expect(remainingIndex).toBeGreaterThan(initIndex)
+  })
+})
+
+describe('Release 产物自动部署脚本', () => {
+  function zipDir(source: string, target: string) {
+    execFileSync('zip', ['-qr', target, '.'], { cwd: source, stdio: 'pipe' })
+  }
+
+  function prepareIncoming(box: ReturnType<typeof sandbox>) {
+    const incoming = join(box.dir, 'incoming')
+    const boxTmp = join(box.dir, 'incoming-src')
+    mkdirSync(incoming, { recursive: true })
+    mkdirSync(join(boxTmp, 'jar', 'BOOT-INF/classes'), { recursive: true })
+    writeFileSync(join(boxTmp, 'jar', 'BOOT-INF/classes/application.yml'), 'new-port: 18080\n')
+    zipDir(join(boxTmp, 'jar'), join(incoming, 'zhi-admin.jar'))
+
+    mkdirSync(join(boxTmp, 'frontend'), { recursive: true })
+    writeFileSync(join(boxTmp, 'frontend/index.html'), 'new frontend')
+    zipDir(join(boxTmp, 'frontend'), join(incoming, 'frontend-dist.zip'))
+
+    mkdirSync(join(boxTmp, 'assets/sql'), { recursive: true })
+    mkdirSync(join(boxTmp, 'assets/scripts'), { recursive: true })
+    writeFileSync(join(boxTmp, 'assets/sql/00_init_database.sql'), '-- new schema\nSELECT 1;\n')
+    writeFileSync(join(boxTmp, 'assets/scripts/common.sh'), '# fake common\n')
+    writeFileSync(
+      join(boxTmp, 'assets/scripts/upgrade.sh'),
+      [
+        '#!/usr/bin/env bash',
+        'set -euo pipefail',
+        'printf "upgrade APP_DIR=%s SQL_DIR=%s COMPOSE_FILE=%s\\n" "$APP_DIR" "$SQL_DIR" "$COMPOSE_FILE" > "$APP_DIR/upgrade-called.txt"',
+        'docker compose -f "$COMPOSE_FILE" stop zhi-admin',
+        'docker compose -f "$COMPOSE_FILE" up -d zhi-admin',
+        ''
+      ].join('\n')
+    )
+    zipDir(join(boxTmp, 'assets'), join(incoming, 'deploy-assets.zip'))
+
+    mkdirSync(join(box.dir, 'deploy/frontend-dist'), { recursive: true })
+    writeFileSync(join(box.dir, 'deploy/frontend-dist/index.html'), 'old frontend')
+    writeFileSync(join(box.dir, 'deploy/zhi-admin.jar'), 'old jar')
+    return incoming
+  }
+
+  it('校验产物并原子替换前端、jar、SQL、脚本，再调用升级脚本', () => {
+    const box = sandbox()
+    const incoming = prepareIncoming(box)
+
+    const result = runScript('deploy-release.sh', [incoming, '--yes', '--no-backup'], box)
+
+    expect(result.status, result.stderr).toBe(0)
+    const marker = readFileSync(join(box.dir, 'upgrade-called.txt'), 'utf-8')
+    expect(marker).toContain(`APP_DIR=${box.dir}`)
+    expect(marker).toMatch(/SQL_DIR=\/.*\/sql/)
+    expect(marker).toContain(`COMPOSE_FILE=${box.dir}/docker-compose.release.yml`)
+    expect(readFileSync(join(box.dir, 'deploy/frontend-dist/index.html'), 'utf-8')).toBe(
+      'new frontend'
+    )
+    expect(readFileSync(join(box.dir, 'deploy/frontend-dist.prev/index.html'), 'utf-8')).toBe(
+      'old frontend'
+    )
+    expect(readFileSync(join(box.dir, 'deploy/sql/00_init_database.sql'), 'utf-8')).toContain(
+      'new schema'
+    )
+    expect(
+      execFileSync(
+        'unzip',
+        ['-p', join(box.dir, 'deploy/zhi-admin.jar'), 'BOOT-INF/classes/application.yml'],
+        {
+          encoding: 'utf-8'
+        }
+      )
+    ).toContain('new-port')
+    expect(readFileSync(join(box.dir, 'scripts/upgrade.sh'), 'utf-8')).toContain(
+      'upgrade-called.txt'
+    )
+    const calls = readFileSync(box.calls, 'utf-8')
+    expect(calls).toContain('compose')
+    expect(calls).toContain('stop zhi-admin')
+    expect(calls).toContain('up -d zhi-admin')
+  })
+
+  it('frontend-dist.zip 缺少 index.html 时在备份/替换前失败', () => {
+    const box = sandbox()
+    const incoming = prepareIncoming(box)
+    const badSource = join(box.dir, 'bad-frontend')
+    mkdirSync(join(badSource, 'assets'), { recursive: true })
+    writeFileSync(join(badSource, 'assets/app.js'), 'x')
+    const badZip = join(incoming, 'frontend-dist.zip')
+    rmSync(badZip)
+    zipDir(badSource, badZip)
+
+    const result = runScript('deploy-release.sh', [incoming, '--yes', '--no-backup'], box)
+
+    expect(result.status).not.toBe(0)
+    expect(result.stderr).toContain('缺少 index.html')
+    expect(readFileSync(join(box.dir, 'deploy/zhi-admin.jar'), 'utf-8')).toBe('old jar')
+    expect(existsSync(join(box.dir, 'upgrade-called.txt'))).toBe(false)
   })
 })
 

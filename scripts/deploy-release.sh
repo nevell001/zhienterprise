@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# 基于 Release 产物的部署：替换 jar/前端/sql/scripts，执行数据库升级并重启后端。
+#
+# 用法：
+#   scripts/deploy-release.sh <incoming-dir>             # 交互确认 + 自动备份
+#   scripts/deploy-release.sh <incoming-dir> --yes       # 跳过交互确认
+#   scripts/deploy-release.sh <incoming-dir> --yes --no-backup
+#
+# incoming-dir 需包含：zhi-admin.jar、frontend-dist.zip、deploy-assets.zip
+# 适用于 docs/DEPLOYMENT_RELEASE.md 的 release 布局：
+#   $APP_DIR/deploy/{zhi-admin.jar,frontend-dist,sql,nginx*.conf}
+#   $APP_DIR/{.env,docker-compose.release.yml,docker-compose.base.yml,scripts,uploadPath}
+#
+# 不更新 nginx/compose 配置（这些可能被服务器定制过，例如切换 HTTPS）；
+# 发布新配置时请按 docs/DEPLOYMENT_RELEASE.md 人工核对。数据库升级由新发布包中的
+# scripts/upgrade.sh 完成；失败时保留备份并按 docs/BACKUP_RESTORE.md 回滚。
+
+set -euo pipefail
+
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
+
+ASSUME_YES=0
+SKIP_BACKUP=0
+INCOMING=""
+
+usage() {
+  sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --yes|-y) ASSUME_YES=1 ;;
+    --no-backup) SKIP_BACKUP=1 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) die "未知参数：$1（--help 查看用法）" ;;
+    *)
+      [ -z "$INCOMING" ] || die "只能指定一个 incoming 目录"
+      INCOMING="$1"
+      ;;
+  esac
+  shift
+done
+
+[ -n "$INCOMING" ] || { usage; die "缺少 incoming 目录"; }
+case "$INCOMING" in
+  /*) ;;
+  *) INCOMING="$APP_DIR/$INCOMING" ;;
+esac
+[ -d "$INCOMING" ] || die "incoming 目录不存在：$INCOMING"
+
+for file in zhi-admin.jar frontend-dist.zip deploy-assets.zip; do
+  [ -s "$INCOMING/$file" ] || die "incoming 缺少或为空：$INCOMING/$file"
+done
+command -v unzip >/dev/null 2>&1 || die "需要 unzip"
+
+unzip -tq "$INCOMING/zhi-admin.jar" >/dev/null || die "zhi-admin.jar 不是有效的 jar"
+unzip -Z1 "$INCOMING/zhi-admin.jar" | grep -qx 'BOOT-INF/classes/application.yml' \
+  || die "zhi-admin.jar 缺少 Spring Boot 入口内容"
+unzip -tq "$INCOMING/frontend-dist.zip" >/dev/null || die "frontend-dist.zip 无效"
+unzip -Z1 "$INCOMING/frontend-dist.zip" | grep -qx 'index.html' \
+  || die "frontend-dist.zip 根目录缺少 index.html"
+unzip -tq "$INCOMING/deploy-assets.zip" >/dev/null || die "deploy-assets.zip 无效"
+
+load_db_settings
+resolve_compose
+require_mysql_running
+
+if [ "$ASSUME_YES" -ne 1 ]; then
+  echo "即将用 $INCOMING 中的产物部署到 $APP_DIR（compose: $(basename "$COMPOSE_FILE")）。"
+  echo "会替换 deploy/zhi-admin.jar、deploy/frontend-dist、deploy/sql 与 scripts，并执行数据库升级。"
+  read -r -p "输入数据库名 $DB_NAME 确认，其它任意输入取消：" answer
+  [ "$answer" = "$DB_NAME" ] || die "已取消部署"
+fi
+
+if [ "$SKIP_BACKUP" -eq 0 ]; then
+  log "部署前安全备份 ..."
+  "$SCRIPT_DIR/backup.sh"
+fi
+
+STAGE="$(mktemp -d "${TMPDIR:-/tmp}/zhienterprise-deploy.XXXXXX")"
+cleanup() {
+  rm -rf "$STAGE"
+}
+trap cleanup EXIT
+
+unzip -q "$INCOMING/deploy-assets.zip" -d "$STAGE"
+[ -f "$STAGE/sql/00_init_database.sql" ] || die "deploy-assets.zip 缺少 sql/00_init_database.sql"
+[ -f "$STAGE/scripts/upgrade.sh" ] || die "deploy-assets.zip 缺少 scripts/upgrade.sh"
+[ -f "$STAGE/scripts/common.sh" ] || die "deploy-assets.zip 缺少 scripts/common.sh"
+
+mkdir -p "$APP_DIR/deploy" "$APP_DIR/uploadPath" "$APP_DIR/scripts"
+
+# jar：先写临时文件再原子替换，避免容器映射到半截文件
+cp "$INCOMING/zhi-admin.jar" "$APP_DIR/deploy/zhi-admin.jar.new"
+chmod 644 "$APP_DIR/deploy/zhi-admin.jar.new"
+mv -f "$APP_DIR/deploy/zhi-admin.jar.new" "$APP_DIR/deploy/zhi-admin.jar"
+
+# 前端：解压到同级新目录后切换，旧目录保留一份便于人工回滚
+rm -rf "$APP_DIR/deploy/frontend-dist.next" "$APP_DIR/deploy/frontend-dist.prev"
+mkdir -p "$APP_DIR/deploy/frontend-dist.next"
+unzip -q "$INCOMING/frontend-dist.zip" -d "$APP_DIR/deploy/frontend-dist.next"
+if [ -d "$APP_DIR/deploy/frontend-dist" ]; then
+  mv "$APP_DIR/deploy/frontend-dist" "$APP_DIR/deploy/frontend-dist.prev"
+fi
+mv "$APP_DIR/deploy/frontend-dist.next" "$APP_DIR/deploy/frontend-dist"
+
+# SQL：与发布指南一致，用新包完整覆盖 deploy/sql（不删除 99 补丁之外的文件）
+mkdir -p "$APP_DIR/deploy/sql"
+cp -a "$STAGE/sql/." "$APP_DIR/deploy/sql/"
+
+log "执行数据库升级并重启后端（使用新发布包中的 upgrade.sh）..."
+APP_DIR="$APP_DIR" SQL_DIR="$STAGE/sql" COMPOSE_FILE="$COMPOSE_FILE" \
+  bash "$STAGE/scripts/upgrade.sh" --yes --no-backup
+
+# 脚本也跟随发布更新；先把旧目录挪开，避免覆盖当前正在执行的脚本文件
+rm -rf "$APP_DIR/scripts.prev"
+if [ -d "$APP_DIR/scripts" ]; then
+  mv "$APP_DIR/scripts" "$APP_DIR/scripts.prev"
+fi
+cp -a "$STAGE/scripts" "$APP_DIR/scripts"
+
+log "部署完成：$INCOMING"
+log "提示：nginx/compose 配置未自动覆盖；如需更新请按 docs/DEPLOYMENT_RELEASE.md 人工核对"

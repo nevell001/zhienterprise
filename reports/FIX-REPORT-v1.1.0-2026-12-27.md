@@ -8,8 +8,9 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| 后端 `mvn test` | **1548 tests，0 failures / 0 errors / 0 skipped** |
-| 前端 `npm run test` | **234 文件 / 2061 tests 全过** |
+| 后端 `mvn test` | **1558 tests，0 failures / 0 errors / 0 skipped** |
+| 前端 `npm run test` | **234 文件 / 2070 tests 全过** |
+| 前端 `npm run audit` | 产线依赖 **0 漏洞**；完整审计剩 4 个中危（均为开发/测试链） |
 | 前端 `npm run typecheck` | 通过 |
 | 前端 `npm run lint:check` | 通过 |
 | 前端 `npm run build:prod` | 成功 |
@@ -218,16 +219,17 @@
 - **测试**：`article/index.test.ts` 增加布局契约，验证分类位于内容格式之前、必填标记存在、表单开启校验失败滚动；定向测试 8 条通过。
 - **验证**：后端 1548 tests、前端 233 文件 / 2054 tests 全部通过；typecheck、lint、format、build、checkstyle、`git diff --check` 均通过。
 
-## 十八、报告状态复核与当前残余风险（2026-12-28）
+## 十八、报告状态复核与当前残余风险（2026-12-28，随 §二十一更新）
 
-- **状态**：§二–§十七 记录的高、中、低优先级审查项均已修复，或已形成明确产品决策；§四、§六中的“仍未处理”是当时批次的快照，不是当前未关闭的修复项。
+- **状态**：§二–§十七 记录的高、中、低优先级审查项均已修复，或已形成明确产品决策；§四、§六中的“仍未处理”是当时批次的快照，不是当前未关闭的修复项。原列出的管理员固定口令种子、缺少启动期 schema 自检、缓存键 `.hashCode()` 残留均已在 §二十一关闭。
 - **严格口径下仍开放 / 已接受的风险**：
-  1. **管理员默认真实口令仍在 SQL 种子中**（`admin123` 的 BCrypt 哈希）：已通过“首次登录强制改密”缓解，但管理员首次登录前仍存在弱口令窗口；彻底消除需要移除种子口令并改为初始化口令注入或一次性随机口令。
-  2. **数据库迁移仍是手工步骤**：无版本化迁移工具或启动期 schema 校验，新旧版本切换前必须重跑 `sql/00_init_database.sql`；近期 `tag_ids` 缺失已实际暴露过该风险。
-  3. **安全策略取舍**：CSP 仍允许内联脚本（兼容 `custom_js`），文章接口 XSS 过滤依赖前端 DOMPurify；这是已确认的产品决策，不是遗漏修复。
-  4. **缓存键注解残留**：`CategoryServiceImpl`、`TagServiceImpl`、`ArticleServiceImpl` 的三个 `@SiteCacheable` key 仍带 `.hashCode()` 字面量；当前 `CacheAspect` 只做参数占位替换、不会执行该表达式，功能未发现异常，但属于待清理的代码气味。
-  5. **验证边界**：未做真实 SMTP 端到端发送和最终浏览器手工点击；默认关闭的评论/留言未做真实提交。运行时 API 验收、自动化测试与临时 MySQL 验证已完成。
-- **结论**：按审查报告范围，没有已知的、未关闭的功能/安全缺陷；但上述第 1、2 项是仍需管理注意力的开放风险，不能表述为“所有风险已彻底消除”。
+  1. **数据库迁移仍是手工步骤**：没有版本化迁移工具；但已新增启动期 schema 自检，缺少核心表或迁移列时会列出具体项并阻止启动，不再带病运行。升级前仍须备份并重跑 `sql/00_init_database.sql`。
+  2. **Gitee Go 未实际运行验证**：Gitee 流水线配置、脚本与静态校验已补齐，但当前环境没有 Gitee 登录态/凭据，无法触发并观察真实流水线；Gitee 侧依赖审计端点可达性、`check:compose`、Release 守卫与部署阶段仍需首次真实运行确认。
+  3. **自动部署未真实执行**：GitHub/Gitee 部署 job 与 `deploy-release.sh` 已实现并通过本机脚本测试，但未配置服务器与 SSH/主机组凭据，未做真实发版部署；Gitee `deploy@agent` 的制品包命名/解压格式也需实机确认。
+  4. **完整 npm audit 仍有 4 个中危**：均为 `@vue/test-utils → js-beautify → editorconfig/minimatch` 开发测试链，无安全升级路径；产线依赖审计为 0 漏洞，高危及严重已清零。
+  5. **安全策略取舍**：CSP 仍允许内联脚本（兼容 `custom_js`），文章接口 XSS 过滤依赖前端 DOMPurify；这是已确认的产品决策，不是遗漏修复。
+  6. **验证边界**：未做真实 SMTP 端到端发送和最终浏览器手工点击；默认关闭的评论/留言未做真实提交。运行时 API 验收、自动化测试与临时 MySQL 验证已完成。
+- **结论**：按审查报告范围，没有已知的、未关闭的功能/安全缺陷；但 Gitee 流水线/自动部署的真实执行与上述已接受风险仍需管理注意，不能表述为“所有风险已彻底消除”。
 
 ## 十九、CI/CD 阻断修复与发布守卫（2026-12-28 续十四）
 
@@ -243,3 +245,14 @@
 - **修复**：在 `theme-dark.css` 统一将深色主按钮禁用态文字改为与主按钮正常态一致的配对前景色 `--mo-on-primary`（深墨），覆盖 hover/focus/active 禁用态选择器；对文章发布页“添加标签”及其他深色主按钮禁用态同时生效。
 - **测试**：新增 `theme-dark.test.ts` 锁定禁用态前景色规则；定向样式测试 7 条通过。
 - **验证**：前端 234 文件 / 2061 tests 全部通过；typecheck、lint、format、build 通过。
+
+## 二十一、残余项全面闭环（2026-12-28 续十六）
+
+- **缓存键清理**：`CategoryServiceImpl`、`TagServiceImpl`、`ArticleServiceImpl` 的三处 `@SiteCacheable` key 去掉 `.hashCode()` 字面量，改为参数占位符；新增 `CacheKeyAnnotationContractTest` 锁定注解契约。定向测试 1 条通过。
+- **依赖升级与审计**：升级 `axios@1.23.0`、`dompurify@3.5.2`、`postcss-selector-parser@7.2.1`，并升级 Vite、jsdom、`@vue/test-utils`、`@typescript-eslint/*` 等开发依赖（含 overrides 收敛传递依赖）。完整 `npm audit` 由 24 项（2 critical / 5 high）降为 **4 moderate、0 high、0 critical**，剩余均为 `@vue/test-utils → js-beautify → editorconfig/minimatch` 测试工具链，无安全升级路径；`npm run audit --omit=dev` 为 **0 vulnerabilities**。修复 jsdom 27 的两处测试兼容问题（localStorage stub、启动错误屏内联样式 `background-color`），并补充 `SiteLayout` 无 window 时跳过自定义脚本注入的防护。
+- **启动期数据库自检**：新增 `DatabaseSchemaValidator`，读取 `zhi-admin/src/main/resources/db/required-schema.txt`，校验 **48 张核心表 + 28 个迁移列**；缺项时逐项列出 `table xxx` / `column table.column` 并抛异常阻止启动，不自动改库。专项单测 3 条通过。
+- **管理员初始口令改造**：`sql/00_init_database.sql` 的 `admin`/`zhiqi` 种子改为不可登录占位值 `!INIT_ADMIN_PASSWORD!`；新增 `AdminInitialPasswordInitializer`，仅当管理员仍为锁定占位时读取 `INIT_ADMIN_PASSWORD`，按 `PasswordPolicy` 校验后写入 BCrypt 哈希。未设置环境变量时记录错误且管理员无法登录（应用继续启动）；口令过弱则启动失败；已有真实管理员口令的库不受影响，旧默认口令登录后强制改密流程保留。同步更新 README、`.env.example`、部署文档；专项单测 6 条通过。
+- **真实启动验证**：在临时全新数据库上使用最新后端镜像启动——空 `INIT_ADMIN_PASSWORD` 时健康检查通过、自检日志显示 48 表/28 列、`admin` 登录被拒绝；设置合法 `INIT_ADMIN_PASSWORD` 后日志记录已初始化、数据库密码变为 BCrypt 哈希、`admin` 登录成功。验证中发现的构造器注入问题（多构造器缺 `@Autowired`）已修复并重新构建验证；临时容器与临时数据库已清理。
+- **Gitee CI 对齐**：四个 Gitee 流水线均增加 `npm run audit` 与 `npm run check:compose`；新增可移植的 Compose 静态校验脚本（YAML 可解析、services 非空、服务为对象），GitHub 侧仍保留 `docker compose config -q` 完整语义校验；更新 `.github/workflows/README.md` 与 `.workflow/README.md`。**真实 Gitee Go 运行仍因缺少登录态/凭据未完成**。
+- **自动部署**：新增 `scripts/deploy-release.sh`（校验三个 release 产物 → 备份 → 原子替换 jar/frontend/sql → 调用发布包内 `upgrade.sh` 升级并等待健康检查 → 更新 scripts；不覆盖 nginx/compose 配置）。GitHub `release.yml` 新增由 `DEPLOY_ENABLED` 控制的真实 `deploy` job；Gitee `ReleasePipeline.yml` 新增手动 `deploy` 阶段（需替换主机组 ID）；更新两份 README 与 `docs/DEPLOYMENT_RELEASE.md`。`release-assets.test.ts` 新增部署脚本成功/失败路径、CI 对齐与部署 job 契约测试。**真实部署需服务器与 SSH/主机组凭据，本轮未执行**。
+- **全量验证**：`mvn -B clean verify` 通过（1558 tests，0 失败；Checkstyle 0 violations；JaCoCo 门槛通过）；前端 `npm ci`、`npm run audit`、`npm run check:compose`、lint、format、typecheck、`npm run test:coverage`（234 文件 / 2070 tests，全部通过且无未处理错误）、`npm run build:prod` 全部通过；四份 Compose `docker compose config -q`、`bash -n scripts/*.sh`、全部 workflow/compose YAML 解析通过。详细 CI 结论见 [CI-CD-AUDIT-v1.1.0-2026-12-28.md](CI-CD-AUDIT-v1.1.0-2026-12-28.md)。

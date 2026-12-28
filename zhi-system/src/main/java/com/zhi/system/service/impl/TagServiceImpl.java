@@ -35,7 +35,7 @@ public class TagServiceImpl implements ITagService
      * @return 博客标签
      */
     @Override
-    @SiteCacheable(key = "sitecache:tag:list:#tag.hashCode()", ttl = 30, timeUnit = TimeUnit.MINUTES)
+    @SiteCacheable(key = "sitecache:tag:list:#tag", ttl = 30, timeUnit = TimeUnit.MINUTES)
     public List<Tag> selectTagList(Tag tag)
     {
         return tagMapper.selectTagList(tag);

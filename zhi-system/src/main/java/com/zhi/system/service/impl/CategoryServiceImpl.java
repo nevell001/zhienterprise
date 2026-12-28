@@ -57,7 +57,7 @@ public class CategoryServiceImpl implements ICategoryService
      * @return 文章分类
      */
     @Override
-    @SiteCacheable(key = "sitecache:category:list:#category.hashCode()", ttl = 30, timeUnit = TimeUnit.MINUTES)
+    @SiteCacheable(key = "sitecache:category:list:#category", ttl = 30, timeUnit = TimeUnit.MINUTES)
     public List<Category> selectCategoryList(Category category)
     {
         if (category.getDelFlag() == null) {

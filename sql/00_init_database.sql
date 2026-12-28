@@ -163,11 +163,14 @@ CREATE TABLE IF NOT EXISTS sys_user (
 ) ENGINE=INNODB AUTO_INCREMENT=100 COMMENT = '用户信息表';
 
 -- 初始化-用户信息表数据
-INSERT IGNORE INTO sys_user VALUES(1,  103, 'admin', '知企', '00', 'zhiqi@163.com', '15888888888', '1', '', '$2a$10$7JB720yubVSZvUI0rEqK/.VqGOZTH.ulu33dHOiBE8ByOhJIrdAu2', '0', '0', '127.0.0.1', NOW(), NOW(), 'admin', NOW(), '', NULL, '管理员');
-INSERT IGNORE INTO sys_user VALUES(2,  105, 'zhiqi', '知企', '00', 'zhiqi@qq.com',  '15666666666', '1', '', '$2a$10$7JB720yubVSZvUI0rEqK/.VqGOZTH.ulu33dHOiBE8ByOhJIrdAu2', '0', '0', '127.0.0.1', NOW(), NOW(), 'admin', NOW(), '', NULL, '测试员');
+-- 管理员初始口令不再使用任何公开默认值：占位值不是合法 BCrypt，无法登录；
+-- 首次启动由环境变量 INIT_ADMIN_PASSWORD 初始化（见 AdminInitialPasswordInitializer）。
+INSERT IGNORE INTO sys_user VALUES(1,  103, 'admin', '知企', '00', 'zhiqi@163.com', '15888888888', '1', '', '!INIT_ADMIN_PASSWORD!', '0', '0', '127.0.0.1', NOW(), NOW(), 'admin', NOW(), '', NULL, '管理员');
+INSERT IGNORE INTO sys_user VALUES(2,  105, 'zhiqi', '知企', '00', 'zhiqi@qq.com',  '15666666666', '1', '', '!INIT_ADMIN_PASSWORD!', '1', '0', '127.0.0.1', NOW(), NOW(), 'admin', NOW(), '', NULL, '测试员');
 
--- 演示/测试账号 zhiqi 与 admin 共用 README 公开的默认口令；仅在仍使用该默认口令时停用，
--- 已改密/已删除的库不受影响，重复执行幂等（需登录时由管理员改密后再启用）。
+-- 存量库兼容：历史版本中演示账号 zhiqi 曾与 admin 共用公开默认口令；仅在仍使用该
+-- 历史默认口令时停用，已改密/已删除的库不受影响，重复执行幂等（需登录时由管理员
+-- 改密后再启用）。新库种子已不再写入该口令，由管理员显式启用后再改密。
 UPDATE sys_user SET status = '1'
 WHERE user_id = 2 AND user_name = 'zhiqi'
   AND password = '$2a$10$7JB720yubVSZvUI0rEqK/.VqGOZTH.ulu33dHOiBE8ByOhJIrdAu2';

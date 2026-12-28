@@ -26,11 +26,11 @@
 
 ## 发布部署（ReleasePipeline）
 
-`ReleasePipeline.yml` 包含构建、发布、部署（骨架）三个阶段：
+`ReleasePipeline.yml` 包含构建、发布、部署（Release 产物）三个阶段：
 
 - 构建：后端 `mvn verify` + 前端 lint/format/test/build，与 CI 一致。
 - 发布：`publish@general_artifacts` 把后端 jar 和前端 dist 上传到制品库；`release@gitee` 插件自动创建仓库「发行版」（复用 `tagName` 指定的 tag，附件为后端 jar + `frontend-dist.zip` + `deploy-assets.zip`（内含 sql / scripts / nginx HTTP+HTTPS 配置 / compose 编排 / .env 示例 / 部署指南），与 GitHub Release 保持一致）。
-- 部署：注释掉的骨架，配置方式见下。
+- 部署：`deploy@agent` 手动阶段，下载上游制品后调用 `scripts/deploy-release.sh`；配置方式见下。
 
 发行版 tag：`release@gitee` 的 `tagName` 当前为 `v1.1.0`（复用触发流水线的 tag）。**每次发新版本时，把 `tagName`、`releaseName`、`description` 以及 `triggers.push.tags.exclude` 里的版本号改成对应版本**。`allowUpdate: true` 允许同 tag 重复发布时覆盖。backend 阶段会校验 `tagName`/`releaseName`/`description` 与触发 tag 一致；忘记同步会直接阻断发布，避免把新版本附件发到旧发行版。
 
@@ -40,21 +40,22 @@
 
 基于 release 产物的部署方式见 [docs/DEPLOYMENT_RELEASE.md](../docs/DEPLOYMENT_RELEASE.md) 和根目录 `docker-compose.release.yml`。
 
-部署阶段（骨架）配置方式：
+部署阶段配置方式：
 
 1. 在 Gitee Go 控制台创建「主机组」并在目标服务器安装 Agent，拿到 `hostGroupID`。
-2. 取消 `ReleasePipeline.yml` 中 deploy 阶段的注释，把 `hostGroupID` 换成真实值。
+2. 把 `ReleasePipeline.yml` 中 deploy 阶段的 `hostGroupID: your-host-group-id` 换成真实值；该阶段默认 `trigger: manual`，首次验证通过后可改为 `auto`。
 3. 在流水线参数/凭据里配置敏感信息（不要提交到仓库）：
    - 服务器 SSH 密钥 / Agent 凭据
    - `R_TOKEN_SECRET`（JWT 密钥，>= 64 字符）
    - `DB_PASSWORD`、`REDIS_PASSWORD`、`DRUID_PASSWORD`
-4. 服务器端确认 `docker-compose.prod.yml` 可用（MySQL 8.4、Redis 6.2+、`./uploadPath/` 挂载卷存在）。
+4. 服务器需已按 `docs/DEPLOYMENT_RELEASE.md` 初始化 release 布局，并具备 `bash`、`unzip`、`tar`、Docker Compose v2；可选 `DEPLOY_PATH` 环境变量（默认 `/opt/zhienterprise`）。
+5. 部署脚本会解压三个上游制品包，调用 `deploy-release.sh --yes`：备份 → 替换 jar/frontend/sql → 用发布包里的 `upgrade.sh` 升级并重启后端 → 更新 scripts。nginx/compose 配置不会自动覆盖，需人工核对。
 
 发布流程建议：本地/仓库打 tag（`git tag v1.1.0 && git push origin v1.1.0`）→ 流水线构建测试 → 上传制品 → 服务器拉取并 `docker compose up -d`。
 
 ## 注意
 
-- 与 GitHub 侧的差异：Gitee 流水线不运行 `npm run audit`（npmmirror 未实现审计端点），也不校验 Docker Compose 编排；后端/前端测试构建与运维脚本语法检查保持一致，GitHub 侧额外覆盖依赖审计与 Compose 校验。
+- 与 GitHub 侧的差异：Gitee 流水线同样运行 `npm run audit`（命令显式指向 npmjs）和 `npm run check:compose`（Compose YAML/服务结构静态校验），但不运行 `docker compose config -q` 的完整语义校验（构建镜像不保证提供 Docker）；其余后端/前端测试构建与运维脚本语法检查保持一致。
 - 免费额度：单个仓库开通即得 200 分钟构建时长（永久），个人/组织每月另有 500 分钟。全量流水线单次约 5~10 分钟，请勿让每个 commit 都触发发布流水线。
 - `.env` 不要提交；服务器环境变量通过容器编排或 Gitee Go 凭据注入。
 - tag 匹配规则如与平台实际行为不一致（通配符写法差异），在可视化界面调整触发条件即可。

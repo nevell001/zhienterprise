@@ -85,7 +85,7 @@ stages:
           - wget -qO- https://cdn.npmmirror.com/binaries/node/v22.14.0/node-v22.14.0-linux-x64.tar.gz | tar -xz -C /opt || true
           - export PATH=/opt/node-v22.14.0-linux-x64/bin:$PATH
           - node -v && npm -v
-          - cd zhi-ui && npm config set registry https://registry.npmmirror.com && npm ci && npm run lint:check && npm run format:check && npm run typecheck && npm run test:coverage && npm run build:prod && cd ..
+          - cd zhi-ui && npm config set registry https://registry.npmmirror.com && npm ci && npm run audit && npm run check:compose && npm run lint:check && npm run format:check && npm run typecheck && npm run test:coverage && npm run build:prod && cd ..
           # 打包前端产物，release@gitee 按相对路径下载/挂载附件
           - (command -v zip >/dev/null 2>&1 || { apt-get update -qq && apt-get install -y -qq zip; }) || true
           # 从 dist 内部打包，保证 index.html 在压缩包根目录（与 GitHub 一致）
@@ -126,40 +126,44 @@ stages:
         prerelease: false
         allowUpdate: true
   # ------------------------------------------------------------------
-  # 部署骨架：开通后请在 Gitee Go 控制台创建主机组并安装 Agent，
-  # 将下方 hostGroupID 替换为真实值，并取消整段注释。
-  # 服务器密钥、R_TOKEN_SECRET、DB_PASSWORD、REDIS_PASSWORD、DRUID_PASSWORD
-  # 等敏感信息请配置在流水线参数/凭据中，不要提交到仓库。
+  # 发布部署（手动阶段）：先在 Gitee Go 控制台创建主机组并安装 Agent，
+  # 把下方 hostGroupID 替换为真实值。服务器密钥、R_TOKEN_SECRET、DB_PASSWORD、
+  # REDIS_PASSWORD、DRUID_PASSWORD 等请配置在流水线参数/凭据中。
+  # 配置完成并验证后，可将 trigger 改为 auto 实现 tag 自动部署。
   # ------------------------------------------------------------------
-  # - name: deploy
-  #   displayName: 发布部署
-  #   strategy: naturally
-  #   trigger: auto
-  #   steps:
-  #     - step: publish@general_artifacts
-  #       name: publish_backend
-  #       displayName: 上传后端制品
-  #       dependArtifact: BACKEND_JAR
-  #       artifactName: zhienterprise-backend
-  #       dependsOn: backend_maven
-  #     - step: publish@general_artifacts
-  #       name: publish_frontend
-  #       displayName: 上传前端制品
-  #       dependArtifact: FRONTEND_DIST
-  #       artifactName: zhienterprise-frontend
-  #       dependsOn: frontend_node
-  #     - step: deploy@agent
-  #       name: deploy_agent
-  #       displayName: 主机部署
-  #       hostGroupID: your-host-group-id
-  #       deployArtifact:
-  #         - source: build
-  #           name: backend
-  #           target: ~/gitee_go/deploy/backend
-  #           dependArtifact: BACKEND_JAR
-  #         - source: build
-  #           name: frontend
-  #           target: ~/gitee_go/deploy/frontend
-  #           dependArtifact: FRONTEND_DIST
-  #       script:
-  #         - cd ~/gitee_go/deploy && docker compose -f docker-compose.prod.yml pull && docker compose -f docker-compose.prod.yml up -d
+  - name: deploy
+    displayName: 发布部署（Release 产物，手动）
+    strategy: naturally
+    trigger: manual
+    steps:
+      - step: deploy@agent
+        name: deploy_agent
+        displayName: 主机部署
+        hostGroupID: your-host-group-id
+        deployArtifact:
+          - source: build
+            name: backend
+            target: ~/gitee_go/deploy/incoming
+            dependArtifact: BACKEND_JAR
+          - source: build
+            name: frontend
+            target: ~/gitee_go/deploy/incoming
+            dependArtifact: FRONTEND_DIST_PACKAGE
+          - source: build
+            name: assets
+            target: ~/gitee_go/deploy/incoming
+            dependArtifact: DEPLOY_ASSETS
+        script: |
+          set -eu
+          INCOMING="$HOME/gitee_go/deploy/incoming"
+          DEPLOY_PATH="${DEPLOY_PATH:-/opt/zhienterprise}"
+          cd "$DEPLOY_PATH"
+          for name in backend frontend assets; do
+            [ -f "$INCOMING/$name.tar.gz" ] || { echo "缺少部署包 $INCOMING/$name.tar.gz"; exit 1; }
+            tar -xzf "$INCOMING/$name.tar.gz" -C "$INCOMING"
+          done
+          rm -rf .incoming-release
+          mkdir -p .incoming-release
+          unzip -q "$INCOMING/deploy-assets.zip" -d .incoming-release
+          APP_DIR="$PWD" bash .incoming-release/scripts/deploy-release.sh "$INCOMING" --yes
+          rm -rf .incoming-release

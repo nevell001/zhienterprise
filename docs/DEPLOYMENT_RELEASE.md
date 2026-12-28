@@ -65,6 +65,7 @@ docker-compose.base.yml     # 公共基础设施片段（mysql/redis），必须
 
 - `DB_PASSWORD` / `DB_ROOT_PASSWORD` / `DRUID_PASSWORD` / `REDIS_PASSWORD`（强密码）
 - `R_TOKEN_SECRET`（>= 64 字符随机串，生产模式缺失会阻止启动）
+- `INIT_ADMIN_PASSWORD`（首次部署必填）：8–20 位，同时包含字母和数字，不能是公开弱口令；仅用于初始化仍处于锁定状态的 `admin` 口令，初始化成功后请从 `.env` 移除。已有管理员口令的数据库无需设置。
 
 `DB_HOST`、`REDIS_HOST` 保持 `mysql` / `redis`（容器网络内服务名）。
 
@@ -122,6 +123,22 @@ MySQL/Redis 数据卷和 `uploadPath/` 会保留。升级失败、需要回滚�
 > 只补数据库结构、不换版本时，也只需要 `./scripts/upgrade.sh --no-backup`（已手工备份）或
 > `docker compose -f docker-compose.release.yml exec -T mysql … < deploy/sql/00_init_database.sql`。
 > 完整策略（定时备份、异地保存、每季度恢复演练）见 [BACKUP_RESTORE.md](BACKUP_RESTORE.md)。
+
+## 7. 自动部署（可选）
+
+两种 CI 都提供基于 release 产物的部署入口，但默认不启用，需先完成服务器初始化与凭据配置：
+
+- **GitHub Actions**：在仓库 Settings → Secrets and variables 配置 `SERVER_HOST`/`SERVER_USER`/`SSH_PRIVATE_KEY`（可选 `SERVER_PORT`），并设置 Variables `DEPLOY_ENABLED=true`（可选 `DEPLOY_PATH`，默认 `/opt/zhienterprise`）。`release.yml` 的 `deploy` job 在 Release 发布成功后，通过 scp 上传产物到 `$DEPLOY_PATH/incoming`，再执行 `deploy-release.sh --yes`。
+- **Gitee Go**：在控制台创建主机组并安装 Agent，然后修改 `.workflow/ReleasePipeline.yml` 的 `deploy` 阶段 `hostGroupID`；该阶段默认 `trigger: manual`，验证后可改为 `auto`。部署脚本同样调用 `deploy-release.sh --yes`。
+
+服务器端可手动执行：
+
+```bash
+# incoming/ 需包含 zhi-admin.jar、frontend-dist.zip、deploy-assets.zip
+./scripts/deploy-release.sh incoming --yes
+```
+
+脚本会先校验三个产物，再备份数据库与上传目录（`--no-backup` 可跳过，不建议），原子替换 jar 与 `deploy/frontend-dist`（旧前端保留在 `frontend-dist.prev`），用新包覆盖 `deploy/sql`，调用发布包内的 `upgrade.sh` 执行幂等 SQL 升级并等待后端健康检查，最后更新 `scripts`。**不会自动覆盖 nginx/compose 配置**，如新版本有配置变更需按本指南人工核对。
 
 ## 注意
 

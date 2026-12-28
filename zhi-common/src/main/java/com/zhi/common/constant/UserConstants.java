@@ -78,4 +78,12 @@ public class UserConstants
      */
     public static final int PASSWORD_MIN_LENGTH = 8;
     public static final int PASSWORD_MAX_LENGTH = 20;
+
+    /**
+     * 初始化管理员口令占位值。
+     *
+     * <p>种子数据不再写入任何可用的默认口令；首次启动时由 {@code INIT_ADMIN_PASSWORD}
+     * 环境变量初始化管理员口令。占位值不是合法的 BCrypt 格式，无法用于登录。</p>
+     */
+    public static final String INITIAL_ADMIN_PASSWORD_PLACEHOLDER = "!INIT_ADMIN_PASSWORD!";
 }

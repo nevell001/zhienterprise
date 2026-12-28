@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useSiteUserStore } from './siteUser'
 
@@ -8,19 +8,22 @@ vi.mock('@/api/site/auth', () => ({
   sendRegisterCode: vi.fn()
 }))
 
-// Mock localStorage
+// Mock localStorage：jsdom 27 中 window.localStorage 是只读 getter，不能直接赋值
 const localStorageMock = {
   getItem: vi.fn(() => ''),
   setItem: vi.fn(),
   removeItem: vi.fn()
 }
-global.localStorage = localStorageMock as any
-
 describe('SiteUser Store 测试', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.stubGlobal('localStorage', localStorageMock)
     localStorageMock.getItem.mockReturnValue('')
     setActivePinia(createPinia())
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
   })
 
   describe('初始状态', () => {
