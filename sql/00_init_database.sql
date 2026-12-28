@@ -48,12 +48,15 @@
 --    仅当不使用 Docker、手动执行本脚本初始化数据库时，才需要把下面的
 --    'CHANGE_ME_STRONG_PASSWORD_32_CHARS' 改成与 .env 的 DB_PASSWORD 一致；
 --    若库中已存在 zhienterprise_app（旧密码），还需 ALTER USER 同步密码。
--- ⚠️ 这里的 GRANT 是脚本里唯一还写死库名的地方：不带 Docker 且把 .env 的 DB_NAME 改成
---    非 zhienterprise 时，要手工把 `zhienterprise`.* 改成实际库名（Docker 部署无需改，
---    容器会按 MYSQL_DATABASE 建好同名用户并授权）。
+-- GRANT 使用 DATABASE() 动态授权到当前选定的库（不再写死 zhienterprise），
+-- 因此执行脚本时必须通过命令行参数或 MYSQL_DATABASE 指定目标库。
 CREATE USER IF NOT EXISTS 'zhienterprise_app'@'%' IDENTIFIED BY 'CHANGE_ME_STRONG_PASSWORD_32_CHARS';
-GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, DROP, REFERENCES, CREATE ROUTINE, ALTER ROUTINE, EXECUTE, TRIGGER
-ON zhienterprise.* TO 'zhienterprise_app'@'%';
+SET @app_grant_sql := CONCAT(
+    'GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, DROP, REFERENCES, CREATE ROUTINE, ALTER ROUTINE, EXECUTE, TRIGGER ON `',
+    DATABASE(), '`.* TO ''zhienterprise_app''@''%''');
+PREPARE app_grant_stmt FROM @app_grant_sql;
+EXECUTE app_grant_stmt;
+DEALLOCATE PREPARE app_grant_stmt;
 FLUSH PRIVILEGES;
 
 -- ========== 幂等索引创建辅助存储过程（早期定义，全文使用） ==========
@@ -141,6 +144,12 @@ CREATE TABLE IF NOT EXISTS sys_user (
 -- 初始化-用户信息表数据
 INSERT IGNORE INTO sys_user VALUES(1,  103, 'admin', '知企', '00', 'zhiqi@163.com', '15888888888', '1', '', '$2a$10$7JB720yubVSZvUI0rEqK/.VqGOZTH.ulu33dHOiBE8ByOhJIrdAu2', '0', '0', '127.0.0.1', NOW(), NOW(), 'admin', NOW(), '', NULL, '管理员');
 INSERT IGNORE INTO sys_user VALUES(2,  105, 'zhiqi', '知企', '00', 'zhiqi@qq.com',  '15666666666', '1', '', '$2a$10$7JB720yubVSZvUI0rEqK/.VqGOZTH.ulu33dHOiBE8ByOhJIrdAu2', '0', '0', '127.0.0.1', NOW(), NOW(), 'admin', NOW(), '', NULL, '测试员');
+
+-- 演示/测试账号 zhiqi 与 admin 共用 README 公开的默认口令；仅在仍使用该默认口令时停用，
+-- 已改密/已删除的库不受影响，重复执行幂等（需登录时由管理员改密后再启用）。
+UPDATE sys_user SET status = '1'
+WHERE user_id = 2 AND user_name = 'zhiqi'
+  AND password = '$2a$10$7JB720yubVSZvUI0rEqK/.VqGOZTH.ulu33dHOiBE8ByOhJIrdAu2';
 
 -- 3、岗位信息表
 CREATE TABLE IF NOT EXISTS sys_post (

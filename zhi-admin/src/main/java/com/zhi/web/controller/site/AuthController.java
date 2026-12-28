@@ -137,6 +137,9 @@ public class AuthController extends BaseController
 
     /**
      * 重置密码
+     *
+     * <p>找回密码面向已有账号：注册开关（sys.account.registerUser）只限制新用户注册，
+     * 关闭注册时仍需允许存量用户重置密码，因此这里刻意不检查注册开关。</p>
      */
     @Anonymous
     @RateLimiter(key = "auth:reset-password:", time = 60, count = 10, limitType = LimitType.IP)

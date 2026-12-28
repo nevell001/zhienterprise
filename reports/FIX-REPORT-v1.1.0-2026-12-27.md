@@ -112,9 +112,8 @@
 
 ### 仍未处理（剩余）
 
-- 产品/数据决策：重置密码是否受注册开关约束；SQL 种子弱口令哈希；GRANT 写死库名；collation 混用。
-- 旧低危：开发态 `/system/article` XSS 豁免、SiteLayout 静默默认值、旧 `SiteCacheManager` 死代码清理、19 条冗余权限串。
-- 前端低项：预览返回路径等。
+- 产品/数据决策：管理员默认口令 `admin/admin123` 的首次登录强制改密（README 已警示部署后立即修改）；表 collation 混用。
+- 旧低危：开发态 `/system/article` XSS 豁免（生产 profile 已被 `/api/**,/index` 覆盖）、SiteLayout 静默默认值、旧 `SiteCacheManager` 死代码清理、19 条冗余权限串。
 - 性能低项：Druid 连接池参数与线程数匹配、修订历史时长/体积保留策略、定时任务可观测指标。
 
 ## 七、剩余低优先级批次（2026-12-28 续三）
@@ -134,3 +133,12 @@
 - **模板包应用失败回滚**：`applyTemplatePack` 应用前尽量快照 header/footer 导航与首页 builder 页；任一步失败时按已成功步骤回滚导航/首页/栏目名（无导航列表权限时跳过快照，不阻断应用），最后重新拉取设置反映真实状态。
 - **设置保存部分失败恢复**：`saveAllSettings` 记录成功项；存在部分失败时先重新拉取服务端真实设置，再提示失败键，避免界面仍显示旧值或误以为全部失败。
 - **验证**：后端 1534 tests、前端 231 文件 / 2035 tests；typecheck、lint、format、build、checkstyle、`git diff --check` 均通过。
+
+
+## 九、数据初始化收尾（2026-12-28 续五）
+
+- **GRANT 动态库名**：`sql/00_init_database.sql` 不再写死 `zhienterprise.*`，改为基于 `DATABASE()` 的预处理语句授权；在临时 MySQL 8.4 上用自定义库名 `zhi_custom_db` 实测，`SHOW GRANTS` 正确授予 `zhi_custom_db.*`。
+- **默认演示账号**：`zhiqi` 与 admin 共用公开默认口令；SQL 增加「仅在仍使用该默认口令时 `status=1` 停用」的幂等更新（已改密/已删除的库不受影响），实测新库中 `zhiqi_status=1`。README 已注明 admin 默认口令需部署后立即修改。
+- **重置密码与注册开关**：明确找回密码面向存量账号，关闭注册不应导致存量用户无法找回密码；在 `AuthController.resetPassword` 补充说明注释，行为保持不变。
+- **预览返回文案**：`ArticlePreviewBanner` 由「返回编辑」改为准确的「返回管理列表」（当前返回目标仍是管理列表）。
+- **再次验证**：自定义库名全新执行 + 重复执行 `sql/00_init_database.sql` 均 exit 0；50 张表、slug 唯一索引存在；zhiqi 默认口令账号停用；临时容器已清理。

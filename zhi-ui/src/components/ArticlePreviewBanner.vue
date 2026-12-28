@@ -5,7 +5,7 @@
     <span v-if="statusText === '定时发布' && formattedPublishTime" class="preview-time">
       计划发布：{{ formattedPublishTime }}
     </span>
-    <router-link class="preview-back" :to="adminPath">返回编辑</router-link>
+    <router-link class="preview-back" :to="adminPath">返回管理列表</router-link>
   </div>
 </template>
 
