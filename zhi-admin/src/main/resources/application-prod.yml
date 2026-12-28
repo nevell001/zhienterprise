@@ -83,8 +83,11 @@ token:
 xss:
   # 启用XSS过滤
   enabled: true
-  # 排除链接
-  excludes: /api/**,/index
+  # 排除链接：文章接口的 content 是管理端富文本编辑器保存的 HTML，服务端过滤只保留
+  # a/img/b/strong/i/em，会破坏 p/h2/div 等排版标签；因此各环境统一豁免，HTML 安全由
+  # 前端所有 v-html 渲染点调用 sanitizeArticleContent（DOMPurify 白名单）兜底。
+  # 不得放宽为 /system/** 整段豁免（其余管理接口仍走过滤）。
+  excludes: /system/article,/api/**,/index
   # 匹配链接
   urlPatterns: /system/*,/monitor/*,/tool/*,/admin/*
 

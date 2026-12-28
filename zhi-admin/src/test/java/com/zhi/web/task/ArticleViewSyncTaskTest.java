@@ -14,9 +14,11 @@ import java.util.List;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * 浏览量同步任务的"不丢增量"守卫。
@@ -33,6 +35,9 @@ class ArticleViewSyncTaskTest
     @Mock
     private ArticleMapper articleMapper;
 
+    @Mock
+    private ScheduledTaskMetrics taskMetrics;
+
     @InjectMocks
     private ArticleViewSyncTask task;
 
@@ -41,7 +46,8 @@ class ArticleViewSyncTaskTest
     @BeforeEach
     void setUp()
     {
-        when(redisCache.scanKeys("zhi:article:view:*")).thenReturn(List.of(KEY));
+        lenient().when(redisCache.scanKeys("zhi:article:view:*")).thenReturn(List.of(KEY));
+        when(taskMetrics.start()).thenReturn(0L);
     }
 
     @Test
@@ -53,6 +59,7 @@ class ArticleViewSyncTaskTest
 
         verify(articleMapper).addIncrementViewCount(eq(42L), eq(5L));
         verify(redisCache).deleteObject(KEY);
+        verify(taskMetrics).record(eq("articleView.sync"), anyLong(), eq(true));
     }
 
     /**
@@ -69,6 +76,7 @@ class ArticleViewSyncTaskTest
 
         verify(articleMapper).addIncrementViewCount(eq(42L), eq(7L));
         verify(redisCache, never()).deleteObject(KEY);
+        verify(taskMetrics).record(eq("articleView.sync"), anyLong(), eq(false));
     }
 
     /**
@@ -96,5 +104,15 @@ class ArticleViewSyncTaskTest
         verify(articleMapper, never()).addIncrementViewCount(anyLong(), anyLong());
         // 非正数的脏键应被清掉，避免每轮空转
         verify(redisCache).deleteObject(KEY);
+    }
+
+    @Test
+    void recordsFailureMetricWhenScanFails()
+    {
+        when(redisCache.scanKeys("zhi:article:view:*")).thenThrow(new RuntimeException("Redis 不可用"));
+
+        assertThrows(RuntimeException.class, task::syncArticleViewCount);
+
+        verify(taskMetrics).record(eq("articleView.sync"), anyLong(), eq(false));
     }
 }

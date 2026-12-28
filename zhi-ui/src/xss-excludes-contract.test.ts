@@ -5,23 +5,21 @@ import { resolve } from 'node:path'
 /**
  * XSS 过滤器「豁免面」契约守卫。
  *
- * 背景（审计发现，Lead 实测复核）：`application.yml` 的 `xss.excludes` 里含
- * `/system/article` —— 目的是让富文本正文不被 XSS 转义。审计一度怀疑应为存储型 XSS，
- * 但实测确认 **生产不可利用**：
+ * 背景：`/system/article` 的 `content` 是管理端富文本编辑器保存的 HTML。服务端
+ * EscapeUtil/HTMLFilter 只保留 a/img/b/strong/i/em，会把 p/h2/div 等排版标签剥掉，
+ * 因此产品决策是 **所有环境统一豁免文章接口**，HTML 安全由渲染层
+ * `sanitizeArticleContent`（DOMPurify 白名单）兜底。生产 profile 不能只覆盖为
+ * `/api/**,/index`，否则富文本保存后排版会被破坏。
  *
- * - `application-prod.yml:87` 把 `xss.excludes` 覆盖为 `/api/**,/index`。
- *   YAML 同名**扁平键是完整覆盖而非数组合并**，所以生产环境根本没有 `/system/article` 豁免。
- * - 前端所有渲染路径都已过 `sanitizeArticleContent`（文章详情、自定义页面、富文本区块、
- *   后台预览、荣誉页等）。
- *
- * 本测试锁住这两条前提：一旦有人把 `/system/article`（或更宽的 `/system/**`）写进生产
- * 豁免、或让前端某个 v-html 点脱离消毒，就要在这里失败。
+ * 本测试锁住两条前提：base 与 prod 都豁免 `/system/article`，但不得放宽为
+ * `/system/**` 整段豁免；前端所有 v-html 渲染点必须经消毒。
  *
  * 注：这是跨产物文本契约（后端 YAML ↔ 前端 sanitize 使用面），行为验证需要启动应用并
  * 实际提交富文本，故采用源码形态断言 —— 与 nginx/设计契约测试同类。
  */
 const adminRes = resolve(__dirname, '../../zhi-admin/src/main/resources')
 const prodYml = readFileSync(resolve(adminRes, 'application-prod.yml'), 'utf-8')
+const baseYml = readFileSync(resolve(adminRes, 'application.yml'), 'utf-8')
 
 /** 取出某个 yml 里 xss.excludes 的值 */
 function xssExcludes(yaml: string): string[] {
@@ -35,30 +33,29 @@ function xssExcludes(yaml: string): string[] {
     .filter(Boolean)
 }
 
-describe('XSS 豁免面契约（生产不得豁免富文本接口）', () => {
-  it('生产 profile 的 xss.excludes 不得包含 /system/article', () => {
-    const excludes = xssExcludes(prodYml)
-    expect(excludes.length, '未能解析到生产 excludes，正则可能已失效').toBeGreaterThan(0)
+describe('XSS 豁免面契约（各环境统一豁免富文本接口，但不得整段豁免）', () => {
+  it.each([
+    ['base', baseYml],
+    ['prod', prodYml]
+  ])('%s 的 xss.excludes 必须包含 /system/article（富文本保存依赖）', (_name, yaml) => {
+    const excludes = xssExcludes(yaml)
+    expect(excludes.length, '未能解析到 excludes，正则可能已失效').toBeGreaterThan(0)
     expect(
-      excludes.some(e => e.includes('/system/article')),
-      `生产不允许豁免 /system/article（当前: ${excludes.join(',')}）—— 那会让富文本正文绕过 XSS 过滤，` +
-        '而管理端接口是认证后的写入面，一旦前缀放宽即为存储型 XSS'
-    ).toBe(false)
+      excludes.includes('/system/article'),
+      `应豁免 /system/article（当前: ${excludes.join(',')}）—— 否则服务端过滤会剥掉 ` +
+        'p/h2/div 等富文本标签'
+    ).toBe(true)
   })
 
-  it('生产 profile 不得出现过宽的 /system/** 豁免', () => {
-    const excludes = xssExcludes(prodYml)
+  it.each([
+    ['base', baseYml],
+    ['prod', prodYml]
+  ])('%s 不得出现过宽的 /system/** 豁免', (_name, yaml) => {
+    const excludes = xssExcludes(yaml)
     expect(
       excludes.some(e => /^\/system\/\*\*?$/.test(e)),
-      `生产不得整段豁免 /system（当前: ${excludes.join(',')}）`
+      `不得整段豁免 /system（当前: ${excludes.join(',')}）`
     ).toBe(false)
-  })
-
-  it('base application.yml 的豁免仅用于开发期富文本编辑，注释须说明', () => {
-    const baseYml = readFileSync(resolve(adminRes, 'application.yml'), 'utf-8')
-    const excludes = xssExcludes(baseYml)
-    // base 里允许含 /system/article（dev 富文本编辑需要），但生产必须由 prod profile 覆盖 —— 上两条已锁
-    expect(excludes.length).toBeGreaterThan(0)
   })
 })
 

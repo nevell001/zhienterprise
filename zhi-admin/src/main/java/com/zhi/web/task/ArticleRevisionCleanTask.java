@@ -19,9 +19,13 @@ public class ArticleRevisionCleanTask
     @Autowired
     private IArticleService articleService;
 
+    @Autowired
+    private ScheduledTaskMetrics taskMetrics;
+
     @Scheduled(cron = "0 30 3 * * ?")
     public void cleanRevisionHistories()
     {
+        long start = taskMetrics.start();
         try
         {
             int deleted = articleService.pruneAllRevisionHistories();
@@ -29,9 +33,11 @@ public class ArticleRevisionCleanTask
             {
                 log.info("文章修订历史清理完成：删除 {} 个旧版本", deleted);
             }
+            taskMetrics.record("articleRevision.clean", start, true);
         }
         catch (Exception e)
         {
+            taskMetrics.record("articleRevision.clean", start, false);
             log.error("文章修订历史清理任务执行失败", e);
         }
     }

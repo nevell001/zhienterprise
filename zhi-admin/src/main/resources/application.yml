@@ -253,7 +253,9 @@ springdoc:
 xss:
   # 过滤开关
   enabled: true
-  # 排除链接（多个用逗号分隔）
+  # 排除链接（多个用逗号分隔）：文章 content 为管理端富文本 HTML，服务端过滤会剥掉
+  # p/h2/div 等标签，因此 dev/prod 统一豁免 /system/article；前端所有 v-html 渲染点
+  # 均经 sanitizeArticleContent（DOMPurify）消毒，不得放宽为 /system/** 整段豁免。
   excludes: /system/notice,/system/article,/manage/**
   # 匹配链接
   urlPatterns: /system/*,/monitor/*,/tool/*

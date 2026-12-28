@@ -42,28 +42,21 @@ class PermissionStringsContractTest
     private static final Path SQL_FILE = resolveSql();
 
     /**
-     * 已知的「库里有、代码不用」权限串 —— 均为 RuoYi 框架遗留的监控/工具菜单，
-     * 前端以**外链**形式打开（不经后端 @PreAuthorize），因此保留是合理的。
+     * 已知的「库里有、但 @PreAuthorize 不用」权限串 —— 仅保留确实承担菜单可见性、
+     * 前端按钮展示或特殊鉴权（SecurityConfig）的权限。其余无调用方的历史按钮权限
+     * 已从种子数据与存量库清理指令中移除。
      *
      * <p>新增条目必须在此登记并写明理由，否则测试失败 —— 避免把"真漏了权限校验"
      * 混进冗余集合里被忽视。</p>
      */
     private static final Set<String> KNOWN_UNUSED_MENU_PERMS = Set.of(
-        // 监控：RuoYi 内置，前端为外链/只读页面
+        // Actuator：list 是菜单路由权限（控制菜单是否下发）；query 由 SecurityConfig
+        // 用于生产环境访问 /actuator/metrics/** 的鉴权，不是接口注解形态
         "monitor:actuator:list", "monitor:actuator:query",
-        // cache:add/edit 无对应后端端点（RuoYi 遗留）；query/remove/clean 已接入
-        // CacheController 按钮级校验，不再属于本清单
-        "monitor:cache:add", "monitor:cache:edit",
-        "monitor:druid:list",
-        "monitor:job:detail", "monitor:job:execute",
-        "monitor:logininfor:query", "monitor:online:batchLogout", "monitor:online:query",
+        // 操作日志“详情”按钮由前端 v-hasPermi 控制，查询接口本身校验 monitor:operlog:list
         "monitor:operlog:query",
-        // 工具：代码生成/文档，前端外链
-        "tool:build:list", "tool:gen:add", "tool:swagger:list",
-        // 统计：查询权限挂在菜单上用于控制页面可见性，接口本身按 list 校验
-        "statistics:article:export", "statistics:article:query",
-        "statistics:overview:query", "statistics:user:export",
-        "statistics:user:query", "statistics:visit:query"
+        // 系统接口菜单路由权限（页面为 Swagger 文档入口，不经后端 @PreAuthorize）
+        "tool:swagger:list"
     );
 
     @Test
@@ -146,11 +139,17 @@ class PermissionStringsContractTest
     {
         String sql = Files.readString(SQL_FILE, StandardCharsets.UTF_8);
 
+        // 注释掉的旧 INSERT 不是实际菜单数据：先去掉行注释与块注释，避免把历史/停用权限
+        // 误算进冗余集合（例如已停用的 Druid、表单构建菜单）。
+        String withoutComments = sql
+            .replaceAll("(?m)^\\s*--.*$", "")
+            .replaceAll("(?s)/\\*.*?\\*/", "");
+
         // 去掉 UPDATE 语句里的 WHERE 旧值（保留 SET 侧的新值）
         String normalized = Pattern.compile(
                 "UPDATE\\s+sys_menu\\s+SET\\s+perms\\s*=\\s*'([^']+)'\\s+WHERE[^;]*;",
                 Pattern.CASE_INSENSITIVE)
-            .matcher(sql)
+            .matcher(withoutComments)
             .replaceAll(m -> "UPDATE sys_menu SET perms = '" + m.group(1) + "';");
 
         Set<String> perms = new TreeSet<>();

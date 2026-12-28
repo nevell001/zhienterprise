@@ -81,6 +81,27 @@ BEGIN
         DEALLOCATE PREPARE create_index_stmt;
     END IF;
 END$$
+
+DROP PROCEDURE IF EXISTS sp_convert_table_collation$$
+CREATE PROCEDURE sp_convert_table_collation(
+    IN table_name_param VARCHAR(64),
+    IN target_collation_param VARCHAR(64)
+)
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM information_schema.TABLES
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = table_name_param
+          AND TABLE_COLLATION <> target_collation_param
+    ) THEN
+        SET @convert_collation_sql = CONCAT('ALTER TABLE `', table_name_param,
+            '` CONVERT TO CHARACTER SET utf8mb4 COLLATE ', target_collation_param);
+        PREPARE convert_collation_stmt FROM @convert_collation_sql;
+        EXECUTE convert_collation_stmt;
+        DEALLOCATE PREPARE convert_collation_stmt;
+    END IF;
+END$$
 DELIMITER ;
 
 -- ========== 导入若依系统基础表结构 ==========
@@ -629,7 +650,7 @@ CREATE TABLE IF NOT EXISTS `zhi_article` (
   KEY `idx_is_top` (`is_top`),
   KEY `idx_create_time` (`create_time`),
   KEY `idx_slug` (`slug`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='博客文章表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='博客文章表';
 
 -- 博客分类表
 CREATE TABLE IF NOT EXISTS `zhi_category` (
@@ -651,7 +672,7 @@ CREATE TABLE IF NOT EXISTS `zhi_category` (
   KEY `idx_parent_id` (`parent_id`),
   KEY `idx_status` (`status`),
   KEY `idx_sort_order` (`sort_order`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='博客分类表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='博客分类表';
 
 -- 博客标签表
 CREATE TABLE IF NOT EXISTS `zhi_tag` (
@@ -665,7 +686,7 @@ CREATE TABLE IF NOT EXISTS `zhi_tag` (
   `del_flag` tinyint DEFAULT '0' COMMENT '删除标志 0正常 1删除',
   `article_count` int DEFAULT '0' COMMENT '文章数量',
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='博客标签表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='博客标签表';
 
 -- 文章标签关联表
 CREATE TABLE IF NOT EXISTS `zhi_article_tag` (
@@ -674,7 +695,7 @@ CREATE TABLE IF NOT EXISTS `zhi_article_tag` (
   `tag_id` bigint NOT NULL COMMENT '标签ID',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_article_tag` (`article_id`,`tag_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='文章标签关联表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='文章标签关联表';
 
 -- 文章修订历史表（每次保存内容快照，后台可查看/回滚；仅保留最近 20 个版本）
 CREATE TABLE IF NOT EXISTS `zhi_article_revision` (
@@ -709,7 +730,7 @@ CREATE TABLE IF NOT EXISTS `zhi_article_revision` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_article_revision_no` (`article_id`, `revision_no`),
   KEY `idx_article_revision_article` (`article_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='文章修订历史表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='文章修订历史表';
 
 -- 老库升级：修订快照补齐标签 ID（幂等，2026-12 修订回滚完整恢复标签）
 SET @has_revision_tag_ids := (SELECT COUNT(*) FROM information_schema.COLUMNS
@@ -735,7 +756,7 @@ CREATE TABLE IF NOT EXISTS `zhi_comment` (
   `create_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `ip` varchar(64) DEFAULT NULL COMMENT '评论IP',
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='博客评论表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='博客评论表';
 
 -- 一次性校正历史评论数（按已发布评论重算 zhi_article.comment_count，幂等可重复执行）
 -- ⚠️ 必须只写「数值确实不一致」的行，不能整表刷：zhi_article 上的 BEFORE UPDATE 触发器
@@ -770,7 +791,7 @@ CREATE TABLE IF NOT EXISTS `zhi_friend_link` (
   `create_by` varchar(64) DEFAULT '' COMMENT '创建者',
   `update_by` varchar(64) DEFAULT '' COMMENT '更新者',
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='博客友链表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='博客友链表';
 
 -- 博客上传记录表（附件/媒体库）
 -- 博客留言板表（独立于文章的留言，支持匿名提交与后台审核/回复）
@@ -800,7 +821,7 @@ CREATE TABLE IF NOT EXISTS `zhi_message` (
   KEY `idx_message_status` (`status`),
   KEY `idx_message_handle_status` (`handle_status`, `del_flag`),
   KEY `idx_message_create_time` (`create_time`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='博客留言板表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='博客留言板表';
 
 -- 博客自定义页面表（单页文档，支持 Markdown 内容与 SEO）
 CREATE TABLE IF NOT EXISTS `zhi_page` (
@@ -828,7 +849,7 @@ CREATE TABLE IF NOT EXISTS `zhi_page` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_page_slug` (`slug`),
   KEY `idx_page_status` (`status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='博客自定义页面表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='博客自定义页面表';
 
 CREATE TABLE IF NOT EXISTS `zhi_upload` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键ID',
@@ -843,7 +864,7 @@ CREATE TABLE IF NOT EXISTS `zhi_upload` (
   PRIMARY KEY (`id`),
   KEY `idx_upload_type` (`upload_type`),
   KEY `idx_create_time` (`create_time`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='博客上传记录表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='博客上传记录表';
 
 -- 文章按日 PV/UV 统计表
 CREATE TABLE IF NOT EXISTS `zhi_article_daily_stats` (
@@ -856,7 +877,7 @@ CREATE TABLE IF NOT EXISTS `zhi_article_daily_stats` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_article_date` (`article_id`, `stat_date`),
   KEY `idx_stat_date` (`stat_date`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='文章按日PV/UV统计表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='文章按日PV/UV统计表';
 
 -- 博客系统设置表
 -- 访问明细表（PV/UV 明细：每次内容访问一行，is_unique 表示当日该访客首次）
@@ -878,7 +899,7 @@ CREATE TABLE IF NOT EXISTS `zhi_visit_log` (
   KEY `idx_visit_target` (`target_type`, `target_id`),
   KEY `idx_visit_visitor` (`visitor_key`, `visit_date`),
   KEY `idx_visit_ip` (`ip`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='访问明细表（PV/UV 明细）';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='访问明细表（PV/UV 明细）';
 
 CREATE TABLE IF NOT EXISTS `zhi_setting` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键ID',
@@ -889,7 +910,7 @@ CREATE TABLE IF NOT EXISTS `zhi_setting` (
   `update_time` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_config_key` (`config_key`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='博客系统设置表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='博客系统设置表';
 
 -- 博客邮箱验证码表
 CREATE TABLE IF NOT EXISTS `zhi_email_code` (
@@ -1035,7 +1056,7 @@ CREATE TABLE IF NOT EXISTS `zhi_email_log` (
   KEY `idx_email_log_retry` (`status`, `retry_count`),
   KEY `idx_email_log_retry_claim` (`template`, `status`, `retry_count`, `id`),
   KEY `idx_email_log_recipient` (`recipient`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='邮件发送日志';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='邮件发送日志';
 
 -- 老库升级：补齐邮件日志重试认领时间列（幂等，2026-12 重试多实例安全）
 SET @has_email_log_claim := (SELECT COUNT(*) FROM information_schema.COLUMNS
@@ -1490,7 +1511,7 @@ CREATE TABLE IF NOT EXISTS `site_nav_item` (
   `update_time` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`id`),
   KEY `idx_nav_loc_sort` (`location`, `sort`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='站点导航项';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='站点导航项';
 
 -- 幂等保护：清理历史重跑/旧版脚本写入的重复导航项（同位置+父项+标签+链接+显隐 保留最小 id）
 -- 背景：site_nav_item 无自然唯一键，旧版脚本在两处各写了一份种子，单次执行即写入两份菜单；
@@ -1820,10 +1841,8 @@ INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, com
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
 VALUES (109, '在线用户', 2, 1, 'online', 'monitor/online/index', '', '', 1, 0, 'C', '0', '0', 'monitor:online:list', 'online', 'admin', NOW(), '', NULL, '在线用户菜单');
 
--- 在线用户按钮权限
+-- 在线用户按钮权限（查询/批量强退按钮已随前端简化移除，不再种下无调用方的权限）
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark) VALUES
-(1091, '在线用户查询', 109, 1, '', '', '', '', 1, 0, 'F', '0', '0', 'monitor:online:query', '#', 'admin', NOW(), '', NULL, ''),
-(1092, '批量强退', 109, 2, '', '', '', '', 1, 0, 'F', '0', '0', 'monitor:online:batchLogout', '#', 'admin', NOW(), '', NULL, ''),
 (1093, '单条强退', 109, 3, '', '', '', '', 1, 0, 'F', '0', '0', 'monitor:online:forceLogout', '#', 'admin', NOW(), '', NULL, '');
 
 -- 2、定时任务菜单
@@ -1837,9 +1856,7 @@ INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, com
 (1103, '任务修改', 110, 3, '', '', '', '', 1, 0, 'F', '0', '0', 'monitor:job:edit', '#', 'admin', NOW(), '', NULL, ''),
 (1104, '任务删除', 110, 4, '', '', '', '', 1, 0, 'F', '0', '0', 'monitor:job:remove', '#', 'admin', NOW(), '', NULL, ''),
 (1105, '任务导出', 110, 5, '', '', '', '', 1, 0, 'F', '0', '0', 'monitor:job:export', '#', 'admin', NOW(), '', NULL, ''),
-(1106, '状态修改', 110, 6, '', '', '', '', 1, 0, 'F', '0', '0', 'monitor:job:changeStatus', '#', 'admin', NOW(), '', NULL, ''),
-(1107, '任务详细', 110, 7, '', '', '', '', 1, 0, 'F', '0', '0', 'monitor:job:detail', '#', 'admin', NOW(), '', NULL, ''),
-(1108, '任务执行', 110, 8, '', '', '', '', 1, 0, 'F', '0', '0', 'monitor:job:execute', '#', 'admin', NOW(), '', NULL, '');
+(1106, '状态修改', 110, 6, '', '', '', '', 1, 0, 'F', '0', '0', 'monitor:job:changeStatus', '#', 'admin', NOW(), '', NULL, '');
 
 -- 3、数据监控菜单（已停用：Druid 监控页面前端已移除，如需启用请先恢复
 --    zhi-ui/src/views/admin/monitor/druid/index.vue 再取消下面的注释）
@@ -1861,8 +1878,6 @@ VALUES (114, '缓存列表', 2, 6, 'cacheList', 'monitor/cache/list', '', '', 1,
 -- 缓存列表按钮权限
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark) VALUES
 (1141, '缓存查询', 114, 1, '', '', '', '', 1, 0, 'F', '0', '0', 'monitor:cache:query', '#', 'admin', NOW(), '', NULL, ''),
-(1142, '缓存新增', 114, 2, '', '', '', '', 1, 0, 'F', '0', '0', 'monitor:cache:add', '#', 'admin', NOW(), '', NULL, ''),
-(1143, '缓存修改', 114, 3, '', '', '', '', 1, 0, 'F', '0', '0', 'monitor:cache:edit', '#', 'admin', NOW(), '', NULL, ''),
 (1144, '缓存删除', 114, 4, '', '', '', '', 1, 0, 'F', '0', '0', 'monitor:cache:remove', '#', 'admin', NOW(), '', NULL, ''),
 (1145, '缓存清理', 114, 5, '', '', '', '', 1, 0, 'F', '0', '0', 'monitor:cache:clean', '#', 'admin', NOW(), '', NULL, '');
 
@@ -1884,7 +1899,6 @@ VALUES (116, '代码生成', 3, 2, 'gen', 'tool/gen/index', '', '', 1, 0, 'C', '
 -- 代码生成按钮权限
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark) VALUES
 (1161, '生成查询', 116, 1, '', '', '', '', 1, 0, 'F', '0', '0', 'tool:gen:query', '#', 'admin', NOW(), '', NULL, ''),
-(1162, '生成新增', 116, 2, '', '', '', '', 1, 0, 'F', '0', '0', 'tool:gen:add', '#', 'admin', NOW(), '', NULL, ''),
 (1163, '生成编辑', 116, 3, '', '', '', '', 1, 0, 'F', '0', '0', 'tool:gen:edit', '#', 'admin', NOW(), '', NULL, ''),
 (1164, '生成删除', 116, 4, '', '', '', '', 1, 0, 'F', '0', '0', 'tool:gen:remove', '#', 'admin', NOW(), '', NULL, ''),
 (1165, '导入代码', 116, 5, '', '', '', '', 1, 0, 'F', '0', '0', 'tool:gen:import', '#', 'admin', NOW(), '', NULL, ''),
@@ -1911,7 +1925,6 @@ VALUES (5006, '登录日志', 2, 7, 'logininfor', 'monitor/logininfor/index', ''
 
 -- 登录日志按钮权限
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark) VALUES
-(5007, '登录日志查询', 5006, 1, '', '', '', '', 1, 0, 'F', '0', '0', 'monitor:logininfor:query', '#', 'admin', NOW(), '', NULL, ''),
 (5008, '登录日志删除', 5006, 2, '', '', '', '', 1, 0, 'F', '0', '0', 'monitor:logininfor:remove', '#', 'admin', NOW(), '', NULL, ''),
 (5009, '登录日志导出', 5006, 3, '', '', '', '', 1, 0, 'F', '0', '0', 'monitor:logininfor:export', '#', 'admin', NOW(), '', NULL, ''),
 (5014, '登录日志解锁', 5006, 4, '', '', '', '', 1, 0, 'F', '0', '0', 'monitor:logininfor:unlock', '#', 'admin', NOW(), '', NULL, '');
@@ -1936,18 +1949,12 @@ VALUES (5, '数据统计', 0, 2, 'admin/statistics', NULL, '', '', 1, 0, 'M', '0
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
 VALUES (6001, '数据概览', 5, 1, 'overview', 'statistics/overview/index', '', '', 1, 0, 'C', '0', '0', 'statistics:overview:list', 'chart', 'admin', NOW(), '', NULL, '数据概览菜单');
 
--- 数据概览按钮权限
-INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark) VALUES
-(6002, '数据概览查询', 6001, 1, '', '', '', '', 1, 0, 'F', '0', '0', 'statistics:overview:query', '#', 'admin', NOW(), '', NULL, '');
-
 -- 3、文章统计菜单
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
 VALUES (6003, '文章统计', 5, 2, 'article', 'statistics/article/index', '', '', 1, 0, 'C', '0', '0', 'statistics:article:list', 'documentation', 'admin', NOW(), '', NULL, '文章统计菜单');
 
 -- 文章统计按钮权限
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark) VALUES
-(6004, '文章统计查询', 6003, 1, '', '', '', '', 1, 0, 'F', '0', '0', 'statistics:article:query', '#', 'admin', NOW(), '', NULL, ''),
-(6005, '文章统计导出', 6003, 2, '', '', '', '', 1, 0, 'F', '0', '0', 'statistics:article:export', '#', 'admin', NOW(), '', NULL, ''),
 (6009, '文章趋势', 6003, 3, '', '', '', '', 1, 0, 'F', '0', '0', 'statistics:article:trend', '#', 'admin', NOW(), '', NULL, ''),
 (6010, '分类分布', 6003, 4, '', '', '', '', 1, 0, 'F', '0', '0', 'statistics:article:category-distribution', '#', 'admin', NOW(), '', NULL, ''),
 (6011, '热门标签', 6003, 5, '', '', '', '', 1, 0, 'F', '0', '0', 'statistics:article:hot-tags', '#', 'admin', NOW(), '', NULL, '');
@@ -1958,8 +1965,6 @@ VALUES (6006, '用户统计', 5, 3, 'user', 'statistics/user/index', '', '', 1, 
 
 -- 用户统计按钮权限
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark) VALUES
-(6007, '用户统计查询', 6006, 1, '', '', '', '', 1, 0, 'F', '0', '0', 'statistics:user:query', '#', 'admin', NOW(), '', NULL, ''),
-(6008, '用户统计导出', 6006, 2, '', '', '', '', 1, 0, 'F', '0', '0', 'statistics:user:export', '#', 'admin', NOW(), '', NULL, ''),
 (6012, '用户活跃', 6006, 3, '', '', '', '', 1, 0, 'F', '0', '0', 'statistics:user:activity', '#', 'admin', NOW(), '', NULL, ''),
 (6013, '注册趋势', 6006, 4, '', '', '', '', 1, 0, 'F', '0', '0', 'statistics:user:register-trend', '#', 'admin', NOW(), '', NULL, ''),
 (6014, '角色分布', 6006, 5, '', '', '', '', 1, 0, 'F', '0', '0', 'statistics:user:role-distribution', '#', 'admin', NOW(), '', NULL, '');
@@ -1970,7 +1975,6 @@ VALUES (6015, '访问明细', 5, 4, 'visit', 'statistics/visit/index', '', '', 1
 
 -- 访问明细按钮权限
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark) VALUES
-(6016, '访问明细查询', 6015, 1, '', '', '', '', 1, 0, 'F', '0', '0', 'statistics:visit:query', '#', 'admin', NOW(), '', NULL, ''),
 (6017, '访问明细导出', 6015, 2, '', '', '', '', 1, 0, 'F', '0', '0', 'statistics:visit:export', '#', 'admin', NOW(), '', NULL, ''),
 (6018, '访问明细清理', 6015, 3, '', '', '', '', 1, 0, 'F', '0', '0', 'statistics:visit:remove', '#', 'admin', NOW(), '', NULL, '');
 
@@ -1999,12 +2003,12 @@ INSERT IGNORE INTO sys_role_menu (role_id, menu_id) VALUES
 
 -- 系统监控菜单权限
 INSERT IGNORE INTO sys_role_menu (role_id, menu_id) VALUES
-(1, 109), (1, 1091), (1, 1092), (1, 1093),
-(1, 110), (1, 1101), (1, 1102), (1, 1103), (1, 1104), (1, 1105), (1, 1106), (1, 1107), (1, 1108),
+(1, 109), (1, 1093),
+(1, 110), (1, 1101), (1, 1102), (1, 1103), (1, 1104), (1, 1105), (1, 1106),
 (1, 112), (1, 113),
-(1, 114), (1, 1141), (1, 1142), (1, 1143), (1, 1144), (1, 1145),
+(1, 114), (1, 1141), (1, 1144), (1, 1145),
 (1, 5000), (1, 5001),
-(1, 5006), (1, 5007), (1, 5008), (1, 5009), (1, 5014),
+(1, 5006), (1, 5008), (1, 5009), (1, 5014),
 (1, 5010), (1, 5011), (1, 5012), (1, 5013);
 
 -- ========== 已下线：Prometheus/Grafana 监控栈（移除，仅保留 Actuator） ==========
@@ -2016,15 +2020,21 @@ DELETE FROM sys_config WHERE config_key IN ('prometheus_url', 'grafana_url');
 
 -- 系统工具菜单权限
 INSERT IGNORE INTO sys_role_menu (role_id, menu_id) VALUES
-(1, 116), (1, 1161), (1, 1162), (1, 1163), (1, 1164), (1, 1165), (1, 1166), (1, 1167), (1, 117);
+(1, 116), (1, 1161), (1, 1163), (1, 1164), (1, 1165), (1, 1166), (1, 1167), (1, 117);
 
 -- 数据统计菜单权限
 INSERT IGNORE INTO sys_role_menu (role_id, menu_id) VALUES
 (1, 5),
-(1, 6001), (1, 6002),
-(1, 6003), (1, 6004), (1, 6005), (1, 6009), (1, 6010), (1, 6011),
-(1, 6006), (1, 6007), (1, 6008), (1, 6012), (1, 6013), (1, 6014),
-(1, 6015), (1, 6016), (1, 6017), (1, 6018);
+(1, 6001),
+(1, 6003), (1, 6009), (1, 6010), (1, 6011),
+(1, 6006), (1, 6012), (1, 6013), (1, 6014),
+(1, 6015), (1, 6017), (1, 6018);
+
+-- ========== 已下线：前端已移除按钮对应的无调用方权限（幂等清理存量库） ==========
+-- 这些 perms 在后端 @PreAuthorize、SecurityConfig 与前端 v-hasPermi 中均无引用；
+-- 与上面的种子行/角色关联同步删除，避免权限表噪声被误当成可用功能。
+DELETE FROM sys_role_menu WHERE menu_id IN (1091, 1092, 1107, 1108, 1142, 1143, 1162, 5007, 6002, 6004, 6005, 6007, 6008, 6016);
+DELETE FROM sys_menu WHERE menu_id IN (1091, 1092, 1107, 1108, 1142, 1143, 1162, 5007, 6002, 6004, 6005, 6007, 6008, 6016);
 
 -- ========== 创建性能优化索引（幂等，调用前面的存储过程） ==========
 
@@ -2124,6 +2134,24 @@ CALL sp_create_index_if_not_exists('zhi_friend_link', 'idx_friend_link_status', 
 
 -- 设置更新时间索引（用于缓存失效判断）
 CALL sp_create_index_if_not_exists('zhi_setting', 'idx_setting_update_time', 'CREATE INDEX idx_setting_update_time ON zhi_setting(update_time)');
+
+-- ========== 应用表统一字符排序规则（utf8mb4_unicode_ci 与 Docker/建库脚本一致） ==========
+-- 存量库中曾有 16 张表使用 utf8mb4_0900_ai_ci，跨表字符串比较可能出现排序规则不一致；逐表转换且只在确实不同时执行。
+CALL sp_convert_table_collation('zhi_article', 'utf8mb4_unicode_ci');
+CALL sp_convert_table_collation('zhi_article_revision', 'utf8mb4_unicode_ci');
+CALL sp_convert_table_collation('zhi_category', 'utf8mb4_unicode_ci');
+CALL sp_convert_table_collation('zhi_tag', 'utf8mb4_unicode_ci');
+CALL sp_convert_table_collation('zhi_article_tag', 'utf8mb4_unicode_ci');
+CALL sp_convert_table_collation('zhi_comment', 'utf8mb4_unicode_ci');
+CALL sp_convert_table_collation('zhi_friend_link', 'utf8mb4_unicode_ci');
+CALL sp_convert_table_collation('zhi_message', 'utf8mb4_unicode_ci');
+CALL sp_convert_table_collation('zhi_page', 'utf8mb4_unicode_ci');
+CALL sp_convert_table_collation('zhi_upload', 'utf8mb4_unicode_ci');
+CALL sp_convert_table_collation('zhi_article_daily_stats', 'utf8mb4_unicode_ci');
+CALL sp_convert_table_collation('zhi_visit_log', 'utf8mb4_unicode_ci');
+CALL sp_convert_table_collation('zhi_setting', 'utf8mb4_unicode_ci');
+CALL sp_convert_table_collation('zhi_email_log', 'utf8mb4_unicode_ci');
+CALL sp_convert_table_collation('site_nav_item', 'utf8mb4_unicode_ci');
 
 -- 性能监控视图
 CREATE OR REPLACE VIEW v_slow_queries AS
@@ -2927,7 +2955,7 @@ CREATE TABLE IF NOT EXISTS `site_nav_item` (
   `update_time` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`id`),
   KEY `idx_nav_loc_sort` (`location`, `sort`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='站点导航项';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='站点导航项';
 
 -- ===============================================================
 -- 📌 站内信通知表

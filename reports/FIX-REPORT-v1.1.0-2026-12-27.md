@@ -1,22 +1,22 @@
 # ZhiEnterprise v1.1.0 审查问题修复记录
 
 > 日期：2026-12-27　基线：审查报告 `reports/AUDIT-REPORT-v1.1.0-2026-12-27.md`（HEAD `39012edc`）
-> 范围：先修 7 个高优先级问题（第一波），再处理可安全落地的中优先级问题（第二波）。
-> 所有改动均在当前工作区，未提交 Git。未启动真实 MySQL/Redis/SMTP 做端到端验证；SQL 变更经 H2 Mapper 测试与静态检查，升级前请在有备份的环境重跑 `sql/00_init_database.sql`。
+> 范围：高、中优先级修复及后续低优先级/技术债收尾（按批次记录，见各节）。
+> 说明：本文件按批次累计记录，各节测试数量为当轮结果，最终基线见 §十二。后续 SQL 批次均已在临时 MySQL 8.4 实测（全新建库、存量升级、重复执行）；未做真实 SMTP 端到端验证，生产升级前请先备份并重跑 `sql/00_init_database.sql`。
 
 ## 一、最终验证
 
 | 检查 | 结果 |
 | --- | --- |
-| 后端 `mvn test` | **1543 tests，0 failures / 0 errors / 0 skipped** |
-| 前端 `npm run test` | **231 文件 / 2038 tests 全过** |
+| 后端 `mvn test` | **1546 tests，0 failures / 0 errors / 0 skipped** |
+| 前端 `npm run test` | **232 文件 / 2047 tests 全过** |
 | 前端 `npm run typecheck` | 通过 |
 | 前端 `npm run lint:check` | 通过（仅 1 个不影响退出码的 warning） |
 | 前端 `npm run build:prod` | 成功 |
 | 后端 `mvn checkstyle:check` | 通过 |
 | `git diff --check` | 通过 |
 
-> 相比修复前：后端 +52 条测试，前端 +18 条测试；均为本次回归新增。
+> 相比修复前：后端 +55 条测试，前端 +27 条测试；均为本次修复与低优先级收尾新增。
 
 ## 二、第一波：高优先级（全部完成）
 
@@ -110,7 +110,7 @@
   - `zhi_email_log.claim_time`、`zhi_article_revision.tag_ids`、`sys_menu 20054` 均存在。
 - 结论：SQL 升级脚本在 MySQL 8.4 上满足幂等与「重复 slug 只告警」的预期；正式升级前仍建议按运维流程备份。
 
-### 仍未处理（剩余，均为低优先级）
+### 首轮结束时未处理项（均已在 §十二 低优先级批次处理）
 
 - 产品/数据决策：表 collation 混用。
 - 旧低危：开发态 `/system/article` XSS 豁免（生产 profile 已被 `/api/**,/index` 覆盖）、SiteLayout 静默默认值、旧 `SiteCacheManager` 死代码清理、19 条冗余权限串、未新增带 nonce 的 CSP。
@@ -159,3 +159,15 @@
 - **M-21 修订历史保留策略**：`ArticleServiceImpl` 将原固定 20 版上限改为可配置策略：`article.revision.max-count`（默认 20）、`max-age-days`（默认 180 天）、`max-total-bytes`（默认 20MB，按字段 `OCTET_LENGTH` 近似统计）；超出时保留最新一版并从最旧版本开始删除。保存修订时即时清理，并新增每日 03:30 的 `ArticleRevisionCleanTask` 清理存量文章；配置项与环境变量写入 `application.yml`、`.env.example`。新增按数量/天数/总字节的保留策略测试与 Mapper 测试。
 - **M-23 Druid 连接池**：`application.yml` 的 master 池不再写死 `initial-size=10`、`min-idle=10`、`max-active=20`、`max-wait=10000`，改为读取 `DB_POOL_*` 环境变量，默认对齐 `.env.example`（5/5/50/5000ms），与 Tomcat 200 线程及 MySQL `max_connections=200` 更匹配；`ProductionSafetyConfigTest` 增加配置契约校验。
 - **验证**：后端 1543 tests、前端 231 文件 / 2038 tests；typecheck、lint、format、build、checkstyle、`git diff --check` 全部通过。至此审查报告中的中优先级 23 项已全部处理完成。
+
+## 十二、低优先级与技术债收尾（2026-12-28 续八）
+
+- **表 collation 统一**：`sql/00_init_database.sql` 中 16 处 `utf8mb4_0900_ai_ci` 全部改为 `utf8mb4_unicode_ci`；新增幂等存储过程 `sp_convert_table_collation`，在索引区之后逐一转换 15 张应用表（仅当当前排序规则不同才 `ALTER`），兼容存量 0900 库。临时 MySQL 8.4 验证：全新库执行 2 次均 exit 0；旧版脚本生成 15 张 0900 表后执行新脚本 exit 0，转换后 0 张 0900 表、0 个非 unicode 基础表列（视图列来自 information_schema，保持 utf8mb3 属正常），再次执行仍 exit 0。
+- **XSS 豁免统一（产品决策）**：`application-prod.yml` 的 `xss.excludes` 由 `/api/**,/index` 改为 `/system/article,/api/**,/index`，与 base 一致；所有环境豁免文章富文本接口，安全由前端 `/api` 渲染点的 `sanitizeArticleContent`（DOMPurify）兜底，仍禁止 `/system/**` 整段豁免。`xss-excludes-contract.test.ts` 改为锁定「base 与 prod 都含 `/system/article`、均不含 `/system/**`」。
+- **基线 CSP（产品决策）**：`nginx.conf` 与 `nginx-https.conf` 的 server 级新增 `Content-Security-Policy`：允许内联脚本/样式（兼容 `custom_js` 统计脚本）与 https 第三方脚本，设置 `object-src 'none'`、`base-uri 'self'`、`frame-ancestors 'self'`、`form-action 'self'`。`nginx.config.test.ts` 增加两配置的 CSP 指令契约；静态资源等自带 `add_header` 的 location 不继承，HTML 路由继承 server 级策略。
+- **站点设置加载失败可观测**：新增 `siteSettingsLoader`，失败或空响应时输出告警并最多重试 2 次（间隔 5 秒），失败不会覆盖已有设置，组件卸载时取消重试；`SiteLayout` 接入并移除静默 `.catch(() => {})`。新增 6 条加载器行为测试。
+- **旧 `SiteCacheManager` 死代码**：删除无调用方的文章/分类/标签/设置缓存读写与逐项清除方法，仅保留 `CacheAspect` 使用的 `clearAllCache`、`set/get/delete/deleteByPattern` 与构造器。
+- **冗余权限串清理**：从 `sys_menu` 种子与管理员角色关联中移除 14 条后端/前端均无引用的历史按钮权限（`monitor:online:query/batchLogout`、`monitor:job:detail/execute`、`monitor:cache:add/edit`、`monitor:logininfor:query`、`tool:gen:add`、`statistics:article:query/export`、`statistics:user:query/export`、`statistics:overview:query`、`statistics:visit:query`），并追加幂等 DELETE 清理存量库；保留 4 条确有菜单路由、前端按钮或 SecurityConfig 用途的权限并精确登记。契约测试解析 SQL 时忽略注释掉的停用菜单。
+- **定时任务可观测指标**：新增 `ScheduledTaskMetrics`（Micrometer `zhi.scheduled.task` Timer，标签 `task` + `outcome=success/failure`），7 个任务类的全部 9 个 `@Scheduled` 方法均接入；浏览量同步任一键失败记 failure，其余任务异常记 failure 后仍按原逻辑记录日志。新增指标记录器测试并更新浏览量任务测试。
+- **最终验证**：后端 1546 tests、前端 232 文件 / 2047 tests 全部通过；typecheck、lint、format、build、checkstyle、`git diff --check` 均通过。临时 MySQL 8.4 容器已清理。
+- **剩余**：审查报告中的高、中、低优先级事项均已处理或有明确产品决策。已知取舍：CSP 为兼容 `custom_js` 仍允许内联脚本，不是 nonce 严格模式；XSS 过滤在文章接口上依赖前端 DOMPurify 兜底；停用的 Druid/表单构建菜单仍以 SQL 注释保留。

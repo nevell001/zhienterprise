@@ -23,10 +23,14 @@ public class EmailRetryTask
     @Autowired
     private IEmailService emailService;
 
+    @Autowired
+    private ScheduledTaskMetrics taskMetrics;
+
     @Scheduled(cron = "0 */10 * * * ?")
     @Async("threadPoolTaskExecutor")
     public void retryFailedEmails()
     {
+        long start = taskMetrics.start();
         try
         {
             int count = emailService.retryFailedNotifyMails();
@@ -34,9 +38,11 @@ public class EmailRetryTask
             {
                 log.info("通知邮件重试完成：本次重试 {} 封", count);
             }
+            taskMetrics.record("email.retry", start, true);
         }
         catch (Exception e)
         {
+            taskMetrics.record("email.retry", start, false);
             log.error("通知邮件重试任务执行失败", e);
         }
     }

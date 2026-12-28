@@ -275,6 +275,7 @@ import { buildNavMenus, hasCustomHomePage } from '@/utils/siteNav'
 import { injectCustomJs } from '@/utils/customJs'
 import { decodeCustomJs } from '@/utils/customJsCodec'
 import { removeJsonLd, setJsonLd } from '@/utils/jsonld'
+import { createSiteSettingsLoader } from '@/utils/siteSettingsLoader'
 import EnterpriseNav from '@/components/enterprise/EnterpriseNav.vue'
 import EnterpriseFooter from '@/components/enterprise/EnterpriseFooter.vue'
 import {
@@ -295,6 +296,14 @@ const themeMode = computed(() => settingsStore.themeMode)
 
 /** 统计/第三方脚本：仅前台公开页面注入，预览页与后台不加载 */
 let customJsCleanup: (() => void) | null = null
+
+// 站点设置加载失败时不再静默沿用默认值：最多重试 2 次并输出可观测告警，
+// 已有成功加载的数据不会被失败响应覆盖（详见 utils/siteSettingsLoader）。
+const siteSettingsLoader = createSiteSettingsLoader({
+  fetchSettings: () => getSiteSettingsAnonymous(),
+  applySettings: settings => siteSettingsStore.updateSiteSettings(settings),
+  isFresh: () => Date.now() - (siteSettingsStore.lastUpdate || 0) < 60000
+})
 const applyCustomJs = () => {
   customJsCleanup?.()
   customJsCleanup = null
@@ -665,6 +674,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  siteSettingsLoader.dispose()
   customJsCleanup?.()
   customJsCleanup = null
   if (notifTimer) {
@@ -686,19 +696,7 @@ function fetchFriendLinks() {
 
 /** 拉取公开站点设置（60 秒内已拉过则复用，避免与页面自身的加载重复请求） */
 function fetchSiteSettings() {
-  if (Date.now() - (siteSettingsStore.lastUpdate || 0) < 60000) {
-    return
-  }
-  getSiteSettingsAnonymous()
-    .then(response => {
-      const settings = response?.data
-      if (settings && typeof settings === 'object') {
-        siteSettingsStore.updateSiteSettings(settings)
-      }
-    })
-    .catch(() => {
-      // 拉取失败时沿用已有值（store 内有默认值），不影响页面展示
-    })
+  void siteSettingsLoader.load()
 }
 
 function fetchPublishedPages() {

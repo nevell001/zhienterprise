@@ -20,9 +20,13 @@ public class ScheduledPagePublishTask
     @Autowired
     private IPageService pageService;
 
+    @Autowired
+    private ScheduledTaskMetrics taskMetrics;
+
     @Scheduled(cron = "0 * * * * ?")
     public void publishDuePages()
     {
+        long start = taskMetrics.start();
         try
         {
             int published = pageService.publishScheduledPages();
@@ -30,9 +34,11 @@ public class ScheduledPagePublishTask
             {
                 log.info("页面定时发布完成：共发布 {} 个页面", published);
             }
+            taskMetrics.record("pagePublish", start, true);
         }
         catch (Exception e)
         {
+            taskMetrics.record("pagePublish", start, false);
             log.error("页面定时发布任务执行失败", e);
         }
     }

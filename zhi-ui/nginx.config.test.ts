@@ -105,6 +105,19 @@ describe('安全响应头与 CORS 边界', () => {
     ).toBeGreaterThanOrEqual(4)
   })
 
+  it.each(CONFIGS)('%s 下发基线 CSP，限制对象/基址/嵌入但兼容现有内联脚本', name => {
+    const source = readConfig(name)
+    const csp = source.match(/add_header Content-Security-Policy "([^"]+)" always;/)
+    expect(csp, 'server 级缺少 Content-Security-Policy').not.toBeNull()
+    const policy = csp![1]
+    expect(policy).toContain("default-src 'self'")
+    expect(policy).toContain("script-src 'self' 'unsafe-inline' https:")
+    expect(policy).toContain("object-src 'none'")
+    expect(policy).toContain("base-uri 'self'")
+    expect(policy).toContain("frame-ancestors 'self'")
+    expect(policy).toContain("form-action 'self'")
+  })
+
   it('HSTS 只在 HTTPS 配置下发（HTTP 响应中的 HSTS 会被浏览器忽略）', () => {
     expect(readConfig('nginx-https.conf')).toContain('Strict-Transport-Security')
     expect(readConfig('nginx.conf')).not.toContain('Strict-Transport-Security')

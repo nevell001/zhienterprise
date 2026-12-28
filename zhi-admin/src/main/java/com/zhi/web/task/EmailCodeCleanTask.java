@@ -23,12 +23,16 @@ public class EmailCodeCleanTask
     @Autowired
     private IEmailService emailService;
 
+    @Autowired
+    private ScheduledTaskMetrics taskMetrics;
+
     /**
      * 每天凌晨 02:00 执行
      */
     @Scheduled(cron = "0 0 2 * * ?")
     public void cleanExpiredCodes()
     {
+        long start = taskMetrics.start();
         try
         {
             int count = emailService.cleanExpiredCodes();
@@ -41,9 +45,11 @@ public class EmailCodeCleanTask
             {
                 log.info("已清理超过 {} 天的邮件发送日志 {} 条", EMAIL_LOG_RETENTION_DAYS, logs);
             }
+            taskMetrics.record("email.codeClean", start, true);
         }
         catch (Exception e)
         {
+            taskMetrics.record("email.codeClean", start, false);
             log.error("清理过期邮箱验证码失败", e);
         }
     }

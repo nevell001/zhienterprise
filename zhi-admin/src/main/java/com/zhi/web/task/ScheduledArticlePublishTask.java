@@ -20,12 +20,16 @@ public class ScheduledArticlePublishTask
     @Autowired
     private IArticleService articleService;
 
+    @Autowired
+    private ScheduledTaskMetrics taskMetrics;
+
     /**
      * 每分钟执行一次定时发布检查
      */
     @Scheduled(cron = "0 * * * * ?")
     public void publishDueArticles()
     {
+        long start = taskMetrics.start();
         try
         {
             int published = articleService.publishScheduledArticles();
@@ -33,9 +37,11 @@ public class ScheduledArticlePublishTask
             {
                 log.info("定时发布完成：共发布 {} 篇文章", published);
             }
+            taskMetrics.record("articlePublish", start, true);
         }
         catch (Exception e)
         {
+            taskMetrics.record("articlePublish", start, false);
             log.error("定时发布任务执行失败", e);
         }
     }
