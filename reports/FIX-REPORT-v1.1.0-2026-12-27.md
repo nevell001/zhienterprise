@@ -8,7 +8,7 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| 后端 `mvn test` | **1546 tests，0 failures / 0 errors / 0 skipped** |
+| 后端 `mvn test` | **1547 tests，0 failures / 0 errors / 0 skipped** |
 | 前端 `npm run test` | **233 文件 / 2051 tests 全过** |
 | 前端 `npm run typecheck` | 通过 |
 | 前端 `npm run lint:check` | 通过（仅 1 个不影响退出码的 warning） |
@@ -16,7 +16,7 @@
 | 后端 `mvn checkstyle:check` | 通过 |
 | `git diff --check` | 通过 |
 
-> 相比修复前：后端 +55 条测试，前端 +31 条测试；均为本次修复、低优先级收尾与功能验收新增。
+> 相比修复前：后端 +56 条测试，前端 +31 条测试；均为本次修复、低优先级收尾与功能验收新增。
 
 ## 二、第一波：高优先级（全部完成）
 
@@ -184,3 +184,12 @@
   - 运行中 dev 服务冒烟：`/manage/actuator/health` 为 `UP`；公开站点设置返回 `code=200`；公开文章列表 `total=9`、文章详情 `code=200`；`/`、`/news`、`/business`、`/solutions`、`/preview/article/1`、`/admin/article` 均返回 200 且包含 SPA 挂载点；匿名访问 `/system/article/preview/1` 按预期返回 `code=401`。
 - **最终验证**：后端 1546 tests、前端 233 文件 / 2051 tests 全部通过；typecheck、lint、format、build、checkstyle、`git diff --check` 均通过。
 - **未覆盖**：真实浏览器中登录后台后的手工点击验收（需要管理员输入口令，本轮未代输）；真实 SMTP 端到端发送仍未执行。关键路径已由上述自动化测试与运行中服务 API/SPA 冒烟覆盖，建议上线前由管理员在浏览器中再确认一次登录后的编辑/预览/回滚交互。
+
+## 十四、修复旧密码校验依赖会话密码导致改密失败（2026-12-28 续十）
+
+- **现象**：强制改密页提交后返回「服务器错误: 修改密码失败，旧密码错误」，即使输入的是当前正确口令也无法完成改密。
+- **根因**：`SysProfileController.updatePwd` 用 `loginUser.getPassword()` 校验旧密码，但 `LoginUser` 的密码哈希被序列化安全注解排除，`LoginUser` 存入 Redis 后再读取时 `password` 为 null，导致 BCrypt 校验必然失败。该问题同时影响强制改密和普通个人资料改密。原有 `SysProfileControllerTest` 在会话对象中直接塞入了密码哈希，未模拟 Redis 会话，因而没有暴露。
+- **修复**：改密时按当前用户 ID 调用 `userService.selectUserById(userId)` 获取数据库中的最新密码哈希进行旧密码校验；补充旧密码为空、新密码为空与数据库用户缺失的防御性判断。改密成功后仍校验新密码策略、不能与旧密码相同、写入新哈希并使该用户全部会话失效。
+- **回归测试**：`SysProfileControllerTest` 改为模拟会话中 `password` 为空，新增「错误旧密码被拒绝且不重置会话/密码」用例；6 条测试全部通过。
+- **验证**：后端 1547 tests、前端 233 文件 / 2051 tests 全部通过；typecheck、lint、format、build、checkstyle、`git diff --check` 均通过。
+- **说明**：修复后强制改密流程才能真实闭环；已通过后端单测覆盖「会话无密码 → 从数据库读取旧哈希 → 校验通过 → 改密 → 全量会话失效」。

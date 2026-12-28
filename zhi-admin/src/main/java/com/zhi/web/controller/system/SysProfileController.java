@@ -117,10 +117,18 @@ public class SysProfileController extends BaseController
         String newPassword = params.get("newPassword");
         LoginUser loginUser = getLoginUser();
         Long userId = loginUser.getUserId();
-        String password = loginUser.getPassword();
-        if (!SecurityUtils.matchesPassword(oldPassword, password))
+        // 会话中的 LoginUser 不序列化密码哈希（避免把口令哈希写入 Redis），
+        // 因此旧密码必须按用户 ID 从数据库读取当前哈希再校验。
+        SysUser currentUser = userService.selectUserById(userId);
+        String password = currentUser == null ? null : currentUser.getPassword();
+        if (StringUtils.isEmpty(oldPassword) || StringUtils.isEmpty(password)
+                || !SecurityUtils.matchesPassword(oldPassword, password))
         {
             return error("修改密码失败，旧密码错误");
+        }
+        if (StringUtils.isEmpty(newPassword))
+        {
+            return error("密码不能为空");
         }
         if (SecurityUtils.matchesPassword(newPassword, password))
         {

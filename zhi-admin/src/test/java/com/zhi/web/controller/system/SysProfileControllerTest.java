@@ -116,8 +116,9 @@ class SysProfileControllerTest
     {
         SysUser user = new SysUser();
         user.setUserId(7L);
-        user.setPassword(SecurityUtils.encryptPassword("OldPass1!"));
+        // 模拟 Redis 会话：LoginUser 中的 password 已被安全注解排除，不能作为校验来源
         loginUser(user);
+        when(userService.selectUserById(7L)).thenReturn(dbUser(7L, "OldPass1!"));
         when(userService.resetUserPwd(eq(7L), anyString())).thenReturn(1);
 
         AjaxResult result = controller.updatePwd(Map.of(
@@ -125,8 +126,27 @@ class SysProfileControllerTest
                 "newPassword", "NewPass1!"));
 
         assertThat(result.isSuccess()).isTrue();
+        verify(userService).selectUserById(7L);
         verify(tokenService).deleteLoginUserByUserId(7L);
         verify(tokenService, never()).setLoginUser(any());
+    }
+
+    @Test
+    void wrongOldPasswordIsRejectedAgainstDatabaseHash()
+    {
+        SysUser user = new SysUser();
+        user.setUserId(7L);
+        loginUser(user);
+        when(userService.selectUserById(7L)).thenReturn(dbUser(7L, "OldPass1!"));
+
+        AjaxResult result = controller.updatePwd(Map.of(
+                "oldPassword", "WrongPass1!",
+                "newPassword", "NewPass1!"));
+
+        assertThat(result.isSuccess()).isFalse();
+        assertThat(result.get(AjaxResult.MSG_TAG)).isEqualTo("修改密码失败，旧密码错误");
+        verify(userService, never()).resetUserPwd(any(), anyString());
+        verify(tokenService, never()).deleteLoginUserByUserId(any());
     }
 
     @Test
@@ -134,8 +154,8 @@ class SysProfileControllerTest
     {
         SysUser user = new SysUser();
         user.setUserId(7L);
-        user.setPassword(SecurityUtils.encryptPassword("OldPass1!"));
         loginUser(user);
+        when(userService.selectUserById(7L)).thenReturn(dbUser(7L, "OldPass1!"));
         when(userService.resetUserPwd(eq(7L), anyString())).thenReturn(0);
 
         AjaxResult result = controller.updatePwd(Map.of(
@@ -144,6 +164,14 @@ class SysProfileControllerTest
 
         assertThat(result.isSuccess()).isFalse();
         verify(tokenService, never()).deleteLoginUserByUserId(any());
+    }
+
+    private SysUser dbUser(Long userId, String rawPassword)
+    {
+        SysUser user = new SysUser();
+        user.setUserId(userId);
+        user.setPassword(SecurityUtils.encryptPassword(rawPassword));
+        return user;
     }
 
     private LoginUser loginUser(Long userId, String userType)
