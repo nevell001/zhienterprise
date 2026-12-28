@@ -7,6 +7,7 @@
         placeholder="请选择分类"
         clearable
         filterable
+        popper-class="tag-category-popper"
         style="width: 100%"
         @change="handleCategoryChange"
       >
@@ -16,7 +17,7 @@
           :label="category.name"
           :value="category.id"
         >
-          <div style="display: flex; justify-content: space-between; align-items: center">
+          <div class="tag-category-option tag-category-option--between">
             <span>{{ category.name }}</span>
             <el-tag v-if="category.articleCount" size="small" type="info">
               {{ category.articleCount }}篇
@@ -38,6 +39,7 @@
           filterable
           collapse-tags
           collapse-tags-tooltip
+          popper-class="tag-category-popper"
           style="width: 100%; margin-bottom: 10px"
           @change="handleTagChange"
         >
@@ -47,7 +49,7 @@
             :label="tag.name || tag.tagName"
             :value="tag.id || tag.tagId"
           >
-            <div style="display: flex; align-items: center">
+            <div class="tag-category-option">
               <el-tag
                 :style="{
                   backgroundColor: tag.color || 'var(--el-color-primary)',
@@ -309,6 +311,32 @@ defineExpose({
 
 .tag-selector-container {
   width: 100%;
+}
+
+/*
+ * Element Plus 下拉项默认使用固定行高 34px，而自定义选项内部是 flex 容器；
+ * flex 容器高度由标签决定，会贴顶从而与悬浮/选中行错位。这里让选项本身成为
+ * 垂直居中的 flex 容器，保证彩色标签始终位于行中央。
+ */
+:global(.el-select__popper.tag-category-popper .el-select-dropdown__item) {
+  display: flex;
+  align-items: center;
+  height: auto;
+  min-height: 34px;
+  padding: 5px 32px 5px 12px;
+  line-height: 1.4;
+}
+
+.tag-category-option {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.tag-category-option--between {
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .selected-tags {
