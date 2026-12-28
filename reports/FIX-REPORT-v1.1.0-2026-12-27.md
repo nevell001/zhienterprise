@@ -9,14 +9,14 @@
 | 检查 | 结果 |
 | --- | --- |
 | 后端 `mvn test` | **1548 tests，0 failures / 0 errors / 0 skipped** |
-| 前端 `npm run test` | **233 文件 / 2053 tests 全过** |
+| 前端 `npm run test` | **233 文件 / 2054 tests 全过** |
 | 前端 `npm run typecheck` | 通过 |
 | 前端 `npm run lint:check` | 通过（仅 1 个不影响退出码的 warning） |
 | 前端 `npm run build:prod` | 成功 |
 | 后端 `mvn checkstyle:check` | 通过 |
 | `git diff --check` | 通过 |
 
-> 相比修复前：后端 +57 条测试，前端 +33 条测试；均为本次修复、低优先级收尾与功能验收新增。
+> 相比修复前：后端 +57 条测试，前端 +34 条测试；均为本次修复、低优先级收尾与功能验收新增。
 
 ## 二、第一波：高优先级（全部完成）
 
@@ -208,3 +208,10 @@
 - **发现并修复**：`PageMapper.xml` 的 `selectPageBriefVo` 缺少 `page_type`，导致页面管理列表按 `pageType === 'builder'` 判断的类型列永远显示“富文本”。已补充 `page_type` 列，并在 `PageLifecycleQueryTest` 增加查询形态测试。
 - **验证**：后端 1548 tests、前端 233 文件 / 2053 tests 全部通过；typecheck、lint、format、build、checkstyle、`git diff --check` 均通过。
 - **残余风险**：数据库迁移仍为手工步骤，升级前必须重跑 SQL；真实 SMTP 与默认关闭的评论/留言提交未做端到端。
+
+## 十七、文章发布页分类字段可见性优化（2026-12-28 续十三）
+
+- **反馈**：发布文章时提示未选择分类，但分类字段位于侧栏靠下位置，需要滚动才能看到，容易误以为校验失败或找不到字段。
+- **修复**：文章发布页（`admin/article/index.vue`）侧栏顺序调整为“发布状态 → 分类（必填*）→ 内容格式 → 内容类型 → …”，分类不再排在 URL 别名之后；`el-form` 开启 `scroll-to-error`，表单校验失败时会自动滚动到首个错误字段。分类标题增加红色必填标记。
+- **测试**：`article/index.test.ts` 增加布局契约，验证分类位于内容格式之前、必填标记存在、表单开启校验失败滚动；定向测试 8 条通过。
+- **验证**：后端 1548 tests、前端 233 文件 / 2054 tests 全部通过；typecheck、lint、format、build、checkstyle、`git diff --check` 均通过。

@@ -73,4 +73,17 @@ describe('ArticleManage 视图组件测试', () => {
     expect(source).toContain('route.query.id')
     expect(source).toContain('void openEditorFromQuery()')
   })
+
+  it('分类位于侧栏顶部并标记必填，校验失败时自动滚动到错误项', () => {
+    const source = readFileSync(sourcePath, 'utf-8')
+    const panel = source.slice(source.indexOf('<aside class="editor-side-panel">'))
+    const categoryIndex = panel.search(/class="side-title">\s*分类/)
+    const formatIndex = panel.search(/class="side-title">\s*内容格式/)
+
+    expect(source).toContain('scroll-to-error')
+    expect(panel).toContain('class="required-mark"')
+    expect(categoryIndex).toBeGreaterThan(-1)
+    expect(formatIndex).toBeGreaterThan(-1)
+    expect(categoryIndex).toBeLessThan(formatIndex)
+  })
 })

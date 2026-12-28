@@ -345,6 +345,7 @@
         ref="articleRef"
         :model="form"
         :rules="rules"
+        scroll-to-error
         class="mo-editor-form"
         label-position="top"
       >
@@ -507,6 +508,23 @@
             </section>
 
             <section class="side-section">
+              <div class="side-title">
+                分类
+                <span class="required-mark">*</span>
+              </div>
+              <el-form-item prop="categoryId" class="compact-form-item">
+                <el-select v-model="form.categoryId" placeholder="请选择分类">
+                  <el-option
+                    v-for="category in categoryOptions"
+                    :key="category.id"
+                    :label="category.name"
+                    :value="category.id"
+                  />
+                </el-select>
+              </el-form-item>
+            </section>
+
+            <section class="side-section">
               <div class="side-title">内容格式</div>
               <el-form-item prop="format" class="compact-form-item">
                 <el-radio-group
@@ -586,20 +604,6 @@
               <div class="schedule-tip">
                 仅限字母、数字、下划线与连字符；设置后可用 /article/别名 访问，sitemap 优先输出别名
               </div>
-            </section>
-
-            <section class="side-section">
-              <div class="side-title">分类</div>
-              <el-form-item prop="categoryId" class="compact-form-item">
-                <el-select v-model="form.categoryId" placeholder="请选择分类">
-                  <el-option
-                    v-for="category in categoryOptions"
-                    :key="category.id"
-                    :label="category.name"
-                    :value="category.id"
-                  />
-                </el-select>
-              </el-form-item>
             </section>
 
             <section class="side-section">
@@ -2141,6 +2145,11 @@ watch(
   color: #57534e;
   font-size: 12px;
   font-weight: 600;
+}
+
+.required-mark {
+  margin-left: 2px;
+  color: var(--el-color-danger);
 }
 
 .compact-form-item {
