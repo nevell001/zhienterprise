@@ -43,6 +43,16 @@ html.dark:not(.tpl-site) {
   --mo-on-primary: #06272e !important;
 }
 
+/* 深色主按钮禁用态：Element Plus 默认用白字配 primary-light-5 浅底，深色下主色被提亮后
+   浅底更亮，白字几乎不可读（例如文章发布页“添加标签”在输入框为空时的禁用态）。
+   改用与主按钮配套的深墨前景色，保证禁用态标签仍清晰可辨。 */
+html.dark .el-button--primary.is-disabled,
+html.dark .el-button--primary.is-disabled:hover,
+html.dark .el-button--primary.is-disabled:focus,
+html.dark .el-button--primary.is-disabled:active {
+  --el-button-disabled-text-color: var(--mo-on-primary, #06272e);
+}
+
 /* Mo-Blog 主题深色：恢复棕色色阶
    注意：n300/n400 在浅色主题里是「次要文字色」（中灰 #d6d3d1 / #a8a29e），
    深色下必须仍是浅灰；曾误映射为 #57534e / #78716c（比卡片背景还深），
