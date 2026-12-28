@@ -121,6 +121,32 @@ describe('发布包必须携带全部数据库补丁与运维脚本', () => {
   })
 })
 
+describe('CI 门禁一致性', () => {
+  it('GitHub Release 打包部署配套前校验 Docker Compose 编排', () => {
+    const source = read('.github/workflows/release.yml')
+
+    expect(source).toContain('cp .env.example .env')
+    expect(source).toContain('docker compose -f "$f" config -q')
+  })
+
+  it.each([
+    '.workflow/BranchPipeline.yml',
+    '.workflow/PRPipeline.yml',
+    '.workflow/MasterPipeline.yml',
+    '.workflow/ReleasePipeline.yml'
+  ])('%s 对运维脚本执行语法检查', file => {
+    expect(read(file)).toContain('bash -n "$f"')
+  })
+
+  it('Gitee 发布前校验写死的发行版元数据与触发 tag 一致', () => {
+    const source = read('.workflow/ReleasePipeline.yml')
+
+    expect(source).toContain('RELEASE_TAG=$(sed -n')
+    expect(source).toContain('[ "$RELEASE_TAG" = "v$TAG_VERSION" ]')
+    expect(source).toContain('releaseName=$RELEASE_NAME')
+  })
+})
+
 describe('备份 / 恢复 / 升级脚本的关键约定', () => {
   it('备份包含数据库、上传目录与校验和', () => {
     const source = read('scripts/backup.sh')

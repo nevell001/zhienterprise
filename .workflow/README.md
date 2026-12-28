@@ -32,11 +32,11 @@
 - 发布：`publish@general_artifacts` 把后端 jar 和前端 dist 上传到制品库；`release@gitee` 插件自动创建仓库「发行版」（复用 `tagName` 指定的 tag，附件为后端 jar + `frontend-dist.zip` + `deploy-assets.zip`（内含 sql / scripts / nginx HTTP+HTTPS 配置 / compose 编排 / .env 示例 / 部署指南），与 GitHub Release 保持一致）。
 - 部署：注释掉的骨架，配置方式见下。
 
-发行版 tag：`release@gitee` 的 `tagName` 当前为 `v1.1.0`（复用触发流水线的 tag）。**每次发新版本时，把 `tagName`、`releaseName`、`description` 以及 `triggers.push.tags.exclude` 里的版本号改成对应版本**。`allowUpdate: true` 允许同 tag 重复发布时覆盖。
+发行版 tag：`release@gitee` 的 `tagName` 当前为 `v1.1.0`（复用触发流水线的 tag）。**每次发新版本时，把 `tagName`、`releaseName`、`description` 以及 `triggers.push.tags.exclude` 里的版本号改成对应版本**。`allowUpdate: true` 允许同 tag 重复发布时覆盖。backend 阶段会校验 `tagName`/`releaseName`/`description` 与触发 tag 一致；忘记同步会直接阻断发布，避免把新版本附件发到旧发行版。
 
 注意：`allowUpdate: true` 会更新/追加附件，但**不会删除旧附件**；变更附件清单后，需要在发行版编辑页手动删除旧文件，或删除该发行版（保留 tag）后重跑流水线重建。
 
-后端构建前会校验触发 tag 与根 `pom.xml` 版本一致（`git tag --points-at HEAD` 与 `<version>` 比对）；Gitee Go 构建容器检不出 tag 时（如手动运行）仅打印告警不阻断，GitHub 侧为严格校验。
+后端构建前会校验触发 tag 与根 `pom.xml` 版本一致（`git tag --points-at HEAD` 与 `<version>` 比对），并校验 Gitee Release 元数据版本；Gitee Go 构建容器检不出 tag 时（如手动运行）会直接失败，与 GitHub 侧同为严格校验。
 
 基于 release 产物的部署方式见 [docs/DEPLOYMENT_RELEASE.md](../docs/DEPLOYMENT_RELEASE.md) 和根目录 `docker-compose.release.yml`。
 
@@ -54,6 +54,7 @@
 
 ## 注意
 
+- 与 GitHub 侧的差异：Gitee 流水线不运行 `npm run audit`（npmmirror 未实现审计端点），也不校验 Docker Compose 编排；后端/前端测试构建与运维脚本语法检查保持一致，GitHub 侧额外覆盖依赖审计与 Compose 校验。
 - 免费额度：单个仓库开通即得 200 分钟构建时长（永久），个人/组织每月另有 500 分钟。全量流水线单次约 5~10 分钟，请勿让每个 commit 都触发发布流水线。
 - `.env` 不要提交；服务器环境变量通过容器编排或 Gitee Go 凭据注入。
 - tag 匹配规则如与平台实际行为不一致（通配符写法差异），在可视化界面调整触发条件即可。

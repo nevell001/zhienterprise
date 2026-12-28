@@ -58,6 +58,15 @@ jobs:
             bash -n "$f"
             echo "OK: $f"
           done
+      - name: 校验 Docker Compose 编排
+        run: |
+          # 发布包会携带三套编排与公共片段，打包前必须保证它们可以解析；
+          # CI 的 compose job 不会在 v* tag 上运行（tag 只触发 Release），因此这里单独校验。
+          cp .env.example .env
+          for f in docker-compose.base.yml docker-compose.dev.yml docker-compose.prod.yml docker-compose.release.yml; do
+            docker compose -f "$f" config -q
+            echo "OK: $f"
+          done
       - name: 准备部署配套
         run: |
           mkdir -p deploy-assets
@@ -120,7 +129,7 @@ jobs:
         run: |
           # 同 tag 已存在 Release 时先删除，保证重复发布可覆盖
           gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1 && gh release delete "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --yes || true
-          # 优先用仓库里的 docs/releases/<tag>.md（与 Gitee、README 共用同一份发行说明）
+          # 优先用仓库里的 docs/releases/<tag>.md；Gitee 发行版描述由 ReleasePipeline 单独维护
           NOTES_ARGS=(--notes "知企建站系统 ${GITHUB_REF_NAME} 自动发布构建（GitHub Actions 生成）。包含：后端 jar、前端 dist、部署配套（sql / nginx / compose 编排 / .env 示例），部署步骤见 docs/DEPLOYMENT_RELEASE.md。")
           if [ -n "${{ steps.notes.outputs.file }}" ]; then
             NOTES_ARGS=(--notes-file "${{ steps.notes.outputs.file }}")

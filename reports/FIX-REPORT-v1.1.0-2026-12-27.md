@@ -2,21 +2,21 @@
 
 > 日期：2026-12-27　基线：审查报告 `reports/AUDIT-REPORT-v1.1.0-2026-12-27.md`（HEAD `39012edc`）
 > 范围：高、中优先级修复及后续低优先级/技术债收尾（按批次记录，见各节）。
-> 说明：本文件按批次累计记录，各节测试数量为当轮结果，最终基线见 §十七，当前残余风险见 §十八。后续 SQL 批次均已在临时 MySQL 8.4 实测（全新建库、存量升级、重复执行）；未做真实 SMTP 端到端验证，生产升级前请先备份并重跑 `sql/00_init_database.sql`。
+> 说明：本文件按批次累计记录，各节测试数量为当轮结果，最终基线见 §十九，当前残余风险见 §十八。后续 SQL 批次均已在临时 MySQL 8.4 实测（全新建库、存量升级、重复执行）；未做真实 SMTP 端到端验证，生产升级前请先备份并重跑 `sql/00_init_database.sql`。
 
 ## 一、最终验证
 
 | 检查 | 结果 |
 | --- | --- |
 | 后端 `mvn test` | **1548 tests，0 failures / 0 errors / 0 skipped** |
-| 前端 `npm run test` | **233 文件 / 2054 tests 全过** |
+| 前端 `npm run test` | **233 文件 / 2060 tests 全过** |
 | 前端 `npm run typecheck` | 通过 |
-| 前端 `npm run lint:check` | 通过（仅 1 个不影响退出码的 warning） |
+| 前端 `npm run lint:check` | 通过 |
 | 前端 `npm run build:prod` | 成功 |
 | 后端 `mvn checkstyle:check` | 通过 |
 | `git diff --check` | 通过 |
 
-> 相比修复前：后端 +57 条测试，前端 +34 条测试；均为本次修复、低优先级收尾与功能验收新增。
+> 相比修复前：后端 +57 条测试，前端 +40 条测试；均为本次修复、低优先级收尾、功能验收与 CI 契约新增。
 
 ## 二、第一波：高优先级（全部完成）
 
@@ -228,3 +228,10 @@
   4. **缓存键注解残留**：`CategoryServiceImpl`、`TagServiceImpl`、`ArticleServiceImpl` 的三个 `@SiteCacheable` key 仍带 `.hashCode()` 字面量；当前 `CacheAspect` 只做参数占位替换、不会执行该表达式，功能未发现异常，但属于待清理的代码气味。
   5. **验证边界**：未做真实 SMTP 端到端发送和最终浏览器手工点击；默认关闭的评论/留言未做真实提交。运行时 API 验收、自动化测试与临时 MySQL 验证已完成。
 - **结论**：按审查报告范围，没有已知的、未关闭的功能/安全缺陷；但上述第 1、2 项是仍需管理注意力的开放风险，不能表述为“所有风险已彻底消除”。
+
+## 十九、CI/CD 阻断修复与发布守卫（2026-12-28 续十四）
+
+- **阻断问题**：`npm run audit` 因 `axios@1.20.0`、`dompurify@3.4.17` 的高危漏洞退出 1，GitHub CI 与 Release 都会失败。已升级为 `axios@1.23.0`、`dompurify@3.5.2`，并同步升级 `postcss-selector-parser` 至 `7.2.1`；prod 依赖审计通过（0 vulnerabilities）。
+- **发布校验补齐**：GitHub Release 在打包 `deploy-assets.zip` 前新增四份 Compose 的 `docker compose config -q` 校验（tag 触发不会运行 CI 的 compose job）；Gitee 的 Branch/PR/Master 流水线补 `bash -n scripts/*.sh`；Gitee Release 增加 `releaseName`/`description`/`tagName` 与触发 tag 的一致性守卫，忘记同步版本时直接阻断。
+- **文档同步**：修正 `.workflow/README.md` 中“Gitee 检不出 tag 仅告警”的过期描述，补充 Gitee 侧不执行依赖审计与 Compose 校验的差异说明；`.github/workflows/README.md` 与 `docs/VERSION_MANAGEMENT.md` 同步更新。
+- **验证**：`mvn -B clean verify` 通过；前端 `npm ci`、`npm run audit`、lint、format、typecheck、`npm run test:coverage`（233 文件 / 2060 tests）、build 全部通过；Compose 与脚本/YAML 校验通过。详见 [CI-CD-AUDIT-v1.1.0-2026-12-28.md](CI-CD-AUDIT-v1.1.0-2026-12-28.md)。

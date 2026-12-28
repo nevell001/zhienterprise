@@ -24,6 +24,7 @@ stages:
           # Gitee Go 镜像缺 libfreetype.so.6，水印测试需要；yum 不可用时忽略
           - yum install -y freetype || true
           - mvn -B clean verify
+          - for f in scripts/*.sh; do bash -n "$f" || exit 1; done
         artifacts:
           - name: BACKEND_JAR
             path:

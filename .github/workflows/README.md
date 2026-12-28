@@ -25,7 +25,7 @@
 
 打 `v*` tag 时，`release.yml` 除了构建测试，还会用 `gh release create` 自动创建 GitHub Release：**发行说明取 `docs/releases/<tag>.md`**（缺失时回落到自动生成的说明文字），附件包括 `zhi-admin.jar`、`frontend-dist.zip` 和 `deploy-assets.zip`（含 sql 初始化脚本、nginx.conf、.env.example、部署指南）。`publish` job 会先删除同 tag 的旧 Release 再创建，支持重复发布覆盖。使用内置 `GITHUB_TOKEN`（`contents: write`）。该自动发布只对后续新打的 tag 生效。
 
-构建前会校验 tag 版本与根 `pom.xml` 版本一致（如 `v1.0.0` 必须对应 `<version>1.0.0</version>`），不一致直接失败。
+构建前会校验 tag 版本与根 `pom.xml` 版本一致（如 `v1.0.0` 必须对应 `<version>1.0.0</version>`），不一致直接失败。打包部署配套前还会校验 Docker Compose 编排和运维脚本语法；Gitee 侧不对 Compose 做校验（Gitee Go 构建镜像是否需要 Docker 未验证）。
 
 基于 release 产物的部署方式见 [docs/DEPLOYMENT_RELEASE.md](../docs/DEPLOYMENT_RELEASE.md) 和 `docker-compose.release.yml`。
 

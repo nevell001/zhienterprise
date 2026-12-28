@@ -41,6 +41,14 @@ stages:
             POM_VERSION=$(grep -m1 '<version>' pom.xml | sed -E 's/.*<version>([^<]+)<\/version>.*/\1/')
             echo "tag=$TAG_VERSION pom=$POM_VERSION"
             [ "$TAG_VERSION" = "$POM_VERSION" ] || { echo "tag 与 pom 版本不一致"; exit 1; }
+            # release@gitee 的发行版元数据仍需按版本手工更新；发布前自检，避免忘记同步时
+            # 把新版本包发到旧 tag 的发行版上。
+            RELEASE_TAG=$(sed -n 's/^[[:space:]]*tagName:[[:space:]]*//p' .workflow/ReleasePipeline.yml | head -1)
+            RELEASE_NAME=$(sed -n 's/^[[:space:]]*releaseName:[[:space:]]*//p' .workflow/ReleasePipeline.yml | head -1)
+            RELEASE_DESCRIPTION=$(sed -n 's/^[[:space:]]*description:[[:space:]]*//p' .workflow/ReleasePipeline.yml | head -1)
+            [ "$RELEASE_TAG" = "v$TAG_VERSION" ] || { echo "ReleasePipeline tagName=$RELEASE_TAG 与触发 tag v$TAG_VERSION 不一致，请同步 workflow"; exit 1; }
+            case "$RELEASE_NAME" in *"v$TAG_VERSION"*) ;; *) echo "ReleasePipeline releaseName=$RELEASE_NAME 未包含 v$TAG_VERSION"; exit 1 ;; esac
+            case "$RELEASE_DESCRIPTION" in *"v$TAG_VERSION"*) ;; *) echo "ReleasePipeline description 未包含 v$TAG_VERSION"; exit 1 ;; esac
           - mvn -B clean verify
           # 复制 jar 到仓库根目录，release@gitee 插件按该相对路径下载/挂载附件
           - cp zhi-admin/target/zhi-admin.jar zhi-admin.jar

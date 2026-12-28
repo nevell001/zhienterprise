@@ -252,7 +252,7 @@ grep -rEn "${OLD}([^0-9]|$)" --include='*.xml' --include='*.java' --include='*.j
 同时把 README 的「项目信息」以及 `AGENTS.md` / `CLAUDE.md` 的 `Current version` 一起对齐。
 
 > **先改版本号再打 tag**：`.workflow/ReleasePipeline.yml` 在 backend 阶段比对「tag 去 `v` 后的版本」与根 `pom.xml` 的 `<version>`，不一致直接 `exit 1`。
-> 该流水线的 `release@gitee` 步骤里 `releaseName` / `description` / `tagName` 与 `triggers.push.tags.exclude` 也写死了版本号，发新版时一并改。
+> 该流水线的 `release@gitee` 步骤里 `releaseName` / `description` / `tagName` 与 `triggers.push.tags.exclude` 也写死了版本号，发新版时一并改；backend 阶段会自检这三个发行版字段是否与触发 tag 一致，忘记同步会阻断发布。
 
 ### 2. 推送代码（含标签）
 
