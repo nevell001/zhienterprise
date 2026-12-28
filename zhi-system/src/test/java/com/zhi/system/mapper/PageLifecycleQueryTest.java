@@ -27,7 +27,7 @@ class PageLifecycleQueryTest
         int start = xml.indexOf("id=\"" + id + "\"");
         assertTrue(start >= 0, id + " 查询缺失");
         int end = xml.length();
-        for (String close : new String[] { "</select>", "</insert>", "</update>", "</delete>" })
+        for (String close : new String[] { "</select>", "</insert>", "</update>", "</delete>", "</sql>" })
         {
             int i = xml.indexOf(close, start);
             if (i >= 0 && i < end)
@@ -75,5 +75,13 @@ class PageLifecycleQueryTest
         assertTrue(sql.contains("status = '2'"));
         assertTrue(sql.contains("publish_time &lt;= now()"));
         assertTrue(sql.contains("del_flag = '0'"));
+    }
+
+    @Test
+    void briefPageQueryMustSelectPageTypeForAdminTypeColumn() throws Exception
+    {
+        String sql = block(xml(), "selectPageBriefVo");
+        assertTrue(sql.contains("page_type"),
+            "页面管理列表的“类型”列依赖 pageType，列表查询必须选出 page_type，否则模块组装页会显示成富文本");
     }
 }

@@ -8,7 +8,7 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| 后端 `mvn test` | **1547 tests，0 failures / 0 errors / 0 skipped** |
+| 后端 `mvn test` | **1548 tests，0 failures / 0 errors / 0 skipped** |
 | 前端 `npm run test` | **233 文件 / 2053 tests 全过** |
 | 前端 `npm run typecheck` | 通过 |
 | 前端 `npm run lint:check` | 通过（仅 1 个不影响退出码的 warning） |
@@ -16,7 +16,7 @@
 | 后端 `mvn checkstyle:check` | 通过 |
 | `git diff --check` | 通过 |
 
-> 相比修复前：后端 +56 条测试，前端 +33 条测试；均为本次修复、低优先级收尾与功能验收新增。
+> 相比修复前：后端 +57 条测试，前端 +33 条测试；均为本次修复、低优先级收尾与功能验收新增。
 
 ## 二、第一波：高优先级（全部完成）
 
@@ -201,3 +201,10 @@
 - **标签下拉错位**：`TagCategorySelector` 的选项内部使用 flex 容器，内容高度由 `el-tag` 决定，而 Element Plus 下拉项默认固定 34px 行高，导致彩色标签贴顶、与悬浮/选中行不居中。为分类/标签 `el-select` 增加专用 `popper-class="tag-category-popper"`，用全局样式让选项行本身成为垂直居中的 flex 容器（`height:auto; min-height:34px`），并抽出 `tag-category-option` 内容类。
 - **标签测试**：补组件测试验证 Popper 类、选项容器和垂直居中断言，共 11 条通过。
 - **验证**：后端 1547 tests、前端 233 文件 / 2053 tests 全部通过；typecheck、lint、format、build、checkstyle、`git diff --check` 均通过。
+
+## 十六、核心功能排查发现并修复页面列表类型字段缺失（2026-12-28 续十二）
+
+- **排查范围与结果**：详见 [CORE-FUNCTION-AUDIT-v1.1.0-2026-12-28.md](CORE-FUNCTION-AUDIT-v1.1.0-2026-12-28.md)。运行中 dev 服务与隔离 QA 后端实测通过认证/强制改密、文章创建/编辑/发布/预览/搜索/修订回滚/删除、页面创建/发布/预览/删除、媒体上传/未引用扫描/删除、公开接口、统计、RSS 与 sitemap；临时 QA 账号、角色、测试文章/页面/媒体与容器已全部清理。
+- **发现并修复**：`PageMapper.xml` 的 `selectPageBriefVo` 缺少 `page_type`，导致页面管理列表按 `pageType === 'builder'` 判断的类型列永远显示“富文本”。已补充 `page_type` 列，并在 `PageLifecycleQueryTest` 增加查询形态测试。
+- **验证**：后端 1548 tests、前端 233 文件 / 2053 tests 全部通过；typecheck、lint、format、build、checkstyle、`git diff --check` 均通过。
+- **残余风险**：数据库迁移仍为手工步骤，升级前必须重跑 SQL；真实 SMTP 与默认关闭的评论/留言提交未做端到端。

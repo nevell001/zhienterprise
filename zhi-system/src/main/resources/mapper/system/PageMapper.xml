@@ -36,7 +36,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </sql>
 
     <sql id="selectPageBriefVo">
-        select id, title, slug, deleted_slug, summary, status, publish_time, show_in_nav, sort, view_count,
+        select id, title, slug, deleted_slug, summary, page_type, status, publish_time, show_in_nav, sort, view_count,
                create_by, create_time, update_by, update_time, del_flag
         from zhi_page
     </sql>
