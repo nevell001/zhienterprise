@@ -459,6 +459,8 @@ describe('未发布文章站点预览', () => {
     expect(getArticleDetail).not.toHaveBeenCalled()
     expect(getArticleComments).not.toHaveBeenCalled()
     expect(wrapper.find('.preview-banner').exists()).toBe(true)
+    expect(wrapper.find('.preview-edit').attributes('href')).toBe('/admin/article?id=1')
+    expect(wrapper.find('.preview-edit').text()).toBe('返回编辑')
     expect(wrapper.find('.comment-section').exists()).toBe(false)
     expect(applySeo).toHaveBeenCalledWith(
       expect.objectContaining({

@@ -5,6 +5,7 @@
       :status="page.status"
       :publish-time="page.publishTime"
       admin-path="/admin/page"
+      :editor-path="editorPath"
     />
     <!-- builder 页：模块化渲染（sections 顺序即渲染顺序） -->
     <div
@@ -49,6 +50,12 @@ const loading = ref(true)
 const notFound = ref(false)
 const page = ref<SitePage | null>(null)
 const isPreview = computed(() => route.meta.preview === true)
+/** 预览页返回页面编辑器的深链 */
+const editorPath = computed(() =>
+  isPreview.value && page.value?.id
+    ? { path: '/admin/page', query: { id: String(page.value.id) } }
+    : undefined
+)
 
 const builderRoot = ref<HTMLElement | null>(null)
 useScrollReveal(builderRoot)

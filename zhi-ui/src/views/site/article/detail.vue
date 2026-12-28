@@ -54,6 +54,7 @@
           :status="article.status"
           :publish-time="article.publishTime"
           admin-path="/admin/article"
+          :editor-path="editorPath"
         />
         <header class="na-head">
           <!-- 面包屑（方案文档 §3.4：面包屑 → 分类 → 标题） -->
@@ -317,6 +318,12 @@ const siteSettings = computed(() => siteSettingsStore.siteSettings)
 const isFeatureEnabled = (feature: string) => siteSettingsStore.isFeatureEnabled(feature)
 // 预览路由（/preview/article/:id）复用本页，但走后端受权限保护的预览接口，且不计浏览、不加载评论
 const isPreview = computed(() => route.meta.preview === true)
+/** 预览页返回编辑器的深链；后台列表页识别 ?id= 后会自动打开该文章编辑器 */
+const editorPath = computed(() =>
+  isPreview.value && article.value?.id
+    ? { path: '/admin/article', query: { id: String(article.value.id) } }
+    : undefined
+)
 
 // 处理文章内容，为标题添加ID并消毒内容
 const processedContent = computed(() => {

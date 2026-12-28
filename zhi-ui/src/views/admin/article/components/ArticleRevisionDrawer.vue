@@ -8,6 +8,10 @@
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div v-loading="loading" class="rev-history">
+      <p class="rev-scope-tip">
+        恢复历史版本只替换标题、正文、摘要、封面、分类、SEO、slug、结构化字段与标签快照；
+        不改变当前内容类型、发布状态、置顶、推荐和定时发布时间。旧版本没有标签快照时保留当前标签。
+      </p>
       <el-empty
         v-if="!loading && revisions.length === 0"
         description="暂无历史版本，保存文章后自动记录"
@@ -232,7 +236,8 @@ async function openDetail(row: ArticleRevision) {
 async function handleRestore(row: ArticleRevision) {
   try {
     await ElMessageBox.confirm(
-      `恢复到版本 v${row.revisionNo}？当前内容会先保存为新版本，可再次恢复。`,
+      `恢复到版本 v${row.revisionNo}？当前内容会先保存为新版本，可再次恢复。` +
+        '内容类型、发布状态、置顶、推荐和定时发布时间保持不变。',
       '恢复历史版本',
       { type: 'warning', confirmButtonText: '恢复', cancelButtonText: '取消' }
     )
@@ -273,6 +278,16 @@ watch(
 <style scoped>
 .rev-history {
   min-height: 200px;
+}
+
+.rev-scope-tip {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: var(--el-border-radius-base);
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 .rev-list {

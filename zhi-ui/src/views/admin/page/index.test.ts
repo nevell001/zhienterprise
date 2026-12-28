@@ -202,7 +202,7 @@ function mountView(options?: { onError?: (err: unknown) => void }) {
       }
     }
   })
-  return { wrapper, pinia }
+  return { wrapper, pinia, router }
 }
 
 /** 已渲染的表格列标题（列桩把 label 渲染进 .col） */
@@ -236,6 +236,27 @@ describe('PageManage 页面管理（导航联动）', () => {
     // 次要信息（顶部导航列）静默加载：失败由调用方降级，不弹兜底 toast
     expect(listNav).toHaveBeenCalledWith('header', { silent: true })
     expect((wrapper.vm as unknown as PageVm).navUnavailable).toBe(false)
+  })
+
+  it('从预览页“返回编辑”深链进入时自动打开对应页面编辑器', async () => {
+    getPage.mockResolvedValue({
+      code: 200,
+      data: {
+        id: 12,
+        title: '服务条款',
+        slug: 'terms',
+        pageType: 'richtext',
+        status: '1'
+      }
+    })
+    const { wrapper, router } = mountView()
+    await flushPromises()
+
+    await router.push({ path: '/', query: { id: '12' } })
+    await flushPromises()
+
+    expect(getPage).toHaveBeenCalledWith(12)
+    expect(wrapper.text()).toContain('修改页面')
   })
 
   it('列表加载失败时提示错误且不阻塞挂载', async () => {

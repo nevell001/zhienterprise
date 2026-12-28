@@ -65,4 +65,12 @@ describe('ArticleManage 视图组件测试', () => {
     expect(source).toContain('class="side-actions"')
     expect(source).not.toContain('class="editor-sidebar"')
   })
+
+  it('支持从预览页返回编辑深链（?id=）自动打开对应文章编辑器', () => {
+    const source = readFileSync(sourcePath, 'utf-8')
+
+    expect(source).toContain('await openEditorFromQuery()')
+    expect(source).toContain('route.query.id')
+    expect(source).toContain('void openEditorFromQuery()')
+  })
 })

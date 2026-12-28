@@ -5,18 +5,26 @@
     <span v-if="statusText === '定时发布' && formattedPublishTime" class="preview-time">
       计划发布：{{ formattedPublishTime }}
     </span>
-    <router-link class="preview-back" :to="adminPath">返回管理列表</router-link>
+    <span class="preview-actions">
+      <router-link v-if="editorPath" class="preview-back preview-edit" :to="editorPath">
+        返回编辑
+      </router-link>
+      <router-link class="preview-back" :to="adminPath">返回管理列表</router-link>
+    </span>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import type { RouteLocationRaw } from 'vue-router'
 import { parseTime } from '@/utils/zhi'
 
 const props = defineProps<{
   status?: number | string | null
   publishTime?: string | null
   adminPath: string
+  /** 对应编辑页的深链（可选）；不传时只提供返回管理列表 */
+  editorPath?: RouteLocationRaw
 }>()
 
 const statusText = computed(() => {
@@ -63,6 +71,13 @@ const formattedPublishTime = computed(() =>
 
 .preview-time {
   color: var(--tpl-ink-500, #6b7280);
+}
+
+.preview-actions {
+  display: inline-flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 4px 12px;
 }
 
 .preview-back {

@@ -11,6 +11,7 @@
             :status="article.status"
             :publish-time="article.publishTime"
             :admin-path="adminPath"
+            :editor-path="editorPath"
           />
           <div class="bd-head rv">
             <h1 class="bd-title">{{ article.title }}</h1>
@@ -167,6 +168,12 @@ const adminPath = computed(() => {
   if (isSolution.value) return '/admin/solution'
   return isCase.value ? '/admin/case' : '/admin/business'
 })
+/** 预览页返回当前类型对应编辑器的深链 */
+const editorPath = computed(() =>
+  isPreview.value && article.value?.id
+    ? { path: adminPath.value, query: { id: String(article.value.id) } }
+    : undefined
+)
 /** 板块标签：solution 文章显示「解决方案」，其余（business）显示核心业务栏目名 */
 const sectionLabel = computed(() => (isSolution.value ? '解决方案' : businessLabel.value))
 const isViewCountEnabled = computed(() => siteSettingsStore.isFeatureEnabled('view_count_enabled'))

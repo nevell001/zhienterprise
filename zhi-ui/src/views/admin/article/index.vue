@@ -1842,7 +1842,24 @@ onMounted(async () => {
     console.error('初始化数据加载失败:', error)
     // 单个请求失败不会阻止其他请求继续执行，这里只是记录错误
   }
+  await openEditorFromQuery()
 })
+
+/** 从预览页“返回编辑”深链进入时，自动打开对应文章编辑器 */
+async function openEditorFromQuery() {
+  const raw = Array.isArray(route.query.id) ? route.query.id[0] : route.query.id
+  const value = typeof raw === 'string' ? raw.trim() : ''
+  if (!/^[1-9]\d*$/.test(value)) return
+  await handleUpdate({ id: Number(value) })
+}
+
+// 同一列表组件已挂载时，若通过深链切换到另一篇文章也自动打开
+watch(
+  () => route.query.id,
+  () => {
+    void openEditorFromQuery()
+  }
+)
 </script>
 
 <style scoped>

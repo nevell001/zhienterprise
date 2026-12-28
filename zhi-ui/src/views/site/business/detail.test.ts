@@ -245,6 +245,7 @@ describe('未发布内容站点预览', () => {
     expect(getArticlePreview).toHaveBeenCalledWith('7')
     expect(getArticleDetail).not.toHaveBeenCalled()
     expect(wrapper.find('.preview-banner').exists()).toBe(true)
+    expect(wrapper.find('.preview-edit').attributes('href')).toBe('/admin/business?id=7')
     expect(wrapper.text()).toContain('预览模式')
     expect(wrapper.text()).toContain('草稿')
     expect(applySeo).toHaveBeenCalledWith(
@@ -290,6 +291,7 @@ describe('未发布内容站点预览', () => {
 
     expect(wrapper.text()).toContain('定时发布')
     expect(wrapper.text()).toContain('2030-01-02 03:04')
+    expect(wrapper.find('.preview-edit').attributes('href')).toBe('/admin/solution?id=7')
     await wrapper.find('.bd-back').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/admin/solution')

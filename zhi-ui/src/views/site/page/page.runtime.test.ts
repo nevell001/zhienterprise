@@ -42,6 +42,11 @@ function mountPage() {
       plugins: [createPinia()],
       stubs: {
         SiteLayout: { template: '<div><slot /></div>' },
+        RouterLink: {
+          props: ['to'],
+          template:
+            '<a class="stub-link" :data-path="to.path || to" :data-id="to.query && to.query.id"><slot /></a>'
+        },
         'el-skeleton': { template: '<div><slot /></div>' },
         'el-empty': { template: '<div>暂无内容</div>' },
         'el-icon': { template: '<span><slot /></span>' }
@@ -86,6 +91,8 @@ describe('自定义页面（行为）', () => {
     expect(getPublishedPageBySlug).not.toHaveBeenCalled()
     expect(wrapper.text()).toContain('草稿页面')
     expect(wrapper.text()).toContain('预览模式')
+    expect(wrapper.find('.preview-edit').attributes('data-path')).toBe('/admin/page')
+    expect(wrapper.find('.preview-edit').attributes('data-id')).toBe('9')
   })
 
   it('Markdown 内容被渲染成 HTML', async () => {

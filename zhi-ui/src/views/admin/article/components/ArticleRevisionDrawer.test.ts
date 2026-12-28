@@ -82,6 +82,8 @@ describe('ArticleRevisionDrawer 修订历史', () => {
     expect(wrapper.findAll('.rev-item')).toHaveLength(2)
     expect(wrapper.text()).toContain('v2 · 第二版')
     expect(wrapper.text()).toContain('编辑')
+    expect(wrapper.find('.rev-scope-tip').text()).toContain('只替换标题、正文')
+    expect(wrapper.find('.rev-scope-tip').text()).toContain('不改变当前内容类型、发布状态')
   })
 
   it('查看版本时加载正文并清理危险标签', async () => {
@@ -105,6 +107,9 @@ describe('ArticleRevisionDrawer 修订历史', () => {
     await flushPromises()
 
     expect(ElMessageBox.confirm).toHaveBeenCalled()
+    expect(vi.mocked(ElMessageBox.confirm).mock.calls[0][0]).toContain(
+      '内容类型、发布状态、置顶、推荐和定时发布时间保持不变'
+    )
     expect(restoreArticleRevision).toHaveBeenCalledWith(2)
     expect(wrapper.emitted('restored')).toHaveLength(1)
     expect(listArticleRevisions).toHaveBeenCalledTimes(2)

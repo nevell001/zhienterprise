@@ -9,14 +9,14 @@
 | 检查 | 结果 |
 | --- | --- |
 | 后端 `mvn test` | **1546 tests，0 failures / 0 errors / 0 skipped** |
-| 前端 `npm run test` | **232 文件 / 2047 tests 全过** |
+| 前端 `npm run test` | **233 文件 / 2051 tests 全过** |
 | 前端 `npm run typecheck` | 通过 |
 | 前端 `npm run lint:check` | 通过（仅 1 个不影响退出码的 warning） |
 | 前端 `npm run build:prod` | 成功 |
 | 后端 `mvn checkstyle:check` | 通过 |
 | `git diff --check` | 通过 |
 
-> 相比修复前：后端 +55 条测试，前端 +27 条测试；均为本次修复与低优先级收尾新增。
+> 相比修复前：后端 +55 条测试，前端 +31 条测试；均为本次修复、低优先级收尾与功能验收新增。
 
 ## 二、第一波：高优先级（全部完成）
 
@@ -171,3 +171,16 @@
 - **定时任务可观测指标**：新增 `ScheduledTaskMetrics`（Micrometer `zhi.scheduled.task` Timer，标签 `task` + `outcome=success/failure`），7 个任务类的全部 9 个 `@Scheduled` 方法均接入；浏览量同步任一键失败记 failure，其余任务异常记 failure 后仍按原逻辑记录日志。新增指标记录器测试并更新浏览量任务测试。
 - **最终验证**：后端 1546 tests、前端 232 文件 / 2047 tests 全部通过；typecheck、lint、format、build、checkstyle、`git diff --check` 均通过。临时 MySQL 8.4 容器已清理。
 - **剩余**：审查报告中的高、中、低优先级事项均已处理或有明确产品决策。已知取舍：CSP 为兼容 `custom_js` 仍允许内联脚本，不是 nonce 严格模式；XSS 过滤在文章接口上依赖前端 DOMPurify 兜底；停用的 Druid/表单构建菜单仍以 SQL 注释保留。
+
+## 十三、预览返回编辑深链、回滚说明与关键路径验收（2026-12-28 续九）
+
+- **范围确认**：本轮只做低风险收尾；修订历史保持“只恢复内容”的语义并补充界面说明；管理员默认口令强制改密、CSP 基线、文章接口 XSS 依赖 DOMPurify 三项继续沿用已确认方案。
+- **预览返回编辑深链**：`ArticlePreviewBanner` 新增可选 `editorPath`，同时提供“返回编辑”与“返回管理列表”（无编辑路径时仅显示管理列表）。文章、业务/案例、方案、页面四类预览页按当前内容类型生成对应编辑深链（`/admin/article|business|case|solution|page?id=...`）；后台文章管理与页面管理列表页识别 `?id=` 后自动打开对应编辑器，并监听 `route.query.id` 变化。
+- **测试**：新增 `ArticlePreviewBanner.test.ts`（编辑/列表链接与无编辑路径回退）；文章、业务、方案、页面预览测试断言编辑链接；页面管理新增运行时测试验证 `?id=` 自动打开编辑器；文章管理补源码契约测试。
+- **修订回滚说明**：修订历史抽屉顶部增加提示，明确只替换标题、正文、摘要、封面、分类、SEO、slug、结构化字段与标签快照，不改变内容类型、发布状态、置顶、推荐和定时发布时间；旧版本没有标签快照时保留当前标签。恢复确认弹窗同步说明；修订抽屉测试断言提示与确认文案。
+- **关键路径验收（自动化 + 运行中服务）**：
+  - 后端定向验收：`UnifiedAuthControllerTest`、`SysLoginServiceDefaultPasswordTest`、`JwtAuthenticationTokenFilterTest`、`ArticleControllerTest`、`ArticleServiceImplTest`、`ArticleRevisionServiceTest`、`ArticleRevisionMapperTest`、`MessageControllerTest`、`MessageServiceImplTest`、`SettingControllerTest`、`FrontSettingControllerTest` 全部通过；覆盖强制改密、认证拦截、文章保存/预览、修订回滚、留言线索、设置保存。
+  - 前端定向验收：预览深链、预览页、后台页面深链、修订抽屉、设置加载失败处理、强制改密相关测试，共 7 个文件 / 59 条通过。
+  - 运行中 dev 服务冒烟：`/manage/actuator/health` 为 `UP`；公开站点设置返回 `code=200`；公开文章列表 `total=9`、文章详情 `code=200`；`/`、`/news`、`/business`、`/solutions`、`/preview/article/1`、`/admin/article` 均返回 200 且包含 SPA 挂载点；匿名访问 `/system/article/preview/1` 按预期返回 `code=401`。
+- **最终验证**：后端 1546 tests、前端 233 文件 / 2051 tests 全部通过；typecheck、lint、format、build、checkstyle、`git diff --check` 均通过。
+- **未覆盖**：真实浏览器中登录后台后的手工点击验收（需要管理员输入口令，本轮未代输）；真实 SMTP 端到端发送仍未执行。关键路径已由上述自动化测试与运行中服务 API/SPA 冒烟覆盖，建议上线前由管理员在浏览器中再确认一次登录后的编辑/预览/回滚交互。

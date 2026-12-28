@@ -994,9 +994,12 @@ import { useSiteSettingsStore } from '@/stores/siteSettings'
 import { parseTime } from '@/utils/zhi'
 import { renderMarkdown } from '@/utils/markdown'
 import { sanitizeArticleContent } from '@/utils/sanitize'
+import { watch } from 'vue'
+import { useRoute } from 'vue-router'
 
 const { proxy } = getCurrentInstance()
 const router = useRouter()
+const route = useRoute()
 const siteSettingsStore = useSiteSettingsStore()
 
 /**
@@ -1628,8 +1631,25 @@ onMounted(() => {
   getList()
   loadHeaderNav()
   loadSiteSettings()
+  void openEditorFromQuery()
   window.addEventListener('resize', handleResize)
 })
+
+/** 从预览页“返回编辑”深链进入时，自动打开对应页面编辑器 */
+async function openEditorFromQuery() {
+  const raw = Array.isArray(route.query.id) ? route.query.id[0] : route.query.id
+  const value = typeof raw === 'string' ? raw.trim() : ''
+  if (!/^[1-9]\d*$/.test(value)) return
+  await handleUpdate({ id: Number(value) } as SitePage)
+}
+
+// 同一列表组件已挂载时，若通过深链切换到另一页面也自动打开
+watch(
+  () => route.query.id,
+  () => {
+    void openEditorFromQuery()
+  }
+)
 
 onUnmounted(() => {
   window.removeEventListener('resize', handleResize)
