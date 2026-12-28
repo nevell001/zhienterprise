@@ -120,6 +120,7 @@ import { ref, computed, watch, getCurrentInstance, onMounted, onUnmounted, nextT
 import { ElMessage } from '@/plugins/element-plus-service'
 import request from '@/utils/request'
 import { normalizeUploadUrl } from '@/utils/uploadUrl'
+import { compressImage } from '@/utils/imageUtils'
 import Sortable from 'sortablejs'
 
 const props = defineProps({
@@ -177,6 +178,11 @@ const props = defineProps({
   aspectRatio: {
     type: Number,
     default: 16 / 9
+  },
+  // 上传前按最大宽度/高度压缩（Banner 等大图开启；Logo 等透明图不要开启）
+  compress: {
+    type: Boolean,
+    default: false
   }
 })
 
@@ -439,11 +445,34 @@ function uploadCropped(skipped: boolean) {
   })
 }
 
-function doCropUpload(blob: Blob) {
+async function doCropUpload(blob: Blob) {
+  const fallbackName = cropFile.value?.name || 'cover.jpg'
+  let payload: Blob = blob
+  let uploadName = fallbackName
+  if (props.compress) {
+    try {
+      const original =
+        blob instanceof File
+          ? blob
+          : new File([blob], fallbackName, { type: blob.type || 'image/jpeg' })
+      const compressed = await compressImage(original, {
+        maxWidth: 1920,
+        maxHeight: 1080,
+        quality: 0.85,
+        format: 'image/jpeg'
+      })
+      if (compressed.size < blob.size) {
+        payload = compressed
+        uploadName = fallbackName.replace(/\.[^.]+$/, '') + '.jpg'
+      }
+    } catch {
+      // 压缩失败（浏览器不支持 canvas 等）回退原图，不阻断上传
+    }
+  }
   ;(proxy as any).$modal.loading('正在上传图片，请稍候...')
   number.value++
   const formData = new FormData()
-  formData.append('file', blob, cropFile.value?.name || 'cover.jpg')
+  formData.append('file', payload, uploadName)
   request({
     url: props.action,
     method: 'post',

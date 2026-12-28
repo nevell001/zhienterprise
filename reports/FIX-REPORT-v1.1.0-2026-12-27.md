@@ -8,15 +8,15 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| 后端 `mvn test` | **1532 tests，0 failures / 0 errors / 0 skipped** |
-| 前端 `npm run test` | **230 文件 / 2031 tests 全过** |
+| 后端 `mvn test` | **1533 tests，0 failures / 0 errors / 0 skipped** |
+| 前端 `npm run test` | **231 文件 / 2035 tests 全过** |
 | 前端 `npm run typecheck` | 通过 |
 | 前端 `npm run lint:check` | 通过（仅 1 个不影响退出码的 warning） |
 | 前端 `npm run build:prod` | 成功 |
 | 后端 `mvn checkstyle:check` | 通过 |
 | `git diff --check` | 通过 |
 
-> 相比修复前：后端 +41 条测试，前端 +11 条测试；均为本次回归新增。
+> 相比修复前：后端 +42 条测试，前端 +15 条测试；均为本次回归新增。
 
 ## 二、第一波：高优先级（全部完成）
 
@@ -86,7 +86,7 @@
 - 修订标签快照列在 `zhi_article_revision` 建表定义中，旧库通过幂等 ALTER 补齐。
 - `zhi_article.slug` 未删除范围函数唯一索引 `uk_article_slug_alive`（存在重复时输出 WARN 并跳过，不自动改数据）。
 
-有既有环境的部署：备份数据库 → 直接重跑 `sql/00_init_database.sql`（脚本设计为幂等）。本次未在真实 MySQL 上复跑验证，建议先在预发环境执行并检查无重复菜单/索引错误。
+有既有环境的部署：备份数据库 → 直接重跑 `sql/00_init_database.sql`（脚本设计为幂等）。已在临时 MySQL 8.4 上复跑验证（详见 §六），正式升级前仍建议按运维流程备份并在预发环境执行。
 
 
 ## 六、HttpOnly 登录改造与真实 MySQL 验证（2026-12-27 续二）
@@ -110,8 +110,19 @@
   - `zhi_email_log.claim_time`、`zhi_article_revision.tag_ids`、`sys_menu 20054` 均存在。
 - 结论：SQL 升级脚本在 MySQL 8.4 上满足幂等与「重复 slug 只告警」的预期；正式升级前仍建议按运维流程备份。
 
-### 仍建议后续处理
+### 仍未处理（剩余）
 
-- 旧低危清单中的以下项目仍未改：`SysDictType/SysPost/SysMenu` 辅助端点权限、重置密码注册开关（产品决策）、开发态 `/system/article` XSS 豁免、SQL 种子弱口令哈希、GRANT 写死库名、collation 混用、冗余权限串、`CacheAspect` 粗糙 SpEL、LikeService 竞态、SiteLayout 静默默认值、旧 `SiteCacheManager` 清理。
-- 前端低项：设置页未保存离开提示、模板包/部分保存真正回滚、`ContentFieldsEditor` 校验、企业模板搜索入口、预览返回路径等。
-- 性能低项：Druid 连接池参数、Banner 上传端压缩、修订历史保留策略、定时任务指标。
+- 产品/数据决策：重置密码是否受注册开关约束；SQL 种子弱口令哈希；GRANT 写死库名；collation 混用。
+- 旧低危：开发态 `/system/article` XSS 豁免、`CacheAspect` 粗糙 SpEL 替换、SiteLayout 静默默认值、旧 `SiteCacheManager` 死代码清理、19 条冗余权限串。
+- 前端低项：模板包/部分保存真正的跨接口回滚、预览返回路径等。
+- 性能低项：Druid 连接池参数与线程数匹配、修订历史时长/体积保留策略、定时任务可观测指标。
+
+## 七、剩余低优先级批次（2026-12-28 续三）
+
+- **辅助接口权限**：`SysDictTypeController#optionselect`、`SysPostController#optionselect`、`SysMenuController#treeselect/roleMenuTreeselect` 接入 `hasAnyPermi`（按消费页面的权限族放行，避免误伤用户管理/角色管理/代码生成）；`ControllerPermissionPolicyTest` 白名单相应移除；`PermissionStringsContractTest` 支持解析 `hasAnyPermi` 并校验权限串存在。
+- **评论点赞竞态**：`LikeServiceImpl` 改为 `INSERT IGNORE` 原子占位 + 删除按受影响行数扣减，消除并发重复插入/重复扣减；新增竞态单测。
+- **官网内容校验**：`ContentFieldsEditor` 标记必填并逐字段提示；保存前按与前台解析器相同的必填口径校验，阻止空必填行被静默过滤；新增纯函数测试。
+- **设置页体验**：存在未保存修改时，路由离开需确认、浏览器关闭有 `beforeunload` 提醒；`tabTitle` 补齐 template/content。
+- **企业模板搜索入口**：桌面导航与移动抽屉新增 `/search` 入口。
+- **Banner 上传压缩**：`ImageUpload` 增加 `compress` 选项（默认关闭），设置页 Banner 开启；裁剪/跳过后上传前压缩到最大 1920×1080 JPEG，若压缩结果反而更大则回退原图。
+- **验证**：后端 1533 tests、前端 231 文件 / 2035 tests；typecheck、lint、format、build、checkstyle、`git diff --check` 全部通过。

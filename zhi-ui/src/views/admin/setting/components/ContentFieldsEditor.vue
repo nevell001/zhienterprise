@@ -6,9 +6,13 @@
           v-for="field in fields"
           :key="field.prop"
           class="content-field"
+          :class="{ 'is-invalid': isRequiredFieldMissing(item, field) }"
           :style="{ gridColumn: `span ${field.span ?? 12}` }"
         >
-          <span class="content-field__label">{{ field.label }}</span>
+          <span class="content-field__label">
+            {{ field.label }}
+            <em v-if="field.required" class="content-field__required">*</em>
+          </span>
           <el-input
             v-if="field.type === 'textarea'"
             v-model="item[field.prop]"
@@ -17,6 +21,13 @@
             :placeholder="field.placeholder"
           />
           <el-input v-else v-model="item[field.prop]" :placeholder="field.placeholder" />
+          <span
+            v-if="isRequiredFieldMissing(item, field)"
+            class="content-field__error"
+            role="alert"
+          >
+            {{ field.label }}不能为空
+          </span>
         </label>
       </div>
       <div class="content-editor__ops">
@@ -56,7 +67,7 @@
 
 <script setup lang="ts" name="ContentFieldsEditor">
 import { Bottom, Delete, Plus, Top } from '@element-plus/icons-vue'
-import type { ContentFieldSchema } from '../contentFields'
+import { isRequiredFieldMissing, type ContentFieldSchema } from '../contentFields'
 
 withDefaults(
   defineProps<{
@@ -108,6 +119,23 @@ const emit = defineEmits<{
   font-size: 12px;
   line-height: 1.4;
   color: var(--el-text-color-secondary);
+}
+
+.content-field__required {
+  margin-left: 2px;
+  color: var(--el-color-danger);
+  font-style: normal;
+}
+
+.content-field__error {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--el-color-danger);
+}
+
+.content-field.is-invalid :deep(.el-input__wrapper),
+.content-field.is-invalid :deep(.el-textarea__inner) {
+  box-shadow: 0 0 0 1px var(--el-color-danger) inset;
 }
 
 .content-editor__ops {

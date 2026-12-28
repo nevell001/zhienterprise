@@ -75,11 +75,7 @@ class ControllerPermissionPolicyTest
 
         // ── RuoYi 约定的「登录即可读」的下拉/树数据 ─────────────────────────
         "SysLoginController#getRouters",        // 当前用户可访问菜单
-        "SysMenuController#treeselect",         // 菜单树（供角色配置）
-        "SysMenuController#roleMenuTreeselect",
         "SysDictDataController#dictType",       // 字典数据
-        "SysDictTypeController#optionselect",   // 字典类型下拉
-        "SysPostController#optionselect",       // 岗位下拉
 
         // ── 上传/下载：登录即可，另有 @RateLimiter 限流 ─────────────────────
         "CommonController#"                     // 上传、下载、头像、封面等

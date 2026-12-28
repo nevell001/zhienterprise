@@ -63,6 +63,7 @@
                   v-model="settingsMap.site_banner"
                   action="/common/upload"
                   crop
+                  compress
                   :aspect-ratio="16 / 9"
                   :limit="5"
                   :multiple="false"
@@ -935,7 +936,8 @@
 
 <script setup lang="ts" name="SiteSetting">
 import { isSwitchOn } from '@/utils/featureSwitch'
-import { ref, computed, onMounted, getCurrentInstance, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, getCurrentInstance, watch } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 import { useSettingsStore, type ThemeMode } from '@/stores/settings'
 import { handleThemeStyle } from '@/utils/theme'
 import { ElMessage, ElMessageBox } from '@/plugins/element-plus-service'
@@ -977,7 +979,9 @@ import {
   SOLUTION_FIELDS,
   HONOR_FIELDS,
   CHANNEL_FIELDS,
-  FAQ_FIELDS
+  FAQ_FIELDS,
+  isRequiredFieldMissing,
+  type ContentFieldSchema
 } from './contentFields'
 import { normalizeUploadUrl } from '@/utils/uploadUrl'
 import { decodeCustomJs, encodeCustomJs } from '@/utils/customJsCodec'
@@ -1002,6 +1006,31 @@ import {
 } from '@/utils/siteContent'
 
 const siteTemplates = SITE_TEMPLATES
+
+/** 官网内容「扁平列表」保存前校验：与前台解析器的必填口径一致，避免脏行被静默过滤 */
+const CONTENT_FIELD_GROUPS: Array<{ key: string; label: string; fields: ContentFieldSchema[] }> = [
+  { key: 'site_metrics', label: '数据指标', fields: METRIC_FIELDS },
+  { key: 'site_outcomes', label: '量化成果', fields: OUTCOME_FIELDS },
+  { key: 'home_solutions', label: '首页方案', fields: SOLUTION_FIELDS },
+  { key: 'site_honors', label: '荣誉资质', fields: HONOR_FIELDS },
+  { key: 'site_channels', label: '服务渠道', fields: CHANNEL_FIELDS },
+  { key: 'site_faq', label: '常见问题', fields: FAQ_FIELDS }
+]
+
+function validateContentRows(): string | null {
+  for (const group of CONTENT_FIELD_GROUPS) {
+    const rows = settingsMap.value?.[group.key]
+    if (!Array.isArray(rows)) continue
+    for (let i = 0; i < rows.length; i++) {
+      for (const field of group.fields) {
+        if (isRequiredFieldMissing(rows[i], field)) {
+          return `「${group.label}」第 ${i + 1} 条的「${field.label}」不能为空，请补全或删除该条`
+        }
+      }
+    }
+  }
+  return null
+}
 
 const activeTemplateName = computed(
   () => siteTemplates.find(t => t.id === settingsMap.value.site_template)?.name || '当前模板'
@@ -1441,6 +1470,8 @@ const tabTitle = computed(() => {
     basic: '站点信息',
     theme: '界面主题',
     features: '功能设置',
+    template: '行业模板',
+    content: '官网内容',
     legal: '协议页面',
     mail: '邮件服务',
     seo: 'SEO优化'
@@ -1690,6 +1721,11 @@ async function applySwitch(key: string) {
 }
 
 async function saveAllSettings() {
+  const contentError = validateContentRows()
+  if (contentError) {
+    ElMessage.warning(contentError)
+    return
+  }
   loading.value = true
   try {
     const modified: { key: string; value: string }[] = []
@@ -1864,8 +1900,35 @@ async function handleTestMail() {
   }
 }
 
+/** 当前表单是否有未保存修改（与 saveAllSettings 的比较口径一致） */
+const hasUnsavedChanges = computed(() => {
+  const map = settingsMap.value || {}
+  return Object.keys(map).some(key => toStoredValue(map[key]) !== originalSettings.value[key])
+})
+
+const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+  if (!hasUnsavedChanges.value) return
+  event.preventDefault()
+  event.returnValue = ''
+}
+
+onBeforeRouteLeave(async () => {
+  if (!hasUnsavedChanges.value) return true
+  try {
+    await ElMessageBox.confirm('当前页面有未保存的修改，确定离开吗？', '未保存的修改', {
+      type: 'warning',
+      confirmButtonText: '离开',
+      cancelButtonText: '留下'
+    })
+    return true
+  } catch {
+    return false
+  }
+})
+
 onMounted(() => {
   settingsStore.setTitle('站点设置')
+  window.addEventListener('beforeunload', handleBeforeUnload)
 
   fetchMailConfig()
 
@@ -1876,6 +1939,10 @@ onMounted(() => {
       handleThemeStyle(settingsMap.value.theme_color)
     }
   })
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', handleBeforeUnload)
 })
 </script>
 

@@ -44,19 +44,21 @@ public class LikeServiceImpl implements ILikeService
             return result;
         }
 
-        boolean exists = likeMapper.existsCommentLike(commentId, userId) > 0;
         boolean liked;
-        if (exists)
+        // 先原子占位：依赖唯一键 (comment_id, user_id)，并发重复点赞只有一个请求能插入成功
+        if (likeMapper.insertCommentLikeIfAbsent(commentId, userId) == 1)
         {
-            likeMapper.deleteCommentLike(commentId, userId);
-            likeMapper.changeCommentLikeCount(commentId, -1);
-            liked = false;
+            likeMapper.changeCommentLikeCount(commentId, 1);
+            liked = true;
         }
         else
         {
-            likeMapper.insertCommentLike(commentId, userId);
-            likeMapper.changeCommentLikeCount(commentId, 1);
-            liked = true;
+            // 已点赞 → 取消；只有真正删掉一行才扣减计数，并发已取消时不再重复扣减
+            if (likeMapper.deleteCommentLike(commentId, userId) == 1)
+            {
+                likeMapper.changeCommentLikeCount(commentId, -1);
+            }
+            liked = false;
         }
 
         result.put("liked", liked);

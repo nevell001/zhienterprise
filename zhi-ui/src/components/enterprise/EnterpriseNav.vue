@@ -62,6 +62,9 @@
       </ul>
 
       <div class="ent-nav-right">
+        <router-link to="/search" class="ent-search" aria-label="搜索">
+          <el-icon :size="17"><Search /></el-icon>
+        </router-link>
         <el-dropdown
           v-if="userStore.token && userStore.name"
           trigger="click"
@@ -129,6 +132,9 @@
       >
         登录
       </router-link>
+      <router-link to="/search" class="ent-drawer-link" @click="mobileOpen = false">
+        搜索
+      </router-link>
       <router-link
         v-if="ctaItem"
         class="ent-drawer-cta"
@@ -144,7 +150,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowDown, Menu, UserFilled } from '@element-plus/icons-vue'
+import { ArrowDown, Menu, Search, UserFilled } from '@element-plus/icons-vue'
 import { ElMessageBox } from '@/plugins/element-plus-service'
 import { useUserStore } from '@/stores/user'
 import { useSiteSettingsStore } from '@/stores/siteSettings'
@@ -420,6 +426,29 @@ const handleUserCommand = async (command: string) => {
   text-decoration: none;
 }
 
+.ent-search {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  color: var(--tpl-ink-500);
+  text-decoration: none;
+  border-radius: var(--tpl-r-sm);
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.ent-search:hover {
+  color: var(--tpl-p-text);
+  background: color-mix(in srgb, var(--tpl-p) 10%, transparent);
+}
+
+.ent-nav.over-hero .ent-search {
+  color: var(--tpl-on-hero);
+}
+
 .ent-login:hover {
   color: var(--tpl-p-text);
 }
@@ -463,6 +492,7 @@ const handleUserCommand = async (command: string) => {
 .ent-nav.over-hero .ent-links a,
 .ent-nav.over-hero .ent-user,
 .ent-nav.over-hero .ent-login,
+.ent-nav.over-hero .ent-search,
 .ent-nav.over-hero .ent-burger {
   color: var(--tpl-on-hero);
 }

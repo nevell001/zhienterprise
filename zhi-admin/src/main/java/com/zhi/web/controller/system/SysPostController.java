@@ -120,6 +120,7 @@ public class SysPostController extends BaseController
     /**
      * 获取岗位选择框列表
      */
+    @PreAuthorize("@ss.hasAnyPermi('system:post:list,system:user:list,system:user:add,system:user:edit')")
     @GetMapping("/optionselect")
     public AjaxResult optionselect()
     {

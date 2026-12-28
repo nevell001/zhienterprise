@@ -122,6 +122,7 @@ public class SysDictTypeController extends BaseController
     /**
      * 获取字典选择框列表
      */
+    @PreAuthorize("@ss.hasAnyPermi('system:dict:list,system:dict:query,system:dict:add,system:dict:edit')")
     @GetMapping("/optionselect")
     public AjaxResult optionselect()
     {

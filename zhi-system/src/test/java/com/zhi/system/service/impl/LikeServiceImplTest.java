@@ -13,6 +13,7 @@ import com.zhi.system.mapper.LikeMapper;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -41,14 +42,13 @@ class LikeServiceImplTest
     void testToggleCommentLikeAddsWhenNotLiked()
     {
         when(likeMapper.selectCommentLikeCount(COMMENT_ID)).thenReturn(3L, 4L);
-        when(likeMapper.existsCommentLike(COMMENT_ID, USER_ID)).thenReturn(0);
-        when(likeMapper.insertCommentLike(COMMENT_ID, USER_ID)).thenReturn(1);
+        when(likeMapper.insertCommentLikeIfAbsent(COMMENT_ID, USER_ID)).thenReturn(1);
 
         Map<String, Object> result = likeService.toggleCommentLike(USER_ID, COMMENT_ID);
 
         assertEquals(Boolean.TRUE, result.get("liked"));
         assertEquals(4L, result.get("likeCount"));
-        verify(likeMapper).insertCommentLike(COMMENT_ID, USER_ID);
+        verify(likeMapper).insertCommentLikeIfAbsent(COMMENT_ID, USER_ID);
         verify(likeMapper).changeCommentLikeCount(COMMENT_ID, 1);
     }
 
@@ -56,7 +56,7 @@ class LikeServiceImplTest
     void testToggleCommentLikeRemovesWhenAlreadyLiked()
     {
         when(likeMapper.selectCommentLikeCount(COMMENT_ID)).thenReturn(3L, 2L);
-        when(likeMapper.existsCommentLike(COMMENT_ID, USER_ID)).thenReturn(1);
+        when(likeMapper.insertCommentLikeIfAbsent(COMMENT_ID, USER_ID)).thenReturn(0);
         when(likeMapper.deleteCommentLike(COMMENT_ID, USER_ID)).thenReturn(1);
 
         Map<String, Object> result = likeService.toggleCommentLike(USER_ID, COMMENT_ID);
@@ -65,6 +65,20 @@ class LikeServiceImplTest
         assertEquals(2L, result.get("likeCount"));
         verify(likeMapper).deleteCommentLike(COMMENT_ID, USER_ID);
         verify(likeMapper).changeCommentLikeCount(COMMENT_ID, -1);
+    }
+
+    @Test
+    void testToggleCommentLikeDoesNotDecrementWhenConcurrentlyAlreadyRemoved()
+    {
+        when(likeMapper.selectCommentLikeCount(COMMENT_ID)).thenReturn(3L, 3L);
+        when(likeMapper.insertCommentLikeIfAbsent(COMMENT_ID, USER_ID)).thenReturn(0);
+        when(likeMapper.deleteCommentLike(COMMENT_ID, USER_ID)).thenReturn(0);
+
+        Map<String, Object> result = likeService.toggleCommentLike(USER_ID, COMMENT_ID);
+
+        assertEquals(Boolean.FALSE, result.get("liked"));
+        // 另一并发请求已取消并扣减；本次删除 0 行不得再扣一次
+        verify(likeMapper, never()).changeCommentLikeCount(anyLong(), anyInt());
     }
 
     @Test

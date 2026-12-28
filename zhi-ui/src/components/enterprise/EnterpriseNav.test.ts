@@ -54,6 +54,14 @@ function mountNav(settings: Record<string, unknown> = {}) {
 }
 
 describe('EnterpriseNav 菜单显示', () => {
+  it('桌面与移动抽屉都提供搜索入口', () => {
+    const wrapper = mountNav()
+    expect(wrapper.find('.ent-search').attributes('href')).toBe('/search')
+    expect(
+      wrapper.findAll('.ent-drawer-link').some(link => link.attributes('href') === '/search')
+    ).toBe(true)
+  })
+
   it('一级菜单都带下划线挂钩类 lv1，且当前页有 on 高亮', () => {
     const wrapper = mountNav()
     const links = wrapper.findAll('.ent-links > li > a')

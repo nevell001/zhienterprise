@@ -15,6 +15,9 @@ public interface LikeMapper {
 
     public int insertCommentLike(@Param("commentId") Long commentId, @Param("userId") Long userId);
 
+    /** 原子占位：仅在尚无点赞记录时插入（INSERT IGNORE），返回 1=新增，0=已存在 */
+    public int insertCommentLikeIfAbsent(@Param("commentId") Long commentId, @Param("userId") Long userId);
+
     public int deleteCommentLike(@Param("commentId") Long commentId, @Param("userId") Long userId);
 
     public int existsCommentLike(@Param("commentId") Long commentId, @Param("userId") Long userId);

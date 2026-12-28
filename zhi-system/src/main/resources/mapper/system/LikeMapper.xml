@@ -11,6 +11,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         VALUES (#{commentId}, #{userId})
     </insert>
 
+    <!-- 并发安全的点赞占位：依赖 uk_comment_user 唯一键，重复点击不会插入第二行 -->
+    <insert id="insertCommentLikeIfAbsent">
+        INSERT IGNORE INTO zhi_comment_like (comment_id, user_id)
+        VALUES (#{commentId}, #{userId})
+    </insert>
+
     <delete id="deleteCommentLike">
         DELETE FROM zhi_comment_like
         WHERE comment_id = #{commentId} AND user_id = #{userId}

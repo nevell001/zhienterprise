@@ -104,11 +104,12 @@ class PermissionStringsContractTest
                 + "若本应是接口权限，则说明接口漏写了 @PreAuthorize。");
     }
 
-    /** 提取所有 {@code hasPermi('...')} 里的权限串 */
+    /** 提取所有 {@code hasPermi('...')} 与 {@code hasAnyPermi('a,b')} 里的权限串 */
     private static Set<String> extractCodePerms() throws IOException
     {
         Set<String> perms = new LinkedHashSet<>();
         Pattern p = Pattern.compile("hasPermi\\('([^']+)'\\)");
+        Pattern any = Pattern.compile("hasAnyPermi\\('([^']+)'\\)");
         for (Path src : javaSources())
         {
             String content = Files.readString(src, StandardCharsets.UTF_8);
@@ -116,6 +117,18 @@ class PermissionStringsContractTest
             while (m.find())
             {
                 perms.add(m.group(1));
+            }
+            Matcher am = any.matcher(content);
+            while (am.find())
+            {
+                for (String perm : am.group(1).split(","))
+                {
+                    String trimmed = perm.trim();
+                    if (!trimmed.isEmpty())
+                    {
+                        perms.add(trimmed);
+                    }
+                }
             }
         }
         return perms;
