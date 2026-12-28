@@ -25,6 +25,8 @@ import com.zhi.system.domain.vo.RouterVo;
 import com.zhi.system.mapper.SysMenuMapper;
 import com.zhi.system.mapper.SysRoleMapper;
 import com.zhi.system.mapper.SysRoleMenuMapper;
+import com.zhi.system.service.ISettingService;
+import com.zhi.system.service.ISysConfigService;
 import com.zhi.system.service.ISysMenuService;
 
 /**
@@ -39,6 +41,11 @@ public class SysMenuServiceImpl implements ISysMenuService
 
     public static final String PREMISSION_STRING = "perms[\"{0}\"]";
 
+    private static final String COMMENT_MENU_COMPONENT = "comment/index";
+    private static final String SITE_USER_STATS_COMPONENT = "statistics/user/index";
+    private static final String COMMENT_FEATURE_KEY = "comment_enabled";
+    private static final String REGISTER_USER_CONFIG_KEY = "sys.account.registerUser";
+
     @Autowired
     private SysMenuMapper menuMapper;
 
@@ -47,6 +54,12 @@ public class SysMenuServiceImpl implements ISysMenuService
 
     @Autowired
     private SysRoleMenuMapper roleMenuMapper;
+
+    @Autowired
+    private ISettingService settingService;
+
+    @Autowired
+    private ISysConfigService configService;
 
     /**
      * 根据用户查询系统菜单列表
@@ -144,10 +157,32 @@ public class SysMenuServiceImpl implements ISysMenuService
         {
             menus = menuMapper.selectMenuTreeByUserId(userId);
         }
+        if (menus != null)
+        {
+            filterFeatureMenus(menus);
+        }
         log.info("selectMenuTreeByUserId - menus size={}", menus != null ? menus.size() : "null");
         List<SysMenu> result = getChildPerms(menus, 0);
         log.info("selectMenuTreeByUserId - result size={}", result != null ? result.size() : "null");
         return result;
+    }
+
+    /**
+     * 评论/注册用户等功能关闭时同步隐藏后台菜单，避免管理端出现无数据或不可用的入口。
+     * 仅影响菜单树，接口权限与数据保留，重新开启功能后刷新页面即可恢复。
+     */
+    private void filterFeatureMenus(List<SysMenu> menus)
+    {
+        boolean commentEnabled = isTrue(settingService.selectSettingValueByKey(COMMENT_FEATURE_KEY));
+        boolean registerEnabled = isTrue(configService.selectConfigByKey(REGISTER_USER_CONFIG_KEY));
+        menus.removeIf(menu ->
+            (!commentEnabled && COMMENT_MENU_COMPONENT.equals(menu.getComponent()))
+                || (!registerEnabled && SITE_USER_STATS_COMPONENT.equals(menu.getComponent())));
+    }
+
+    private boolean isTrue(String value)
+    {
+        return value != null && "true".equalsIgnoreCase(value.trim());
     }
 
     /**

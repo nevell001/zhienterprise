@@ -1413,9 +1413,12 @@ INSERT IGNORE INTO `zhi_friend_link` (`id`, `name`, `url`, `logo`, `description`
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
 VALUES (2000, '站点管理', 0, 1, 'admin', NULL, '', '', 1, 0, 'M', '0', '0', '', 'documentation', 'admin', NOW(), '', NULL, '站点管理目录');
 
--- 文章管理
+-- 内容总览（原「文章管理」：列表覆盖全部内容类型）
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
-VALUES (2001, '文章管理', 2000, 1, 'article', 'article/index', '', '', 1, 0, 'C', '0', '0', 'zhi:article:list', 'edit', 'admin', NOW(), '', NULL, '文章管理菜单');
+VALUES (2001, '内容总览', 2000, 1, 'article', 'article/index', '', '', 1, 0, 'C', '0', '0', 'zhi:article:list', 'edit', 'admin', NOW(), '', NULL, '内容总览菜单（全部内容类型）');
+
+-- 存量库改名：仅迁移仍使用旧默认名的菜单，站长自定义过的名称不受影响
+UPDATE sys_menu SET menu_name = '内容总览' WHERE menu_id = 2001 AND menu_name = '文章管理';
 
 -- 分类管理
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
@@ -1611,12 +1614,12 @@ JOIN `site_nav_item` keep
  AND keep.`label` <> dup.`label`
 WHERE dup.`parent_id` = 0 AND dup.`create_by` = 'admin';
 
--- 菜单管理菜单与权限（原名「导航管理」）
+-- 导航管理菜单与权限（前台头部/页脚导航；与系统「菜单管理」区分）
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
-VALUES (2011, '菜单管理', 2000, 3, 'nav', 'nav/index', '', '', 1, 0, 'C', '0', '0', 'site:nav:list', 'guide', 'admin', NOW(), '', NULL, '站点菜单管理（头部/页脚导航项）');
+VALUES (2011, '导航管理', 2000, 3, 'nav', 'nav/index', '', '', 1, 0, 'C', '0', '0', 'site:nav:list', 'guide', 'admin', NOW(), '', NULL, '导航管理（头部/页脚导航项）');
 
--- 存量库改名：INSERT IGNORE 不会更新已存在的菜单行（2026-10 由「导航管理」更名）
-UPDATE sys_menu SET menu_name = '菜单管理' WHERE menu_id = 2011 AND menu_name = '导航管理';
+-- 存量库改名：INSERT IGNORE 不会更新已存在的菜单行；仅把旧默认名「菜单管理」迁回「导航管理」
+UPDATE sys_menu SET menu_name = '导航管理' WHERE menu_id = 2011 AND menu_name = '菜单管理';
 
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark) VALUES
 (20110, '导航查询', 2011, 1, '', '', '', '', 1, 0, 'F', '0', '0', 'site:nav:query', '#', 'admin', NOW(), '', NULL, ''),
@@ -1829,7 +1832,7 @@ INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, com
 
 -- 8、通知公告菜单
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
-VALUES (107, '通知公告', 1, 8, 'notice', 'system/notice/notice/index', '', '', 1, 0, 'C', '0', '0', 'system:notice:list', 'message', 'admin', NOW(), '', NULL, '通知公告菜单');
+VALUES (107, '通知公告', 1, 8, 'notice', 'system/notice/notice/index', '', '', 1, 0, 'C', '1', '0', 'system:notice:list', 'message', 'admin', NOW(), '', NULL, '通知公告菜单（默认隐藏）');
 
 -- 通知公告按钮权限
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark) VALUES
@@ -1850,7 +1853,7 @@ INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, com
 
 -- 2、定时任务菜单
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
-VALUES (110, '定时任务', 2, 2, 'job', 'monitor/job/index', '', '', 1, 0, 'C', '0', '0', 'monitor:job:list', 'job', 'admin', NOW(), '', NULL, '定时任务菜单');
+VALUES (110, '定时任务', 2, 2, 'job', 'monitor/job/index', '', '', 1, 0, 'C', '1', '0', 'monitor:job:list', 'job', 'admin', NOW(), '', NULL, '定时任务菜单（默认隐藏）');
 
 -- 定时任务按钮权限
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark) VALUES
@@ -1868,15 +1871,15 @@ INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, com
 
 -- 4、服务监控菜单
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
-VALUES (112, '服务监控', 2, 4, 'server', 'monitor/server/index', '', '', 1, 0, 'C', '0', '0', 'monitor:server:list', 'server', 'admin', NOW(), '', NULL, '服务监控菜单');
+VALUES (112, '服务监控', 2, 4, 'server', 'monitor/server/index', '', '', 1, 0, 'C', '1', '0', 'monitor:server:list', 'server', 'admin', NOW(), '', NULL, '服务监控菜单（默认隐藏）');
 
 -- 5、缓存监控菜单
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
-VALUES (113, '缓存监控', 2, 5, 'cache', 'monitor/cache/index', '', '', 1, 0, 'C', '0', '0', 'monitor:cache:list', 'redis', 'admin', NOW(), '', NULL, '缓存监控菜单');
+VALUES (113, '缓存监控', 2, 5, 'cache', 'monitor/cache/index', '', '', 1, 0, 'C', '1', '0', 'monitor:cache:list', 'redis', 'admin', NOW(), '', NULL, '缓存监控菜单（默认隐藏）');
 
 -- 6、缓存列表菜单
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
-VALUES (114, '缓存列表', 2, 6, 'cacheList', 'monitor/cache/list', '', '', 1, 0, 'C', '0', '0', 'monitor:cache:list', 'redis-list', 'admin', NOW(), '', NULL, '缓存列表菜单');
+VALUES (114, '缓存列表', 2, 6, 'cacheList', 'monitor/cache/list', '', '', 1, 0, 'C', '1', '0', 'monitor:cache:list', 'redis-list', 'admin', NOW(), '', NULL, '缓存列表菜单（默认隐藏）');
 
 -- 缓存列表按钮权限
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark) VALUES
@@ -1887,7 +1890,8 @@ INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, com
 -- ========== 配置系统工具菜单 ==========
 
 -- 企业官网默认隐藏「系统工具」整组（代码生成 / 系统接口属研发工具，非客户可见功能）。
--- 菜单与权限保留，管理员可在「菜单管理 → 系统工具」把「可见」打开恢复。
+-- 生产环境不加载代码生成接口且关闭 Swagger；仅开发/测试环境可在「菜单管理 → 系统工具」
+-- 把「可见」打开恢复。菜单与权限保留，不自动删除代码和表。
 UPDATE sys_menu SET visible = '1' WHERE menu_id = 3;
 
 -- 1、表单构建菜单（已停用：表单构建页面为占位实现且前端已移除，如需启用请先恢复
@@ -1916,11 +1920,17 @@ VALUES (117, '系统接口', 3, 3, 'swagger', 'tool/swagger/index', '', '', 1, 0
 
 -- 1、Actuator监控菜单
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)
-VALUES (5000, 'Actuator监控', 2, 10, 'actuator', 'monitor/actuator/index', '', '', 1, 0, 'C', '0', '0', 'monitor:actuator:list', 'monitor', 'admin', NOW(), '', NULL, 'Actuator监控菜单');
+VALUES (5000, 'Actuator监控', 2, 10, 'actuator', 'monitor/actuator/index', '', '', 1, 0, 'C', '1', '0', 'monitor:actuator:list', 'monitor', 'admin', NOW(), '', NULL, 'Actuator监控菜单（默认隐藏）');
 
 -- Actuator监控按钮权限
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark) VALUES
 (5001, 'Actuator查询', 5000, 1, '', '', '', '', 1, 0, 'F', '0', '0', 'monitor:actuator:query', '#', 'admin', NOW(), '', NULL, '');
+
+-- 默认隐藏低运营价值/工程向菜单（通知公告、定时任务、服务监控、缓存监控/列表、Actuator）。
+-- 存量库同样生效；与系统工具一致，重跑本脚本会恢复为默认隐藏。需要时可在「菜单管理」
+-- 把对应菜单的「可见」改为显示并刷新页面。
+UPDATE sys_menu SET visible = '1'
+WHERE menu_id IN (107, 110, 112, 113, 114, 5000) AND visible = '0';
 
 -- 2、登录日志菜单
 INSERT IGNORE INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, `query`, route_name, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark)

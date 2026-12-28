@@ -8,8 +8,8 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| 后端 `mvn test` | **1558 tests，0 failures / 0 errors / 0 skipped** |
-| 前端 `npm run test` | **234 文件 / 2070 tests 全过** |
+| 后端 `mvn test` | **1562 tests，0 failures / 0 errors / 0 skipped** |
+| 前端 `npm run test` | **234 文件 / 2073 tests 全过** |
 | 前端 `npm run audit` | 产线依赖 **0 漏洞**；完整审计剩 4 个中危（均为开发/测试链） |
 | 前端 `npm run typecheck` | 通过 |
 | 前端 `npm run lint:check` | 通过 |
@@ -256,3 +256,14 @@
 - **Gitee CI 对齐**：四个 Gitee 流水线均增加 `npm run audit` 与 `npm run check:compose`；新增可移植的 Compose 静态校验脚本（YAML 可解析、services 非空、服务为对象），GitHub 侧仍保留 `docker compose config -q` 完整语义校验；更新 `.github/workflows/README.md` 与 `.workflow/README.md`。**真实 Gitee Go 运行仍因缺少登录态/凭据未完成**。
 - **自动部署**：新增 `scripts/deploy-release.sh`（校验三个 release 产物 → 备份 → 原子替换 jar/frontend/sql → 调用发布包内 `upgrade.sh` 升级并等待健康检查 → 更新 scripts；不覆盖 nginx/compose 配置）。GitHub `release.yml` 新增由 `DEPLOY_ENABLED` 控制的真实 `deploy` job；Gitee `ReleasePipeline.yml` 新增手动 `deploy` 阶段（需替换主机组 ID）；更新两份 README 与 `docs/DEPLOYMENT_RELEASE.md`。`release-assets.test.ts` 新增部署脚本成功/失败路径、CI 对齐与部署 job 契约测试。**真实部署需服务器与 SSH/主机组凭据，本轮未执行**。
 - **全量验证**：`mvn -B clean verify` 通过（1558 tests，0 失败；Checkstyle 0 violations；JaCoCo 门槛通过）；前端 `npm ci`、`npm run audit`、`npm run check:compose`、lint、format、typecheck、`npm run test:coverage`（234 文件 / 2070 tests，全部通过且无未处理错误）、`npm run build:prod` 全部通过；四份 Compose `docker compose config -q`、`bash -n scripts/*.sh`、全部 workflow/compose YAML 解析通过。详细 CI 结论见 [CI-CD-AUDIT-v1.1.0-2026-12-28.md](CI-CD-AUDIT-v1.1.0-2026-12-28.md)。
+
+## 二十二、管理后台第一档精简（2026-12-28 续十七）
+
+- **背景**：按企业官网定位，管理后台存在 RuoYi 通用功能噪声；本轮先做低风险第一档，只改菜单命名、显示/隐藏与生产接口加载范围，不删数据库表和权限。
+- **菜单更名**：站点管理下的「菜单管理」改为「导航管理」（与系统管理里的「菜单管理」区分）；「文章管理」改为「内容总览」（该列表实际展示全部内容类型）。SQL 种子与存量库条件迁移同步更新，只有仍使用旧默认名的行才迁移，管理员自定义名称不受影响。
+- **功能开关联动菜单**：`SysMenuServiceImpl` 构建菜单树时读取 `comment_enabled` 与 `sys.account.registerUser`；功能关闭时移除「评论管理」/「用户统计」菜单，开启后恢复。仅影响菜单树，权限、接口与数据保留。
+- **默认隐藏低频/工程菜单**：通知公告（107）、定时任务（110）、服务监控（112）、缓存监控（113）、缓存列表（114）、Actuator 监控（5000）在 SQL 种子与存量迁移中默认隐藏；登录/操作日志、在线用户及系统管理基础功能保留。重跑初始化脚本会恢复默认隐藏（SQL 注释已说明），需要时可在菜单管理手动显示。
+- **系统工具仅非生产可用**：代码生成控制器增加 `@Profile("!prod")`，生产环境不加载；生产 Swagger 原本已关闭；「系统工具」菜单维持默认隐藏。新增 `GenControllerProfileTest` 锁定该边界。
+- **验证**：开发库迁移前备份 `sys_menu`，执行前后菜单总行数均为 157；目标 8 行状态正确（名称已改、低频/工程菜单 visible=1）。临时全新库用新镜像启动并登录后请求 `/getRouters`：38 条路由中评论管理和用户统计不存在，通知公告/定时任务/服务/缓存/Actuator 均为 `hidden=true`，内容总览/导航管理名称正确；将 `comment_enabled` 设为 true 后再次请求，评论管理恢复而用户统计仍因注册关闭隐藏，无需重启。临时库与容器已清理。
+- **测试**：后端新增 4 条（`SysMenuServiceImplTest` 3 条功能开关用例、`GenControllerProfileTest` 1 条）；前端 `menu-components.test.ts` 新增 3 条名称/默认隐藏/存量迁移契约测试，并同步 `siteNav.test.ts` 的 SQL 注释锚点。
+- **全量验证**：`mvn -B clean verify` 通过（1562 tests，Checkstyle 0 violations，JaCoCo 门槛通过）；前端 format、lint、typecheck、`test:coverage`（234 文件 / 2073 tests）全部通过，build 通过；开发后端已更新到新镜像且健康检查 UP。

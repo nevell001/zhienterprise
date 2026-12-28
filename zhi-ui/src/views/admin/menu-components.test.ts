@@ -17,6 +17,16 @@ import { resolve } from 'node:path'
 const SQL = resolve(process.cwd(), '../sql/00_init_database.sql')
 const VIEWS = resolve(process.cwd(), 'src/views')
 
+function menuSeedRow(menuId: number): string {
+  const pattern = new RegExp(`^VALUES\\s*\\(\\s*${menuId}\\s*,`)
+  const row = readFileSync(SQL, 'utf-8')
+    .split('\n')
+    .map(line => line.trim())
+    .find(line => !line.startsWith('--') && pattern.test(line))
+  expect(row, `缺少 sys_menu 种子 ${menuId}`).toBeTruthy()
+  return row!
+}
+
 interface SeededMenu {
   name: string
   path: string
@@ -71,5 +81,42 @@ describe('后台菜单组件路径与视图文件一致', () => {
       .map(m => `${m.name} → ${m.component}`)
 
     expect(stale).toEqual([])
+  })
+})
+
+describe('后台菜单精简与默认可见性', () => {
+  it('站点导航与内容总览使用清晰名称，避免和系统菜单管理混淆', () => {
+    expect(menuSeedRow(2001)).toContain("'内容总览'")
+    expect(menuSeedRow(2011)).toContain("'导航管理'")
+  })
+
+  it('通知公告、定时任务与工程监控类菜单默认隐藏', () => {
+    const hiddenMenus: Array<[number, string]> = [
+      [107, '通知公告'],
+      [110, '定时任务'],
+      [112, '服务监控'],
+      [113, '缓存监控'],
+      [114, '缓存列表'],
+      [5000, 'Actuator监控']
+    ]
+
+    for (const [menuId, menuName] of hiddenMenus) {
+      const row = menuSeedRow(menuId)
+      expect(row).toContain(`'${menuName}'`)
+      expect(row, `${menuName} 应默认隐藏`).toMatch(/,\s*'C',\s*'1',\s*'0'/)
+    }
+  })
+
+  it('存量库执行初始化脚本时同样迁移名称与默认隐藏状态', () => {
+    const sql = readFileSync(SQL, 'utf-8')
+    expect(sql).toContain(
+      "UPDATE sys_menu SET menu_name = '内容总览' WHERE menu_id = 2001 AND menu_name = '文章管理';"
+    )
+    expect(sql).toContain(
+      "UPDATE sys_menu SET menu_name = '导航管理' WHERE menu_id = 2011 AND menu_name = '菜单管理';"
+    )
+    expect(sql).toMatch(
+      /UPDATE sys_menu SET visible = '1'\s+WHERE menu_id IN \(107, 110, 112, 113, 114, 5000\)/
+    )
   })
 })

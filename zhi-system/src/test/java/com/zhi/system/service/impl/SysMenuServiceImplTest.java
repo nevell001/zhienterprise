@@ -26,6 +26,8 @@ import com.zhi.system.domain.vo.RouterVo;
 import com.zhi.system.mapper.SysMenuMapper;
 import com.zhi.system.mapper.SysRoleMapper;
 import com.zhi.system.mapper.SysRoleMenuMapper;
+import com.zhi.system.service.ISettingService;
+import com.zhi.system.service.ISysConfigService;
 
 /**
  * 菜单服务层测试
@@ -43,6 +45,12 @@ class SysMenuServiceImplTest {
 
     @Mock
     private SysRoleMenuMapper roleMenuMapper;
+
+    @Mock
+    private ISettingService settingService;
+
+    @Mock
+    private ISysConfigService configService;
 
     @InjectMocks
     private SysMenuServiceImpl menuService;
@@ -832,5 +840,64 @@ class SysMenuServiceImplTest {
 
         assertTrue(routers.get(0).getMeta().isNoCache());
         assertEquals("{\"id\":1}", routers.get(0).getQuery());
+    }
+
+    @Test
+    void featureSwitchesHideCommentAndUserStatsMenus() {
+        when(menuMapper.selectMenuTreeAll()).thenReturn(featureMenus());
+        when(settingService.selectSettingValueByKey("comment_enabled")).thenReturn("false");
+        when(configService.selectConfigByKey("sys.account.registerUser")).thenReturn("false");
+
+        List<SysMenu> menus = menuService.selectMenuTreeByUserId(1L);
+
+        assertFalse(containsMenuComponent(menus, "comment/index"));
+        assertFalse(containsMenuComponent(menus, "statistics/user/index"));
+        assertTrue(containsMenuComponent(menus, "article/index"));
+    }
+
+    @Test
+    void enabledFeaturesExposeTheirMenusAgain() {
+        when(menuMapper.selectMenuTreeAll()).thenReturn(featureMenus());
+        when(settingService.selectSettingValueByKey("comment_enabled")).thenReturn("true");
+        when(configService.selectConfigByKey("sys.account.registerUser")).thenReturn("true");
+
+        List<SysMenu> menus = menuService.selectMenuTreeByUserId(1L);
+
+        assertTrue(containsMenuComponent(menus, "comment/index"));
+        assertTrue(containsMenuComponent(menus, "statistics/user/index"));
+        assertTrue(containsMenuComponent(menus, "article/index"));
+    }
+
+    @Test
+    void featureSwitchesAreIndependent() {
+        when(menuMapper.selectMenuTreeAll()).thenReturn(featureMenus());
+        when(settingService.selectSettingValueByKey("comment_enabled")).thenReturn("false");
+        when(configService.selectConfigByKey("sys.account.registerUser")).thenReturn("true");
+
+        List<SysMenu> menus = menuService.selectMenuTreeByUserId(1L);
+
+        assertFalse(containsMenuComponent(menus, "comment/index"));
+        assertTrue(containsMenuComponent(menus, "statistics/user/index"));
+    }
+
+    private List<SysMenu> featureMenus() {
+        return new ArrayList<>(Arrays.asList(
+            menu(2000L, 0L, "M", "站点管理", "admin", ""),
+            menu(2001L, 2000L, "C", "内容总览", "article", "article/index"),
+            menu(2004L, 2000L, "C", "评论管理", "comment", "comment/index"),
+            menu(5L, 0L, "M", "数据统计", "admin/statistics", ""),
+            menu(6006L, 5L, "C", "用户统计", "user", "statistics/user/index")
+        ));
+    }
+
+    private boolean containsMenuComponent(List<SysMenu> menus, String component) {
+        for (SysMenu menu : menus)
+        {
+            if (component.equals(menu.getComponent()) || containsMenuComponent(menu.getChildren(), component))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 }

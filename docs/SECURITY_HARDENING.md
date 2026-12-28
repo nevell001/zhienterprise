@@ -324,6 +324,7 @@ crontab -l -u deploy                            # 备份任务存在
 - 客户端 IP 只信任可信代理链，nginx 覆写 `X-Forwarded-For`（限流/去重不被伪造头绕过）；
 - 前台暴露接口收敛了 `email` 字段（友链/评论列表走专用投影）；
 - 所有管理接口都有 `@PreAuthorize`，并由 `ControllerPermissionPolicyTest` 反射扫描兜底；
+- 管理后台按功能开关隐藏评论管理/用户统计入口，通知公告、定时任务、服务/缓存/Actuator 监控默认隐藏；代码生成接口仅非生产环境加载，生产 Swagger 关闭；
 - 依赖已升到 Boot 3.3.13（Spring 6.1.21 / Security 6.3.10 / Tomcat 10.1.42），去掉了主动降级的 BOM 覆盖；
 - 产线依赖审计 `npm run audit` 已进 `ci.yml` 与 `release.yml`（发 tag 也过这道闸；命令本体在
   `zhi-ui/package.json`，审计端点钉在 npmjs，因为 npmmirror 未实现 `/-/npm/v1/security/*`），
