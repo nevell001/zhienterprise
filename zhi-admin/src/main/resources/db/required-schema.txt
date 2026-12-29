@@ -51,6 +51,7 @@ table.zhi_email_log
 table.site_nav_item
 table.zhi_comment_like
 table.zhi_notification
+table.zhi_schema_version
 
 column.zhi_article_revision.tag_ids
 column.zhi_email_log.claim_time

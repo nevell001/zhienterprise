@@ -109,7 +109,10 @@ if [ -d "$APP_DIR/deploy/frontend-dist" ]; then
 fi
 mv "$APP_DIR/deploy/frontend-dist.next" "$APP_DIR/deploy/frontend-dist"
 
-# SQL：与发布指南一致，用新包完整覆盖 deploy/sql（不删除 99 补丁之外的文件）
+# SQL：用新包**完整替换** deploy/sql。
+# 不能只覆盖不删除：旧版本带过、新版本已删除的历史 99_*.sql 会留在目录里，
+# 人工 upgrade.sh 默认读 deploy/sql，就会反复重放已废弃的补丁。
+rm -rf "$APP_DIR/deploy/sql"
 mkdir -p "$APP_DIR/deploy/sql"
 cp -a "$STAGE/sql/." "$APP_DIR/deploy/sql/"
 

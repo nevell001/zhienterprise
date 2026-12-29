@@ -559,3 +559,14 @@
 ### 4. 前端测试未处理异常修复
 
 `SiteLayout.vue` 的组织 JSON-LD watcher 在测试环境 teardown 后仍可能被异步触发并访问 `window.location.origin`（Vitest 报 `window is not defined`，导致 `test:coverage` 退出码 1）。已加 `typeof window === 'undefined'` 守卫（与既有 `applyCustomJs` 同口径）。重跑后前端 **235 文件 / 2139 tests 全部通过、0 未处理错误**。
+
+## 三十九、第三档起步：数据库版本记录与发布 SQL 完整替换（2026-12-29 续三十四）
+
+**改动**：
+- `sql/00_init_database.sql` 新增 `zhi_schema_version`（version/applied_at/description），幂等 `INSERT IGNORE` 记录当前版本 `1.1.0`，并在脚本末尾输出已记录版本；结构自检清单 `required-schema.txt` 同步加入该表（48→49 张表）。
+- `deploy-release.sh` 在覆盖 `deploy/sql` 前先 `rm -rf`，避免新版本已删除的历史 `99_*.sql` 补丁残留在目录中、被人工 `upgrade.sh` 反复重放。
+- `release-assets.test.ts` 新增 1 条断言锁定 SQL 完整替换行为。
+
+**验证**：`mvn -B clean verify` 通过（**1651 tests**，0 失败，Checkstyle 0 违规）；开发库执行新版 `sql/00_init_database.sql` 成功，`zhi_schema_version` 记录为 `1.1.0`（重复执行幂等）；`release-assets.test.ts` 33 条通过。
+
+**说明**：这只是版本记录与 SQL 同步策略的第一步，尚未实现按版本跳过补丁、自动回滚或迁移历史审计；第三档的巨型组件拆分、CI 脚本下沉、可观测性告警、compose `project name` 隔离仍未完成。

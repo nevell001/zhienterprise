@@ -3006,6 +3006,25 @@ DEALLOCATE PREPARE alter_notification_article_nullable_stmt;
 INSERT IGNORE INTO `zhi_page` (`title`, `slug`, `summary`, `content`, `status`, `show_in_nav`, `sort`, `create_by`, `create_time`, `update_time`)
 VALUES ('关于我们', 'about', '企业简介', '<p>XX科技有限公司（占位）面向行业客户提供产品与服务一体化解决方案，覆盖咨询诊断、方案设计、实施交付与长期陪跑。</p><p>我们相信，好的服务来自对企业业务的真实理解。多年来，团队始终专注于把复杂的问题变成清晰可执行的方案，帮助客户实现可量化的业务改进。</p><ul><li>方法论驱动：诊断先行，方案可落地</li><li>全程陪跑：从实施到运营的长期服务</li><li>可量化成果：只交付能被验证的改变</li></ul><p>如需了解详细案例与合作方式，欢迎通过「联系我们」页面与我们取得联系。</p>', '1', '0', 0, 'admin', NOW(), NOW());
 
+-- ===============================================================
+-- 📌 数据库结构版本记录（版本化迁移的基础）
+-- ===============================================================
+-- 仅记录“本次初始化脚本执行到的应用版本”，供升级脚本/运维查询与后续按版本跳过迁移使用。
+-- 注意：它不自动执行迁移；仍以本脚本为唯一结构与数据来源，重复执行幂等。
+CREATE TABLE IF NOT EXISTS `zhi_schema_version` (
+  `version`       VARCHAR(32)  NOT NULL COMMENT '应用版本号（如 1.1.0）',
+  `applied_at`    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '写入时间',
+  `description`   VARCHAR(255) DEFAULT '' COMMENT '版本说明',
+  PRIMARY KEY (`version`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='数据库结构版本记录';
+
+-- 升级时只补记当前版本，不覆盖历史版本记录
+INSERT IGNORE INTO `zhi_schema_version` (`version`, `description`)
+VALUES ('1.1.0', 'v1.1.0 结构与数据基线（幂等脚本）');
+
+SELECT CONCAT('📌 数据库结构版本：', GROUP_CONCAT(`version` ORDER BY `applied_at` SEPARATOR ', ')) AS schema_versions
+FROM `zhi_schema_version`;
+
 -- 联系信息
 SELECT '📞 技术支持：' AS support_title;
 SELECT 'Gitee: https://gitee.com/nevell/zhienterprise' AS gitee;

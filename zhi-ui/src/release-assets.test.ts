@@ -331,6 +331,13 @@ describe('Release 产物自动部署脚本', () => {
     expect(calls).toContain('up -d --no-deps --force-recreate zhi-ui')
   })
 
+  it('部署时完整替换 deploy/sql，避免已删除的历史补丁被重放', () => {
+    const source = read('scripts/deploy-release.sh')
+
+    expect(source).toContain('rm -rf "$APP_DIR/deploy/sql"')
+    expect(source).toContain('cp -a "$STAGE/sql/." "$APP_DIR/deploy/sql/"')
+  })
+
   it('frontend-dist.zip 缺少 index.html 时在备份/替换前失败', () => {
     const box = sandbox()
     const incoming = prepareIncoming(box)
