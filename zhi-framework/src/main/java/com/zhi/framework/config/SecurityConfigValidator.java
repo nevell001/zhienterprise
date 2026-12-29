@@ -117,6 +117,7 @@ public class SecurityConfigValidator
         hasErrors |= validateRedisPassword(isProduction);
         hasErrors |= validateDatabasePassword(isProduction);
         hasErrors |= validateMysqlRootPassword(isProduction);
+        hasErrors |= validateProdProfileHasConfigFile();
 
         log.info("🔒 安全配置验证完成");
 
@@ -283,6 +284,40 @@ public class SecurityConfigValidator
             log.info("✅ MySQL root密码：已设置");
             return false;
         }
+    }
+
+    /**
+     * 按生产语义处理时，必须真的激活带生产配置文件的 {@code prod} profile。
+     *
+     * <p>仓库只有 {@code application-prod.yml}。把它改成 {@code production} 后，安全开关按生产收紧
+     * （CSRF 同源校验生效、Swagger/Actuator 调试端点不再匿名放行），但 {@code application-prod.yml}
+     * 里的连接池上限、SQL 参数日志关闭、上传上限、{@code dev-print-code=false} 一概不加载 ——
+     * 实测该状态下日志仍在输出 SQL 绑定参数（含 SMTP 授权码路径上的语句）。
+     * 这种「一半生产一半开发」的状态必须显式失败，而不是静默运行。</p>
+     */
+    private boolean validateProdProfileHasConfigFile()
+    {
+        if (!AppEnv.isProductionWithoutProdConfig(activeProfile))
+        {
+            return false;
+        }
+        log.error("❌ 配置错误：当前环境名 {} 按生产语义处理，但不存在 application-{}.yml，"
+                + "生产配置（连接池上限 / SQL 日志关闭 / 上传上限 / 验证码不落日志）不会生效。",
+            maskProfile(activeProfile), maskProfile(activeProfile));
+        log.error("   解决方法：把 SPRING_PROFILES_ACTIVE 设为 prod；"
+            + "确需自定义环境名时，请另建同名 application-<profile>.yml 再启动。");
+        return true;
+    }
+
+    /** profile 名不是密钥，但日志里仍做基础收敛，避免把奇怪的整串环境名原样打进日志 */
+    private String maskProfile(String profile)
+    {
+        if (profile == null || profile.trim().isEmpty())
+        {
+            return "[empty]";
+        }
+        String value = profile.trim();
+        return value.length() > 32 ? value.substring(0, 32) + "…" : value;
     }
 
     /**

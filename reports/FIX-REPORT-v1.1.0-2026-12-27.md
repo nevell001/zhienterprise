@@ -8,7 +8,7 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| 后端 `mvn test` | **1586 tests，0 failures / 0 errors / 0 skipped** |
+| 后端 `mvn test` | **1588 tests，0 failures / 0 errors / 0 skipped** |
 | 前端 `npm run test` | **234 文件 / 2076 tests 全过** |
 | 前端 `npm run audit` | 产线依赖 **0 漏洞**；完整审计剩 4 个中危（均为开发/测试链） |
 | 前端 `npm run typecheck` | 通过 |
@@ -280,11 +280,17 @@
 | S-3 | 匿名评论可伪造归属：`addComment` 只在 `userId` 为空时补登录用户，客户端传 `userId` 原样落库（留言接口 M-13 已修，评论是漏项） | 归属与 `create_time` 一律按服务端会话覆写，匿名请求清空 `userId` | `FrontController`、`FrontControllerTest` | +2 |
 | S-4 | 实体即 DTO 导致可越权写入身份/审计列：`updateUser` 的 SQL 对 `password` 是动态列，透传等于把明文写库（该账号此后登录不上） | `SysUserServiceImpl.updateUser/updateUserProfile` 清除 `password/login_ip/login_date/pwd_update_date`，改密唯一入口仍是会 BCrypt 的 `resetUserPwd` | `SysUserServiceImpl`、`SysUserServiceImplTest` | +3 |
 | S-5 | `/common/download`、`/common/download/resource` 只要求「已登录」，自助注册的零权限站点用户可读取导出目录；`ControllerPermissionPolicyTest` 用 `"CommonController#"` 整类放行，该类以后新增任何映射方法都会自动通过 | 两个下载端点加 `zhi:media:list` + IP 限流；白名单改为仅接受 `Class#method`，并新增「禁止整类放行」守卫；原先整类放行的 `SysProfileController`/`LikeController`/`NotificationController` 全部展开到方法级 | `CommonController`、`ControllerPermissionPolicyTest` | +1（另有整类白名单被移除） |
-| S-6 | 「是否生产」四处写法不一致：`SecurityConfig`/`CsrfOriginFilter` 用 `"prod".equals`、`ResourcesConfig` 用 `contains("prod")`、校验器认 `production`。profile 写成 `production` 时密钥按生产收紧、CSRF 同源校验却被跳过、Swagger 与 Actuator 调试端点匿名放行 | 新增 `AppEnv.isProduction()` 单点判定，**无法识别的环境名按生产处理**（fail-closed），四处调用点统一 | `AppEnv`、`SecurityConfig`、`CsrfOriginFilter`、`ResourcesConfig`、`SecurityConfigValidator`、`AppEnvTest` | +4 |
+| S-6 | 「是否生产」四处写法不一致：`SecurityConfig`/`CsrfOriginFilter` 用 `"prod".equals`、`ResourcesConfig` 用 `contains("prod")`、校验器认 `production`。profile 写成 `production` 时密钥按生产收紧、CSRF 同源校验却被跳过、Swagger 与 Actuator 调试端点匿名放行 | 新增 `AppEnv.isProduction()` 单点判定，**无法识别的环境名按生产处理**（fail-closed），四处调用点统一；启动日志打印最终按哪套语义处理 | `AppEnv`、`SecurityConfig`、`CsrfOriginFilter`、`ResourcesConfig`、`SecurityConfigValidator`、`AppEnvTest` | +4 |
+| S-9 | **修 S-6 时实测发现的连带缺陷**：仓库只有 `application-prod.yml`。环境名写成 `production` 时 Spring 不加载任何 profile 专属配置，于是「安全开关按生产收紧」与「生产配置（连接池上限、`mapper: debug` 关闭、上传上限、`dev-print-code=false`）不生效」同时发生 —— QA 实例日志里实测到 22 行 SQL 绑定参数输出，属于「看着安全、配置是开发档」 | 新增 `AppEnv.isProductionWithoutProdConfig()`，生产语义但未激活 `prod` 时**阻断启动**并给出改法；`.env.example` 与加固文档说明环境名只支持 `dev`/`prod`；`EmailCodeConfig.devPrintCode` 的 Java 侧默认由 `true` 改为 `false`（去掉 fail-open 兜底） | `AppEnv`、`SecurityConfigValidator`、`EmailCodeConfig`、`.env.example`、`AppEnvTest`、`SecurityConfigValidatorTest` | +2 |
 | S-7 | 匿名找回密码可重置**后台账号（含超管）**：只有「知道邮箱 + 收 6 位验证码」一个因子；回执「该邮箱未注册」构成账号枚举；`markCodeAsUsed` 无 `AND used=0`，并发请求可重复消费同一验证码 | `UserConstants` 补 `USER_TYPE_ADMIN/USER_TYPE_SITE` 常量；找回仅覆盖 `user_type='01'`，后台账号静默跳过且发送/失败回执统一；验证码按受影响行数原子消费；找回页面补提示文案 | `UserConstants`、`AuthController`、`EmailServiceImpl`、`EmailCodeMapper.xml`、`ForgotPassword.vue`、`docs/SECURITY_HARDENING.md` | +5 |
 | S-8 | `db/required-schema.txt` 与 `sql/00_init_database.sql` 手工双维护，漂移不会有任何测试报警（清单缺项 → 自检带着缺项通过；清单多写 → 存量库集体启动失败） | 新增跨文件契约测试对账两份真相：表集合必须完全一致，清单每列都能在建表块或 `ADD COLUMN` 中找到，条目格式合法 | `RequiredSchemaManifestContractTest` | +3 |
 
 - **对审查初稿的两处实现修正**（重要，避免误修）：
   1. 报告建议用全局 `@ControllerAdvice + InitBinder.setDisallowedFields` 关闭越权赋值 —— 该机制**只作用于表单/查询参数绑定，对 `@RequestBody`（Jackson）无效**，而本项目写接口几乎全是 `@RequestBody`；且 `params` 是 RuoYi 日期区间筛选（`params[beginTime]`）的载体，POST 导出也依赖它，整字段禁用会误伤。因此 S-4 改在**落库入口**清除服务端专属字段。
   2. 报告称「Boot 中 yml 优先于 OS env」，实际相反：`SERVER_PORT`、`SPRING_SERVLET_MULTIPART_*`、`LOGGING_LEVEL_ROOT` 会覆盖 `application.yml`。S-1 的占位串拦截按真实优先级实施，配置矩阵清理归入第二档。
-- **验证**：`mvn -B clean verify` 通过（**1586 tests**，0 失败；Checkstyle 7 个模块 0 violations；JaCoCo 门槛通过）；前端 format/lint/typecheck/`test:coverage`（**234 文件 / 2076 tests**）全过。S-2 的 bind 语义用本地 Docker 实测确认（目录挂载替换后运行中容器仍见旧内容、单文件挂载变为不可见、`stop`+`start` 后按新路径解析）；S-8 的守卫做过双向变异测试（清单多加表/列、删一个表条目，均按预期失败并给出具体项名，还原后转绿）。
+  3. S-9 顺带修正：原报告把「profile 四种写法」只归为判定不一致，实测还牵出「环境名与 `application-{profile}.yml` 文件名必须严格相等」这条隐式契约 —— 单靠统一布尔判定并不能保证生产配置被加载，故补启动阻断而非仅统一判定。
+
+- **验证**：`mvn -B clean verify` 通过（**1588 tests**，0 失败；Checkstyle 7 个模块 0 violations；JaCoCo 门槛通过）；前端 format/lint/typecheck/`test:coverage`（**234 文件 / 2076 tests**）全过，`npm run audit` 产线依赖 0 漏洞，四份 Compose `config -q` 与 `bash -n scripts/*.sh` 通过。
+  - **S-2 的 bind 语义用本地 Docker 实测**：目录 bind 在宿主换目录后，运行中的容器仍读到旧内容；单文件 bind 被 `mv` 覆盖后容器内该路径直接「不存在」；`stop`+`start` 后才按新路径解析。
+  - **S-8 的守卫做了双向变异测试**：清单多加表/列 → 报「写在清单里但脚本不创建」「既不是建表列也没有 ADD COLUMN」；删掉一个表条目 → 报「会被脚本创建但不在清单中」；还原后转绿。
+  - **S-6/S-9 用一次性库真实启动验证**：`SPRING_PROFILES_ACTIVE=production` → 日志「按生产语义处理」后紧跟阻断原因，容器退出码 1；`SPRING_PROFILES_ACTIVE=prod` → 6 秒内健康 UP，日志中 SQL 参数输出 **0 行**（证明 `application-prod.yml` 生效），`/manage/actuator/env`、`/v3/api-docs` 返回 `code:401`；dev 实例仍正常显示「按开发语义处理」并健康 UP。QA 容器与临时库已清理。

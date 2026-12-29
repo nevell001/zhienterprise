@@ -64,4 +64,25 @@ class AppEnvTest
         assertFalse(AppEnv.isExplicitProduction(null));
         assertFalse(AppEnv.isExplicitProduction("dev"));
     }
+
+    /**
+     * 仓库只有 {@code application-prod.yml}。按生产语义处理却没激活 {@code prod} 时，
+     * 生产配置（连接池上限 / SQL 日志关闭 / 上传上限 / 验证码不落日志）一概不生效，
+     * 必须被识别出来 —— 否则实例处在「一半生产一半开发」的状态却毫无提示。
+     */
+    @Test
+    @DisplayName("生产别名缺对应配置文件时须被识别")
+    void productionAliasWithoutConfigFileIsDetected()
+    {
+        assertTrue(AppEnv.isProductionWithoutProdConfig("production"),
+            "production 按生产处理，但没有 application-production.yml");
+        assertTrue(AppEnv.isProductionWithoutProdConfig("staging"));
+        assertTrue(AppEnv.isProductionWithoutProdConfig("production,extra"));
+
+        assertFalse(AppEnv.isProductionWithoutProdConfig("prod"));
+        assertFalse(AppEnv.isProductionWithoutProdConfig("prod,metrics"));
+        assertFalse(AppEnv.isProductionWithoutProdConfig("dev"));
+        assertFalse(AppEnv.isProductionWithoutProdConfig(null));
+        assertFalse(AppEnv.isProductionWithoutProdConfig(""));
+    }
 }

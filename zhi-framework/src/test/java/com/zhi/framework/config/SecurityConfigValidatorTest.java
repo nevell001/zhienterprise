@@ -238,4 +238,24 @@ class SecurityConfigValidatorTest
         assertThatExceptionOfType(SecurityConfigValidationException.class).isThrownBy(
                 validator("PROD", "", "", "", "")::validateSecurityConfiguration);
     }
+
+    /**
+     * {@code SPRING_PROFILES_ACTIVE=production} 即使密钥齐备也要阻断启动。
+     *
+     * <p>安全开关会按生产收紧，但仓库只有 {@code application-prod.yml}：环境名叫
+     * {@code production} 时该文件不会被加载。实测这种实例仍在输出 SQL 绑定参数
+     * （继承基线的 {@code mapper: debug}），{@code dev-print-code} 也回落基线 ——
+     * 与其让它「看着安全、配置其实是开发档」，不如起不来。</p>
+     */
+    @Test
+    void productionAliasWithoutProfileConfigBlocksStartupEvenWithFullCredentials()
+    {
+        assertThatExceptionOfType(SecurityConfigValidationException.class)
+                .isThrownBy(validator("production", STRONG_SECRET, "druid-secret", "redis-secret",
+                        "db-secret-strong")::validateSecurityConfiguration);
+
+        // 换成有对应配置文件的环境名即可正常启动
+        assertThatCode(validator("prod", STRONG_SECRET, "druid-secret", "redis-secret", "db-secret-strong")
+                ::validateSecurityConfiguration).doesNotThrowAnyException();
+    }
 }

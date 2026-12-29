@@ -327,6 +327,12 @@ crontab -l -u deploy                            # 备份任务存在
   `ResourcesConfig` / `SecurityConfigValidator` 共用），且**无法识别的环境名按生产处理**（fail-closed）：
   以前 `SPRING_PROFILES_ACTIVE=production` 会让密钥按生产收紧、同时把 CSRF 同源校验整段跳过、
   Swagger 与 `/manage/actuator/env|configprops|metrics/**` 匿名放行，且不报任何错；
+  并且 `AppEnv.isProductionWithoutProdConfig()` 会在「按生产语义但没有激活 `prod`」时阻断启动 ——
+  仓库只有 `application-prod.yml`，环境名写成 `production` 时该文件不会被加载，实测这种实例
+  仍在输出 SQL 绑定参数（继承基线的 `mapper: debug`）。环境名请用 `dev` / `prod`；
+  确需自定义名字就另建 `application-<profile>.yml`；
+- `EmailCodeConfig.devPrintCode` 默认改为 `false`（原先 Java 侧默认 `true` 是 fail-open：
+  一旦配置漏配，邮箱验证码会被打进日志，而验证码就是找回密码的唯一凭据）；
 - 匿名「找回密码」只覆盖前台注册用户（`user_type='01'`）：后台账号（含超管）改密必须走已登录改密
   或超管在「用户管理 → 重置密码」。找回只有「知道邮箱 + 收到 6 位验证码」一个因子，
   能重置管理员等于把超级管理员交出去；发送与失败回执统一，不再回「该邮箱未注册」，

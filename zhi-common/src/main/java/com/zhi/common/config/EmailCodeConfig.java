@@ -25,8 +25,13 @@ public class EmailCodeConfig
     /** IP频率限制（每小时最大发送次数） */
     private int ipRateLimit = 10;
 
-    /** 开发环境是否在控制台打印验证码 */
-    private boolean devPrintCode = true;
+    /**
+     * 开发环境是否在控制台打印验证码。
+     *
+     * <p>默认必须 false：这个字段一旦被漏配（例如激活了一个没有 {@code application-prod.yml}
+     * 对应文件的环境名），true 会把邮箱验证码原样打进日志，而验证码就是找回密码的唯一凭据。</p>
+     */
+    private boolean devPrintCode = false;
 
     /** 验证码最大错误次数（达到后锁定，防止爆破） */
     private int maxVerifyAttempts = 5;

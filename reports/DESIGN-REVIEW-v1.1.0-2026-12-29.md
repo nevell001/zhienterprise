@@ -35,6 +35,7 @@
 | P1-3 `prod` 判定四种写法 | ✅ 已修 | 新增 `AppEnv.isProduction()`，未知环境名 fail-closed 按生产处理 |
 | P1-6 找回密码覆盖超管 / OTP 非原子 | ✅ 已修（哈希存储待做） | 找回仅限 `user_type='01'`、回执统一、`AND used=0` 原子消费；OTP 改哈希需扩列，留给第二档 |
 | P1-17 schema 清单双维护 | ✅ 已修 | `RequiredSchemaManifestContractTest` 进 `mvn verify`，两侧 CI 同口径 |
+| **新增 P1-9**（修 P1-3 时发现） | ✅ 已修 | 环境名与 `application-{profile}.yml` 文件名必须严格相等：profile 写成 `production` 时安全开关按生产收紧、而 `application-prod.yml`（连接池上限、`mapper: debug` 关闭、上传上限、`dev-print-code=false`）根本不加载。现由 `AppEnv.isProductionWithoutProdConfig()` 在生产语义下缺 `prod` 时**阻断启动**（QA 实例实测曾输出 22 行 SQL 绑定参数）；`EmailCodeConfig.devPrintCode` 默认由 `true` 改 `false` |
 | 其余 P0-6 / P1 与 P2 | ⏳ 未开始 | 按第二、三档推进 |
 
 **实现修正（两条，避免照抄报告误伤）**

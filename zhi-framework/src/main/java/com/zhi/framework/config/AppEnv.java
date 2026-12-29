@@ -24,6 +24,17 @@ public final class AppEnv
     /** 生产环境名（含历史别名），与 application-{profile}.yml 的命名保持一致 */
     private static final List<String> PRODUCTION_PROFILES = List.of("prod", "production");
 
+    /**
+     * 存在 profile 专属配置文件的名字。
+     *
+     * <p>仓库只有 {@code application-prod.yml}：连接池上限、SQL 参数日志关闭、multipart 上限、
+     * Swagger 关闭、{@code dev-print-code=false} 等「生产收紧」项全部挂在这个文件上。
+     * 把 profile 写成 {@code production} 时 Spring 找不到 {@code application-production.yml}，
+     * 于是这些设置一律不生效，而安全开关（CSRF / 调试端点 / 密钥校验）却按生产处理 ——
+     * 两边不同步比两边都松更危险，因为它看起来是安全的。</p>
+     */
+    private static final String CONFIGURED_PRODUCTION_PROFILE = "prod";
+
     private AppEnv()
     {
     }
@@ -76,5 +87,30 @@ public final class AppEnv
             }
         }
         return false;
+    }
+
+    /**
+     * 按生产语义运行、却没有激活带生产配置文件的 {@code prod} profile。
+     *
+     * <p>典型场景是 {@code SPRING_PROFILES_ACTIVE=production}（或少见的拼写错误）：
+     * 判定上是生产，实际加载的仍是开发基线配置。</p>
+     *
+     * @param profiles {@code spring.profiles.active} 原始值
+     * @return true 表示存在「按生产处理但缺生产配置」的不一致，应阻断启动
+     */
+    public static boolean isProductionWithoutProdConfig(String profiles)
+    {
+        if (!isProduction(profiles))
+        {
+            return false;
+        }
+        for (String token : profiles.split(","))
+        {
+            if (CONFIGURED_PRODUCTION_PROFILE.equals(token.trim().toLowerCase(Locale.ROOT)))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 }
