@@ -100,13 +100,13 @@ function runScript(
 }
 
 describe('发布包必须携带全部数据库补丁与运维脚本', () => {
-  it.each(RELEASE_WORKFLOWS)('%s 打包整个 sql/ 与 scripts/ 目录', file => {
-    const source = read(file)
-
+  it.each(RELEASE_WORKFLOWS)('%s 调用共享打包脚本，覆盖整个 sql/ 与 scripts/', file => {
+    expect(read(file)).toContain('bash scripts/ci/package-deploy-assets.sh')
+    const script = read('scripts/ci/package-deploy-assets.sh')
     // 整目录打包，后续新增 99_*.sql 不需要再改流水线
-    expect(source).toContain('sql deploy-assets/sql')
-    expect(source).toContain('scripts deploy-assets/scripts')
-    expect(source).toContain('docs/BACKUP_RESTORE.md')
+    expect(script).toContain('cp -r sql deploy-assets/sql')
+    expect(script).toContain('cp -r scripts deploy-assets/scripts')
+    expect(script).toContain('docs/BACKUP_RESTORE.md')
   })
 
   it('sql/ 下存在 00 初始化脚本', () => {
@@ -120,17 +120,18 @@ describe('发布包必须携带全部数据库补丁与运维脚本', () => {
     expect(() => execFileSync('bash', ['-n', path], { stdio: 'pipe' })).not.toThrow()
   })
 
-  it('CI 会对脚本做语法检查', () => {
-    expect(read('.github/workflows/ci.yml')).toContain('bash -n "$f"')
+  it('CI 通过共享脚本做语法检查，脚本含 bash -n', () => {
+    expect(read('.github/workflows/ci.yml')).toContain('bash scripts/ci/check-scripts.sh')
+    expect(read('scripts/ci/check-scripts.sh')).toContain('bash -n "$f"')
   })
 })
 
 describe('CI 门禁一致性', () => {
   it('GitHub Release 打包部署配套前校验 Docker Compose 编排', () => {
-    const source = read('.github/workflows/release.yml')
-
-    expect(source).toContain('cp .env.example .env')
-    expect(source).toContain('docker compose -f "$f" config -q')
+    expect(read('.github/workflows/release.yml')).toContain('bash scripts/ci/verify-compose.sh')
+    expect(read('scripts/ci/verify-compose.sh')).toContain(
+      'docker compose --env-file .env.example -f "$f" config -q'
+    )
   })
 
   it.each([
@@ -139,7 +140,8 @@ describe('CI 门禁一致性', () => {
     '.workflow/MasterPipeline.yml',
     '.workflow/ReleasePipeline.yml'
   ])('%s 对运维脚本执行语法检查', file => {
-    expect(read(file)).toContain('bash -n "$f"')
+    expect(read(file)).toContain('bash scripts/ci/check-scripts.sh')
+    expect(read('scripts/ci/check-scripts.sh')).toContain('bash -n "$f"')
   })
 
   it.each([
@@ -150,8 +152,10 @@ describe('CI 门禁一致性', () => {
   ])('%s 执行依赖审计与 Compose 静态校验', file => {
     const source = read(file)
 
-    expect(source).toContain('npm run audit')
-    expect(source).toContain('npm run check:compose')
+    expect(source).toContain('bash scripts/ci/verify-frontend.sh')
+    const script = read('scripts/ci/verify-frontend.sh')
+    expect(script).toContain('npm run audit')
+    expect(script).toContain('npm run check:compose')
   })
 
   it('Gitee 发布前校验写死的发行版元数据与触发 tag 一致', () => {

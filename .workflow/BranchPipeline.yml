@@ -24,8 +24,8 @@ stages:
         commands:
           # Gitee Go 镜像缺 libfreetype.so.6，水印测试需要；yum 不可用时忽略
           - yum install -y freetype || true
-          - mvn -B clean verify
-          - for f in scripts/*.sh; do bash -n "$f" || exit 1; done
+          - bash scripts/ci/verify-backend.sh
+          - bash scripts/ci/check-scripts.sh
   - name: frontend
     displayName: 前端检查与构建
     strategy: naturally
@@ -40,4 +40,4 @@ stages:
           - wget -qO- https://cdn.npmmirror.com/binaries/node/v22.14.0/node-v22.14.0-linux-x64.tar.gz | tar -xz -C /opt || true
           - export PATH=/opt/node-v22.14.0-linux-x64/bin:$PATH
           - node -v && npm -v
-          - cd zhi-ui && npm config set registry https://registry.npmmirror.com && npm ci && npm run audit && npm run check:compose && npm run lint:check && npm run format:check && npm run typecheck && npm run test:coverage && npm run build:prod
+          - NPM_REGISTRY=https://registry.npmmirror.com bash scripts/ci/verify-frontend.sh

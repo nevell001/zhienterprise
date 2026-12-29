@@ -25,7 +25,7 @@ jobs:
           echo "tag=${TAG_VERSION} pom=${POM_VERSION}"
           [ "${TAG_VERSION}" = "${POM_VERSION}" ] || { echo "::error::tag ${GITHUB_REF_NAME} 与 pom 版本 ${POM_VERSION} 不一致"; exit 1; }
       - name: Maven 编译与测试
-        run: mvn -B clean verify
+        run: bash scripts/ci/verify-backend.sh
       - name: 上传后端产物
         uses: actions/upload-artifact@v7
         with:
@@ -37,15 +37,8 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: zhi-ui/package-lock.json
-      - name: 前端依赖安装
-        run: npm ci
-        working-directory: zhi-ui
-      - name: 依赖漏洞审计
-        run: npm run audit
-        working-directory: zhi-ui
-      - name: 前端检查与测试
-        run: npm run lint:check && npm run format:check && npm run typecheck && npm run test:coverage && npm run build:prod
-        working-directory: zhi-ui
+      - name: 前端检查与测试（共享脚本）
+        run: bash scripts/ci/verify-frontend.sh
       - name: 上传前端产物
         uses: actions/upload-artifact@v7
         with:
@@ -53,35 +46,11 @@ jobs:
           path: zhi-ui/dist
           if-no-files-found: error
       - name: 校验运维脚本语法
-        run: |
-          for f in scripts/*.sh; do
-            bash -n "$f"
-            echo "OK: $f"
-          done
+        run: bash scripts/ci/check-scripts.sh
       - name: 校验 Docker Compose 编排
-        run: |
-          # 发布包会携带三套编排与公共片段，打包前必须保证它们可以解析；
-          # CI 的 compose job 不会在 v* tag 上运行（tag 只触发 Release），因此这里单独校验。
-          cp .env.example .env
-          for f in docker-compose.base.yml docker-compose.dev.yml docker-compose.prod.yml docker-compose.release.yml; do
-            docker compose -f "$f" config -q
-            echo "OK: $f"
-          done
+        run: bash scripts/ci/verify-compose.sh
       - name: 准备部署配套
-        run: |
-          mkdir -p deploy-assets
-          # 整个 sql 目录（00 初始化脚本 + 全部 99_*.sql 存量补丁 + README）随包发布，
-          # 客户升级时不会漏掉某个补丁；scripts 为备份/恢复/升级脚本
-          cp -r sql deploy-assets/sql
-          cp -r scripts deploy-assets/scripts
-          cp zhi-ui/nginx.conf deploy-assets/
-          cp zhi-ui/nginx-https.conf deploy-assets/
-          cp .env.example deploy-assets/
-          cp docs/DEPLOYMENT_RELEASE.md docs/BACKUP_RESTORE.md deploy-assets/
-          # release 编排通过 extends 引用 docker-compose.base.yml，两个文件必须一起发布
-          cp docker-compose.release.yml deploy-assets/
-          cp docker-compose.base.yml deploy-assets/
-          cd deploy-assets && zip -qr ../deploy-assets.zip .
+        run: bash scripts/ci/package-deploy-assets.sh
       - name: 上传部署配套
         uses: actions/upload-artifact@v7
         with:

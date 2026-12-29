@@ -634,3 +634,17 @@
 **测试**：新增 `HttpStatusResponseAdviceTest` 5 条（错误码→HTTP、非标准码→400、成功→200、TableDataInfo→500、已有错误状态不覆盖）；全量 `mvn -B clean verify` 通过（**1659 tests**，0 失败，Checkstyle 0 违规）；前端 235 文件 / 2141 tests 全过。
 
 **说明**：登录/认证入口仍保留 401/404（见 §四十一），异常处理器 400/403/405/413/500 与包装体错误码映射已补齐；错误码注册表尚未抽象为枚举，仍是分散常量。
+
+## 四十五、第三档：CI 命令下沉为共享脚本（2026-12-29 续四十）
+
+**问题**：GitHub Actions 与 Gitee Go 两侧的后端/前端命令、脚本语法检查、Compose 校验、部署配套打包各写一份，Gitee 四个流水线里 Node 22 下载 URL 重复出现 4 次，前端长串命令重复 3 次，改动需人工同步两端。
+
+**改动**：新增 `scripts/ci/`：
+- `verify-backend.sh`（`mvn -B clean verify`）
+- `verify-frontend.sh`（`npm ci` + audit + check:compose + lint/format/typecheck/test:coverage/build；支持 `NPM_REGISTRY`）
+- `check-scripts.sh`（`bash -n scripts/*.sh scripts/ci/*.sh`）
+- `verify-compose.sh`（`docker compose --env-file .env.example -f ... config -q` 四份编排，不触碰本地 `.env`）
+- `package-deploy-assets.sh`（清理并打包 sql/scripts/nginx/compose/文档）
+GitHub `ci.yml`、`release.yml` 与 Gitee 四条流水线全部改为调用这些脚本；`release-assets.test.ts` 相应更新为断言「流水线调用共享脚本，脚本内容符合约定」。
+
+**验证**：`check-scripts.sh`、`verify-compose.sh`、`package-deploy-assets.sh` 实跑通过（产出 99K zip 并清理）；全部 workflow YAML 解析通过；前端 `format`、`test:coverage`（235 文件 / 2141 tests）通过。
