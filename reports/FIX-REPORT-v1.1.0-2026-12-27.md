@@ -8,7 +8,7 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| 后端 `mvn test` | **1649 tests，0 failures / 0 errors / 0 skipped** |
+| 后端 `mvn test` | **1650 tests，0 failures / 0 errors / 0 skipped** |
 | 前端 `npm run test` | **234 文件 / 2079 tests 全过** |
 | 前端 `npm run audit` | 产线依赖 **0 漏洞**；完整审计剩 4 个中危（均为开发/测试链） |
 | 前端 `npm run typecheck` | 通过 |
@@ -488,3 +488,13 @@
 **验证**：`ArticleControllerTest` 39 条通过；`mvn -B clean verify` 通过（**1649 tests**，0 失败，Checkstyle 7 模块 0 violations）。
 
 **说明**：页面、设置、留言后台、用户等其余内容层写接口仍未全部 DTO 化；真实 HTTP 状态码仍是第二档剩余项。
+
+## 三十四、设计审查第二档 L：页面后台写接口 DTO 化（2026-12-29 续二十九）
+
+**问题**：`POST/PUT /system/page` 直接绑定 `Page` 实体，客户端可提交 `delFlag`、`viewCount`、`deletedSlug`、`createBy/updateBy` 等服务端字段；页面含 9 个内容/SEO 字段与 `sections` JSON，直接吃实体让契约不可见。
+
+**改动**：新增 `PageUpsertBody`（id/title/slug/summary/content/status/publishTime/showInNav/sort/seoTitle/seoKeywords/seoDescription/pageType/sections），`PageController.add/edit` 改为接收 DTO 并映射为 `Page`；`publishTime` 保留原有 `yyyy-MM-dd HH:mm:ss` JSON 格式。
+
+**测试**：`PageControllerTest`（12）新增 `testAddIgnoresServerManagedFields`：请求体带 `delFlag="2"`、`viewCount=999`、`createBy="attacker"`、`deletedSlug="hijack"`，断言这些字段未进入落库对象；全量 `mvn -B clean verify` 通过（**1650 tests**，0 失败，Checkstyle 0 违规）。
+
+**说明**：设置、后台留言、用户等写接口尚未 DTO 化；真实 HTTP 状态码仍待处理。

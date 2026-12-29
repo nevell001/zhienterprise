@@ -97,9 +97,9 @@ public class PageController extends BaseController
     @Log(title = "页面管理", businessType = BusinessType.INSERT)
     @RepeatSubmit
     @PostMapping
-    public AjaxResult add(@RequestBody Page page)
+    public AjaxResult add(@RequestBody com.zhi.system.controller.dto.PageUpsertBody body)
     {
-        return toAjax(pageService.insertPage(page));
+        return toAjax(pageService.insertPage(toPage(body)));
     }
 
     /**
@@ -109,9 +109,30 @@ public class PageController extends BaseController
     @Log(title = "页面管理", businessType = BusinessType.UPDATE)
     @RepeatSubmit
     @PutMapping
-    public AjaxResult edit(@RequestBody Page page)
+    public AjaxResult edit(@RequestBody com.zhi.system.controller.dto.PageUpsertBody body)
     {
-        return toAjax(pageService.updatePage(page));
+        return toAjax(pageService.updatePage(toPage(body)));
+    }
+
+    /** DTO → 实体映射：只接受白名单字段，delFlag/viewCount/deletedSlug 等服务端字段不在 DTO 中 */
+    private Page toPage(com.zhi.system.controller.dto.PageUpsertBody body)
+    {
+        Page page = new Page();
+        page.setId(body.getId());
+        page.setTitle(body.getTitle());
+        page.setSlug(body.getSlug());
+        page.setSummary(body.getSummary());
+        page.setContent(body.getContent());
+        page.setStatus(body.getStatus());
+        page.setPublishTime(body.getPublishTime());
+        page.setShowInNav(body.getShowInNav());
+        page.setSort(body.getSort());
+        page.setSeoTitle(body.getSeoTitle());
+        page.setSeoKeywords(body.getSeoKeywords());
+        page.setSeoDescription(body.getSeoDescription());
+        page.setPageType(body.getPageType());
+        page.setSections(body.getSections());
+        return page;
     }
 
     /**

@@ -91,6 +91,37 @@ class PageControllerTest {
         verify(pageService).insertPage(any(Page.class));
     }
 
+    /**
+     * 页面写入接口已改用白名单 DTO：请求体携带的服务端字段不得生效。
+     */
+    @Test
+    void testAddIgnoresServerManagedFields() throws Exception {
+        when(pageService.insertPage(any(Page.class))).thenReturn(1);
+        java.util.Map<String, Object> params = new java.util.HashMap<>();
+        params.put("title", "白名单页面");
+        params.put("slug", "white-list");
+        params.put("pageType", "html");
+        params.put("delFlag", "2");
+        params.put("viewCount", 999L);
+        params.put("createBy", "attacker");
+        params.put("deletedSlug", "hijack");
+
+        mockMvc.perform(post("/system/page")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(params)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.code").value(200));
+
+        org.mockito.ArgumentCaptor<Page> captor = org.mockito.ArgumentCaptor.forClass(Page.class);
+        verify(pageService).insertPage(captor.capture());
+        Page saved = captor.getValue();
+        org.junit.jupiter.api.Assertions.assertNull(saved.getDelFlag(), "delFlag 不在 DTO 中");
+        org.junit.jupiter.api.Assertions.assertNull(saved.getViewCount(), "viewCount 不在 DTO 中");
+        org.junit.jupiter.api.Assertions.assertNull(saved.getCreateBy(), "createBy 不在 DTO 中");
+        org.junit.jupiter.api.Assertions.assertNull(saved.getDeletedSlug(), "deletedSlug 不在 DTO 中");
+        org.junit.jupiter.api.Assertions.assertEquals("white-list", saved.getSlug());
+    }
+
     @Test
     void testEdit() throws Exception {
         when(pageService.updatePage(any(Page.class))).thenReturn(1);
