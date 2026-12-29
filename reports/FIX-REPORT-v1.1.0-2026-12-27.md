@@ -593,3 +593,13 @@
 **测试**：`SecurityHandlersTest` 改为断言 HTTP 401，并新增未知路径返回 HTTP 404 的用例（mock RequestMappingHandlerMapping）；前端新增「真实 HTTP 401 复用站点匿名读取降级」用例；`mvn -B clean verify` 通过（**1654 tests**，0 失败，Checkstyle 0 违规），前端 **235 文件 / 2141 tests** 全过。
 
 **仍未完成**：`ServiceException`/`RuntimeException` 等业务错误仍返回 HTTP 200 + body.code；统一错误码注册表与其余 4xx/5xx 映射需在兼容层中继续推进。
+
+## 四十二、第三档：巨型组件样式外迁（2026-12-29 续三十七）
+
+**问题**：6 个超大 SFC 的 `<style>` 段占了大头——`admin/article/index.vue` 977 行、`site/article/detail.vue` 812 行、`EnterpriseHome.vue` 677 行、`admin/setting/index.vue` 458 行、`SiteLayout.vue` 427 行、`admin/page/index.vue` 121 行，脚本与模板/样式在同一文件里互相干扰阅读与评审。
+
+**改动**：将上述 6 个 `<style scoped>` 段（合计约 3470 行）机械外迁为同目录同名 `.css`（`index.css`/`detail.css`/`EnterpriseHome.css`/`SiteLayout.css`），Vue 文件改为 `<style scoped src="./xxx.css"></style>`；样式内容、作用域与选择器未改。同步更新 2 个读取 SFC 源码做 CSS 契约检查的测试（`design-layout.test.ts` 拼接外链样式；`design-source-contract.test.ts` 的深色裸 hex 上限键从 `.vue` 改为 `.css`，并移除过期条目）。
+
+**验证**：前端 `format:check`、`lint:check`、`typecheck`、`test:coverage`（235 文件 / 2141 tests）、`build:prod` 全部通过；`design-source-contract` 与 `design-layout` 29 条契约测试通过。
+
+**说明**：这是组件拆分的第一步（样式外迁 + 契约测试同步），尚未把 2848 行文章发布页与 2449 行设置页的脚本/模板按功能区拆成子组件。第三档仍剩：setting 页签拆分、完整版本化迁移（按版本跳过补丁/回滚审计）、CI 脚本下沉、告警通道、compose `project name` 隔离。

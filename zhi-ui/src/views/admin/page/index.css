@@ -1,0 +1,121 @@
+/* 搜索表单样式优化 */
+.search-form {
+  margin-bottom: 12px;
+  padding: 16px 16px 4px 16px;
+  background-color: var(--el-bg-color-page, #f5f7fa);
+  border-radius: 4px;
+}
+
+.search-form :deep(.el-form-item) {
+  margin-bottom: 12px;
+}
+
+/* 查询输入框与状态下拉样式 */
+.query-input {
+  width: 200px;
+}
+
+.status-select {
+  width: 140px;
+}
+
+/* 页面别名输入提示 */
+.slug-tip {
+  color: var(--el-text-color-secondary, #909399);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* 「首页」标签（标题列） */
+.home-tag {
+  margin-left: 6px;
+}
+
+/* 无别名页面的导航列占位 */
+.nav-hint {
+  color: var(--el-text-color-secondary, #909399);
+  font-size: 12px;
+}
+
+/* 按钮区域样式 */
+.mb8 {
+  margin-bottom: 12px;
+}
+
+@media (max-width: 768px) {
+  .query-input,
+  .status-select {
+    width: 100%;
+  }
+}
+
+/* ---------- 模块组装页编辑器 ---------- */
+.content-stage {
+  border: 1px solid var(--el-border-color-light, #e4e7ed);
+  border-radius: 8px;
+  padding: 8px 8px 0;
+  margin-bottom: 8px;
+}
+
+.section-editor {
+  width: 100%;
+}
+
+.section-card {
+  border: 1px solid var(--el-border-color-light, #e4e7ed);
+  border-radius: 8px;
+  margin-bottom: 8px;
+  overflow: hidden;
+}
+
+.section-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--el-fill-color-light, #f5f7fa);
+}
+
+.section-name {
+  font-weight: 600;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.section-ops {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.section-config {
+  padding: 12px;
+}
+
+.cfg-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.cfg-label {
+  font-size: 13px;
+  color: var(--el-text-color-secondary, #909399);
+  flex: none;
+}
+
+.cfg-hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary, #909399);
+  margin: 4px 0 8px;
+}
+
+.content-col {
+  margin-bottom: 8px;
+}

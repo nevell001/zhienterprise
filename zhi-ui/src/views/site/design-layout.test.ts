@@ -3,8 +3,18 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const homeView = readFileSync(resolve(__dirname, 'index.vue'), 'utf8')
-const articleDetailView = readFileSync(resolve(__dirname, 'article/detail.vue'), 'utf8')
-const siteLayout = readFileSync(resolve(__dirname, '../../components/SiteLayout.vue'), 'utf8')
+const readWithLinkedStyles = (file: string): string => {
+  const source = readFileSync(file, 'utf8')
+  return source.replace(/<style[^>]*\bsrc="([^"]+)"[^>]*><\/style>/g, (whole, src) => {
+    try {
+      return whole + '\n' + readFileSync(resolve(file, '..', src), 'utf8')
+    } catch {
+      return whole
+    }
+  })
+}
+const articleDetailView = readWithLinkedStyles(resolve(__dirname, 'article/detail.vue'))
+const siteLayout = readWithLinkedStyles(resolve(__dirname, '../../components/SiteLayout.vue'))
 const forgotPasswordView = readFileSync(resolve(__dirname, 'auth/ForgotPassword.vue'), 'utf8')
 const registerView = readFileSync(resolve(__dirname, 'auth/Register.vue'), 'utf8')
 const categoryView = readFileSync(resolve(__dirname, 'category/index.vue'), 'utf8')

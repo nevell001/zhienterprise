@@ -30,7 +30,7 @@ const LEGACY_ICON_ALLOWLIST = ['layout/components/TagsView/index.vue']
 // 降到 0 的文件从表里删除，再写回来就会被当成「新增」直接报错。
 const DARK_HEX_CEILING: Record<string, number> = {
   'assets/styles/themes/mo-blog.scss': 2,
-  'views/admin/article/index.vue': 1
+  'views/admin/article/index.css': 1
 }
 
 // 另一类漏网：整页/整组件只有浅色字面量、文件内**没有任何**深色分支（下面棘轮的目标）。
@@ -40,7 +40,6 @@ const DARK_HEX_CEILING: Record<string, number> = {
 // 降为 0 的文件从表里删除，再写回来会被当成「新增」直接报错。
 const LIGHT_ONLY_HEX_CEILING: Record<string, number> = {
   'components/AvatarUpload.vue': 5,
-  'components/SiteLayout.vue': 1,
   'components/Crontab/index.vue': 2,
   'components/Editor/index.vue': 5,
   'components/HeaderSearch/index.vue': 1,
