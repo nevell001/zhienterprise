@@ -8,7 +8,7 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| 后端 `mvn test` | **1648 tests，0 failures / 0 errors / 0 skipped** |
+| 后端 `mvn test` | **1649 tests，0 failures / 0 errors / 0 skipped** |
 | 前端 `npm run test` | **234 文件 / 2079 tests 全过** |
 | 前端 `npm run audit` | 产线依赖 **0 漏洞**；完整审计剩 4 个中危（均为开发/测试链） |
 | 前端 `npm run typecheck` | 通过 |
@@ -475,3 +475,16 @@
 **验证**：`CategoryControllerTest`（14）、`TagControllerTest`（8）通过；`mvn -B clean verify` 通过（**1648 tests**，0 失败，Checkstyle 7 模块 0 violations）。
 
 **未完成**：`ArticleController` 的 `@RequestBody Map<String,Object>` 与其余内容实体写接口（文章、页面、设置、留言后台等）尚未 DTO 化；ArchUnit 规则尚未加入（当前可用自写反射契约测试替代）。真实 HTTP 状态码一项仍待处理。
+
+## 三十三、设计审查第二档 K：文章后台写接口 DTO 化（2026-12-29 续二十八）
+
+**问题**：`POST/PUT /system/article` 用 `@RequestBody Map<String,Object> params` + 手写 `parseArticleFromParams` 解析约 25 个字段，键名拼错会静默变 null，客户端还能附带 `delFlag`、`viewCount`、`commentCount`、`createBy` 等服务端字段。
+
+**改动**：
+- 新增 `ArticleUpsertBody`：显式声明文章写入所需字段（id/title/summary/content/coverUrl/categoryId/status/publishTime/isTop/isRecommend/authorId/authorName/articleType/slug/industry/scenario/seoTitle/seoKeywords/seoDescription/sellingPoints/specTable/gallery/processSteps/format/contentMd/tagIds），`tagIds` 保留 Object 类型兼容数组或逗号字符串；
+- `ArticleController.add/edit` 改为接收 DTO，`parseArticleFromParams(Map)` 重写为 `parseArticleFromBody(ArticleUpsertBody)`，发布时间解析、articleType 白名单、slug 规范化、Markdown 双写等既有语义保持不变；
+- `ArticleControllerTest` 新增用例：提交 `delFlag=2`、`viewCount=999`、`commentCount=99`、`createBy/updateBy=attacker`，断言这些服务端字段未进入落库对象（delFlag 实际为 0 而非 2）。
+
+**验证**：`ArticleControllerTest` 39 条通过；`mvn -B clean verify` 通过（**1649 tests**，0 失败，Checkstyle 7 模块 0 violations）。
+
+**说明**：页面、设置、留言后台、用户等其余内容层写接口仍未全部 DTO 化；真实 HTTP 状态码仍是第二档剩余项。

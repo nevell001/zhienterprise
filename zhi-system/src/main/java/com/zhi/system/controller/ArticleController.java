@@ -173,13 +173,13 @@ public class ArticleController extends BaseController
     @Log(title = "文章管理", businessType = BusinessType.INSERT)
     @RepeatSubmit
     @PostMapping
-    public AjaxResult add(@RequestBody Map<String, Object> params)
+    public AjaxResult add(@RequestBody com.zhi.system.controller.dto.ArticleUpsertBody body)
     {
-        // 解析文章信息
-        Article article = parseArticleFromParams(params);
+        // 解析文章信息（白名单 DTO → 实体；客户端无法提交 delFlag/viewCount/createBy 等服务端字段）
+        Article article = parseArticleFromBody(body);
 
         // 解析标签ID列表
-        List<Long> tagIds = parseTagIds(params.get("tagIds"));
+        List<Long> tagIds = parseTagIds(body.getTagIds());
         if (tagIds != null) {
             // 交给 service 在同一事务里写入标签并在之后保存修订快照，避免正文/标签分属两个事务
             article.setTagIds(tagIds);
@@ -201,13 +201,13 @@ public class ArticleController extends BaseController
     @Log(title = "文章管理", businessType = BusinessType.UPDATE)
     @RepeatSubmit
     @PutMapping
-    public AjaxResult edit(@RequestBody Map<String, Object> params)
+    public AjaxResult edit(@RequestBody com.zhi.system.controller.dto.ArticleUpsertBody body)
     {
         // 解析文章信息
-        Article article = parseArticleFromParams(params);
+        Article article = parseArticleFromBody(body);
 
         // 解析标签ID列表
-        List<Long> tagIds = parseTagIds(params.get("tagIds"));
+        List<Long> tagIds = parseTagIds(body.getTagIds());
         if (tagIds != null) {
             // 仅当显式传入 tagIds 时更新标签关联，避免漏传清空文章标签；
             // service 会把标签更新与正文更新放在同一事务内
@@ -597,43 +597,22 @@ public class ArticleController extends BaseController
     }
 
     /**
-     * 从参数中解析文章对象
+     * 从白名单 DTO 解析文章对象。
+     *
+     * <p>原实现读 {@code Map<String,Object>}，键名拼错会静默变 null；现在字段在
+     * {@link com.zhi.system.controller.dto.ArticleUpsertBody} 上显式声明，编译器可校验映射完整性。</p>
      */
-    private Article parseArticleFromParams(Map<String, Object> params) {
+    private Article parseArticleFromBody(com.zhi.system.controller.dto.ArticleUpsertBody body) {
         Article article = new Article();
-
-        if (params.get("id") != null) {
-            article.setId(Long.valueOf(params.get("id").toString()));
-        }
-        if (params.get("title") != null) {
-            article.setTitle(params.get("title").toString());
-        }
-        if (params.get("summary") != null) {
-            article.setSummary(params.get("summary").toString());
-        }
-        if (params.get("content") != null) {
-            article.setContent(params.get("content").toString());
-        }
-        if (params.get("coverUrl") != null) {
-            article.setCoverUrl(params.get("coverUrl").toString());
-        }
-        if (params.get("categoryId") != null) {
-            String categoryIdStr = params.get("categoryId").toString();
-            try {
-                // 检查是否为有效的数字字符串
-                if (!categoryIdStr.isEmpty() && !categoryIdStr.equals("NaN")) {
-                    article.setCategoryId(Long.valueOf(categoryIdStr));
-                }
-            } catch (NumberFormatException e) {
-                // 忽略无效的 categoryId 参数
-                log.warn("无效的 categoryId 参数: {}", categoryIdStr);
-            }
-        }
-        if (params.get("status") != null) {
-            article.setStatus(Long.valueOf(params.get("status").toString()));
-        }
-        if (params.get("publishTime") != null) {
-            String publishTimeStr = params.get("publishTime").toString().trim();
+        article.setId(body.getId());
+        article.setTitle(body.getTitle());
+        article.setSummary(body.getSummary());
+        article.setContent(body.getContent());
+        article.setCoverUrl(body.getCoverUrl());
+        article.setCategoryId(body.getCategoryId());
+        article.setStatus(body.getStatus());
+        if (body.getPublishTime() != null) {
+            String publishTimeStr = body.getPublishTime().trim();
             if (!publishTimeStr.isEmpty()) {
                 java.time.LocalDateTime parsed = ModernDateUtils.parseDateTime(publishTimeStr);
                 if (parsed != null) {
@@ -643,80 +622,48 @@ public class ArticleController extends BaseController
                 }
             }
         }
-        if (params.get(PARAM_IS_TOP) != null) {
-            article.setIsTop(Long.valueOf(params.get(PARAM_IS_TOP).toString()));
-        }
-        if (params.get(PARAM_IS_RECOMMEND) != null) {
-            article.setIsRecommend(Long.valueOf(params.get(PARAM_IS_RECOMMEND).toString()));
-        }
-        if (params.get("authorId") != null) {
-            article.setAuthorId(Long.valueOf(params.get("authorId").toString()));
-        }
-        if (params.get("authorName") != null) {
-            article.setAuthorName(params.get("authorName").toString());
-        }
-        // 内容类型：核心业务管理复用本接口（article_type=business），漏映射会回退成 news
-        if (params.get("articleType") != null) {
-            String articleType = params.get("articleType").toString().trim();
+        article.setIsTop(body.getIsTop());
+        article.setIsRecommend(body.getIsRecommend());
+        article.setAuthorId(body.getAuthorId());
+        article.setAuthorName(body.getAuthorName());
+        if (body.getArticleType() != null) {
+            String articleType = body.getArticleType().trim();
             if (ARTICLE_TYPES.contains(articleType)) {
                 article.setArticleType(articleType);
             } else {
                 log.warn("无效的 articleType 参数: {}", articleType);
             }
         }
-        if (params.get("slug") != null) {
-            String slug = params.get("slug").toString().trim();
+        if (body.getSlug() != null) {
+            String slug = body.getSlug().trim();
             if (!slug.isEmpty()) {
                 article.setSlug(slug);
             }
         }
-        if (params.get("industry") != null) {
-            article.setIndustry(params.get("industry").toString());
-        }
-        if (params.get("scenario") != null) {
-            article.setScenario(params.get("scenario").toString());
-        }
-        if (params.get("seoTitle") != null) {
-            article.setSeoTitle(params.get("seoTitle").toString());
-        }
-        if (params.get("seoKeywords") != null) {
-            article.setSeoKeywords(params.get("seoKeywords").toString());
-        }
-        if (params.get("seoDescription") != null) {
-            article.setSeoDescription(params.get("seoDescription").toString());
-        }
-        // 业务详情结构化字段（business/case/solution）：同为逐字段白名单，漏映射会静默丢失
-        if (params.get("sellingPoints") != null) {
-            article.setSellingPoints(params.get("sellingPoints").toString());
-        }
-        if (params.get("specTable") != null) {
-            article.setSpecTable(params.get("specTable").toString());
-        }
-        if (params.get("gallery") != null) {
-            article.setGallery(params.get("gallery").toString());
-        }
-        if (params.get("processSteps") != null) {
-            article.setProcessSteps(params.get("processSteps").toString());
-        }
+        article.setIndustry(body.getIndustry());
+        article.setScenario(body.getScenario());
+        article.setSeoTitle(body.getSeoTitle());
+        article.setSeoKeywords(body.getSeoKeywords());
+        article.setSeoDescription(body.getSeoDescription());
+        article.setSellingPoints(body.getSellingPoints());
+        article.setSpecTable(body.getSpecTable());
+        article.setGallery(body.getGallery());
+        article.setProcessSteps(body.getProcessSteps());
 
-        // Markdown 文章：保存源码并由服务端渲染 HTML 双写。
-        // 仅在显式提交 format 时覆盖：列表「发布/转草稿」等局部更新不带 format，
-        // 默认写 html 会把 Markdown 文章静默改成 HTML（下次编辑保存还会清空 content_md）。
-        String formatValue = params.get("format") == null ? null : params.get("format").toString().trim();
+        String formatValue = body.getFormat() == null ? null : body.getFormat().trim();
         boolean markdown = "markdown".equalsIgnoreCase(formatValue);
         if (formatValue != null) {
             article.setFormat(markdown ? "markdown" : "html");
         }
-        if (params.get("contentMd") != null) {
-            article.setContentMd(params.get("contentMd").toString());
+        if (body.getContentMd() != null) {
+            article.setContentMd(body.getContentMd());
         }
         if (markdown && StringUtils.isNotEmpty(article.getContentMd())) {
             article.setContent(MarkdownUtil.toHtml(article.getContentMd()));
         }
-
         return article;
     }
-    
+
     /** 解析 JSON 数字参数（Integer/Long/String 均兼容） */
     private Integer parseIntParam(Object value) {
         if (value == null) {

@@ -133,6 +133,37 @@ class ArticleControllerTest {
     }
 
     /**
+     * 文章写入接口已改用白名单 DTO：请求体携带的服务端字段必须不生效。
+     */
+    @Test
+    void addArticleShouldIgnoreServerManagedFields() throws Exception {
+        when(articleService.insertArticle(any(Article.class))).thenReturn(1);
+        Map<String, Object> params = new HashMap<>();
+        params.put("title", "白名单测试");
+        params.put("content", "正文");
+        params.put("status", 0L);
+        params.put("delFlag", 2L);
+        params.put("viewCount", 999L);
+        params.put("commentCount", 99L);
+        params.put("createBy", "attacker");
+        params.put("updateBy", "attacker");
+        params.put("slug", "abc");
+
+        mockMvc.perform(post("/system/article")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(params)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.code").value(200));
+
+        ArgumentCaptor<Article> captor = ArgumentCaptor.forClass(Article.class);
+        verify(articleService).insertArticle(captor.capture());
+        Article saved = captor.getValue();
+        assertThat(saved.getDelFlag()).as("delFlag 不接受请求体传入的 2").isNotEqualTo(2L);
+        assertThat(saved.getCreateBy()).as("createBy 不在 DTO 中").isNull();
+        assertThat(saved.getSlug()).isEqualTo("abc");
+    }
+
+    /**
      * 测试更新文章接口
      */
     @Test
