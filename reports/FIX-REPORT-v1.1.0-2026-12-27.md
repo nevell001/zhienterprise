@@ -498,3 +498,13 @@
 **测试**：`PageControllerTest`（12）新增 `testAddIgnoresServerManagedFields`：请求体带 `delFlag="2"`、`viewCount=999`、`createBy="attacker"`、`deletedSlug="hijack"`，断言这些字段未进入落库对象；全量 `mvn -B clean verify` 通过（**1650 tests**，0 失败，Checkstyle 0 违规）。
 
 **说明**：设置、后台留言、用户等写接口尚未 DTO 化；真实 HTTP 状态码仍待处理。
+
+## 三十五、设计审查第二档 M：后台留言写接口 DTO 化（2026-12-29 续三十）
+
+**问题**：`PUT /system/message`（编辑）、`/handle/{id}`（线索处理）、`/reply/{id}`（回复）直接绑定 `Message` 实体；客户端可提交 `userId`/`ip`/`userAgent`/`replyBy`/`replyTime`/`delFlag` 等服务端字段。
+
+**改动**：新增 `MessageUpdateBody`（id/content/status/handleStatus/handleNote/replyContent），三个写接口改为接收 DTO 后按各自语义映射，原有权限注解、重复提交保护、服务层处理逻辑不变。
+
+**验证**：`MessageControllerTest`（6）通过；`mvn -B clean verify` 通过（**1650 tests**，0 失败，Checkstyle 0 违规）。本批无新增用例（现有用例已覆盖三条接口的请求/响应契约）。
+
+**未完成**：设置、用户、角色等写接口仍直接绑定实体，真实 HTTP 状态码仍待处理。

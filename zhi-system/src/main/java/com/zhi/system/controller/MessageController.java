@@ -76,8 +76,12 @@ public class MessageController extends BaseController
     @PreAuthorize("@ss.hasPermi('zhi:message:edit')")
     @Log(title = "留言管理", businessType = BusinessType.UPDATE)
     @PutMapping
-    public AjaxResult edit(@RequestBody Message message)
+    public AjaxResult edit(@RequestBody com.zhi.system.controller.dto.MessageUpdateBody body)
     {
+        Message message = new Message();
+        message.setId(body.getId());
+        message.setContent(body.getContent());
+        message.setStatus(body.getStatus());
         return toAjax(messageService.updateMessage(message));
     }
 
@@ -88,9 +92,10 @@ public class MessageController extends BaseController
     @Log(title = "留言管理", businessType = BusinessType.UPDATE)
     @RepeatSubmit
     @PutMapping("/handle/{id}")
-    public AjaxResult handle(@PathVariable("id") Long id, @RequestBody Message message)
+    public AjaxResult handle(@PathVariable("id") Long id,
+            @RequestBody com.zhi.system.controller.dto.MessageUpdateBody body)
     {
-        return toAjax(messageService.updateMessageHandle(id, message.getHandleStatus(), message.getHandleNote()));
+        return toAjax(messageService.updateMessageHandle(id, body.getHandleStatus(), body.getHandleNote()));
     }
 
     /**
@@ -111,9 +116,10 @@ public class MessageController extends BaseController
     @Log(title = "留言管理", businessType = BusinessType.UPDATE)
     @RepeatSubmit
     @PutMapping("/reply/{id}")
-    public AjaxResult reply(@PathVariable("id") Long id, @RequestBody Message message)
+    public AjaxResult reply(@PathVariable("id") Long id,
+            @RequestBody com.zhi.system.controller.dto.MessageUpdateBody body)
     {
-        String replyContent = message == null ? null : message.getReplyContent();
+        String replyContent = body == null ? null : body.getReplyContent();
         return toAjax(messageService.replyMessage(id, replyContent));
     }
 
