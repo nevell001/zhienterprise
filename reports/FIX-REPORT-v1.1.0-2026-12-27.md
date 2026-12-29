@@ -8,7 +8,7 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| 后端 `mvn test` | **1646 tests，0 failures / 0 errors / 0 skipped** |
+| 后端 `mvn test` | **1647 tests，0 failures / 0 errors / 0 skipped** |
 | 前端 `npm run test` | **234 文件 / 2079 tests 全过** |
 | 前端 `npm run audit` | 产线依赖 **0 漏洞**；完整审计剩 4 个中危（均为开发/测试链） |
 | 前端 `npm run typecheck` | 通过 |
@@ -434,3 +434,18 @@
 **测试**：`FrontControllerTest` 新增 `articleDetailShouldHideInternalFields`：断言 `content` 等公开字段仍在，同时 `contentMd`/`authorId`/`authorName`/`remark`/`tagIds` 已从响应 JSON 消失；原有 27 条前台测试全部保持通过（含草稿不记 PV、评论邮箱不外泄等）。
 
 **验证**：`mvn -B clean verify` 通过（**1646 tests**，0 失败，Checkstyle 7 模块 0 violations）；前端 234 文件 / 2079 tests 全过（本批无前端改动）。
+
+## 三十、设计审查第二档 H：匿名评论请求体 DTO 化（2026-12-29 续二十五）
+
+**问题**：`POST /api/comment` 此前以 `@RequestBody Comment` 直接接收持久化实体。即使上一批已按认证态覆写 `userId` 与 `createTime`，请求体里仍可携带 `status`、`delFlag`、`createBy`、`updateBy`、`author` 等实体字段，安全性完全依赖控制器逐项覆盖（将来实体新增字段若忘记覆盖就会重新打开缺口）。这正是审查报告 P1-4「实体即 DTO」在公开写接口上的直接体现。
+
+**改动**：
+- 新增 `CommentCreateBody`（仅 `articleId`/`parentId`/`nickname`/`email`/`content` 五个字段）作为请求体类型，其余字段在 Jackson 反序列化层就被忽略；
+- `FrontController.addComment` 改为接收该 DTO，再显式映射为 `Comment` 后沿用原有校验、归属覆写、审核开关、回复楼层校验与通知逻辑；
+- 未新增 Bean Validation 注解与全局异常，保持现有校验文案与错误码不变（低风险、行为等价）。
+
+**测试**：`FrontControllerTest` 新增 `addCommentShouldIgnoreServerManagedFieldsFromRequestBody`：请求体故意带 `status="1"`、`createBy/updateBy="attacker"`、`userId=1`、`createTime="2000-01-01"`，断言落库对象 `userId`/`updateBy` 为 null、`status` 由服务端按审核开关设为 `"0"`（请求体不能把评论直接指定为已发布）。原有 28 条前台用例全部保持通过。
+
+**边界说明**：本批只收口了匿名评论这一条公开写接口；`ArticleController` 的 `@RequestBody Map<String,Object>` 等其余内容层写接口仍是「实体/Map 即契约」，完整 DTO 化与 ArchUnit 规则留待后续（范围最大，需要按模块分批迁移，避免一次改动引入大面积回归）。
+
+**验证**：`mvn -B clean verify` 通过（**1647 tests**，0 失败，Checkstyle 7 模块 0 violations）；前端无改动，沿用 234 文件 / 2079 tests 全绿。

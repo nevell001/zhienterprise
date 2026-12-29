@@ -596,6 +596,34 @@ class FrontControllerTest
     }
 
     /**
+     * 评论接口的请求体已换成白名单 DTO：客户端带上的服务端字段必须直接失效。
+     *
+     * <p>直接绑定 Comment 实体时，这些字段（status/delFlag/createBy/updateBy/userId）都会被反序列化，
+     * 只能依赖控制器逐项覆盖；换 DTO 后从类型层面就不可达，避免将来新增字段时忘记覆盖。</p>
+     */
+    @Test
+    void addCommentShouldIgnoreServerManagedFieldsFromRequestBody() throws Exception
+    {
+        when(commentService.insertComment(any(Comment.class))).thenReturn(1);
+        String body = "{\"articleId\":1,\"nickname\":\"访客\",\"content\":\"内容\","
+            + "\"status\":\"1\",\"delFlag\":2,\"createBy\":\"attacker\",\"updateBy\":\"attacker\","
+            + "\"userId\":1,\"createTime\":\"2000-01-01 00:00:00\"}";
+
+        mockMvc.perform(post("/api/comment")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.code").value(200));
+
+        ArgumentCaptor<Comment> captor = ArgumentCaptor.forClass(Comment.class);
+        verify(commentService).insertComment(captor.capture());
+        Comment saved = captor.getValue();
+        assertNull(saved.getUserId(), "userId 不在 DTO 白名单内");
+        assertNull(saved.getUpdateBy(), "updateBy 不在 DTO 白名单内");
+        assertEquals("0", saved.getStatus(), "审核状态由服务端按 comment_review 决定，不能被请求体指定为已发布");
+    }
+
+    /**
      * 前台详情不得泄露内部字段。
      *
      * <p>匿名响应曾包含 {@code contentMd}（编辑器原稿，可能与已渲染正文不同）、

@@ -582,8 +582,17 @@ public class FrontController extends BaseController
     @RateLimiter(key = "zhi:comment:", time = 60, count = 10, limitType = LimitType.IP)
     @RepeatSubmit
     @PostMapping("/comment")
-    public AjaxResult addComment(@RequestBody Comment comment)
+    public AjaxResult addComment(@RequestBody com.zhi.web.controller.site.dto.CommentCreateBody body)
     {
+        // 请求体是字段白名单 DTO，不再直接绑定持久化实体：客户端即使提交 userId/status/delFlag
+        // /createTime/updateBy 等字段也会被 Jackson 直接忽略，而不是靠控制器事后覆盖。
+        Comment comment = new Comment();
+        comment.setArticleId(body.getArticleId());
+        comment.setParentId(body.getParentId());
+        comment.setNickname(body.getNickname());
+        comment.setEmail(body.getEmail());
+        comment.setContent(body.getContent());
+
         // 评论功能开关：关闭后直接拒绝，避免只隐藏前端入口仍可被脚本提交
         String commentEnabled = settingService.selectSettingValueByKey("comment_enabled");
         if (SiteSwitchUtils.isOff(commentEnabled))
