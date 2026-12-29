@@ -75,8 +75,16 @@ public class FrontFriendLinkController extends BaseController
     @Anonymous
     @RateLimiter(key = "zhi:friendLink:apply:", time = 60, count = 5, limitType = LimitType.IP)
     @PostMapping("/apply")
-    public AjaxResult apply(@RequestBody FriendLink friendLink)
+    public AjaxResult apply(@RequestBody com.zhi.web.controller.site.dto.FriendLinkApplyBody body)
     {
+        FriendLink friendLink = new FriendLink();
+        friendLink.setName(body.getName());
+        friendLink.setUrl(body.getUrl());
+        friendLink.setEmail(body.getEmail());
+        friendLink.setDescription(body.getDescription());
+        friendLink.setLogo(body.getLogo());
+        friendLink.setCode(body.getCode());
+        friendLink.setUuid(body.getUuid());
         return toAjax(friendLinkService.applyFromFront(friendLink));
     }
 }

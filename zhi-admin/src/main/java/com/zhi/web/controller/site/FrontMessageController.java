@@ -131,8 +131,17 @@ public class FrontMessageController extends BaseController
     @RateLimiter(key = "zhi:message:", time = 60, count = 5, limitType = LimitType.IP)
     @RepeatSubmit
     @PostMapping
-    public AjaxResult add(@RequestBody Message message, HttpServletRequest request)
+    public AjaxResult add(@RequestBody com.zhi.web.controller.site.dto.MessageCreateBody body, HttpServletRequest request)
     {
+        // 请求体是字段白名单 DTO：客户端提交的 userId/status/delFlag/replyContent/handle* 等实体字段
+        // 在反序列化阶段即被忽略，不再依赖控制器逐项覆盖。
+        Message message = new Message();
+        message.setNickname(body.getNickname());
+        message.setEmail(body.getEmail());
+        message.setWebsite(body.getWebsite());
+        message.setContent(body.getContent());
+        message.setCode(body.getCode());
+        message.setUuid(body.getUuid());
         // 关闭时短路在最前，避免消耗一次性的验证码。
         // 留言板与联系我们页咨询表单共用本提交接口：任一开启即允许提交，
         // 两者都关闭才拒绝（列表/计数仍只受留言板开关控制）

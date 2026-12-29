@@ -8,7 +8,7 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| 后端 `mvn test` | **1647 tests，0 failures / 0 errors / 0 skipped** |
+| 后端 `mvn test` | **1648 tests，0 failures / 0 errors / 0 skipped** |
 | 前端 `npm run test` | **234 文件 / 2079 tests 全过** |
 | 前端 `npm run audit` | 产线依赖 **0 漏洞**；完整审计剩 4 个中危（均为开发/测试链） |
 | 前端 `npm run typecheck` | 通过 |
@@ -449,3 +449,16 @@
 **边界说明**：本批只收口了匿名评论这一条公开写接口；`ArticleController` 的 `@RequestBody Map<String,Object>` 等其余内容层写接口仍是「实体/Map 即契约」，完整 DTO 化与 ArchUnit 规则留待后续（范围最大，需要按模块分批迁移，避免一次改动引入大面积回归）。
 
 **验证**：`mvn -B clean verify` 通过（**1647 tests**，0 失败，Checkstyle 7 模块 0 violations）；前端无改动，沿用 234 文件 / 2079 tests 全绿。
+
+## 三十一、设计审查第二档 I：公开写接口全面 DTO 化（2026-12-29 续二十六）
+
+**问题**：匿名留言 `POST /api/message`、本人评论编辑 `PUT /api/comment/{id}`、友链申请 `POST /api/friendlink/apply` 仍直接绑定 `Message`/`Comment`/`FriendLink` 实体；客户端可提交 `userId`/`status`/`delFlag`/`replyContent`/`handle*`/`updateBy` 等字段，安全完全依赖控制器逐项覆盖，实体新增字段时极易遗漏（上一批评论提交已改 DTO，本批补齐其余三个）。
+
+**改动**：
+- 新增 `MessageCreateBody`（nickname/email/website/content/code/uuid）、`CommentUpdateBody`（content）、`FriendLinkApplyBody`（name/url/email/description/logo/code/uuid）；
+- `FrontMessageController.add`、`FrontController.updateMyComment`、`FrontFriendLinkController.apply` 改为接收 DTO 再显式映射为实体，原有校验、开关、验证码、冷却、审核与通知逻辑不变；
+- 新增 `PublicWriteEndpointDtoContractTest`：反射扫描所有公开站点控制器的 `@Anonymous` 方法，断言任何 `@RequestBody` 参数类型都不是 `com.zhi.system.domain.*` 或 `com.zhi.common.core.domain.entity.*`，防止回退。
+
+**验证**：`FrontMessageControllerTest`（32）、`FrontControllerTest`（29）、`FrontFriendLinkControllerTest`（6）全部通过；`mvn -B clean verify` 通过（**1648 tests**，0 失败，Checkstyle 7 模块 0 violations）；前端无改动（沿用 234 文件 / 2079 tests 全绿）。
+
+**说明**：管理端内容层写接口（如 `ArticleController` 的 `@RequestBody Map<String,Object>` 与直接实体参数）仍未完整 DTO 化，范围大、需按模块分批迁移；公开匿名写接口已全部收口。

@@ -692,7 +692,7 @@ public class FrontController extends BaseController
      */
     @RateLimiter(key = "zhi:comment:update:", time = 60, count = 10, limitType = LimitType.IP)
     @PutMapping("/comment/{id}")
-    public AjaxResult updateMyComment(@PathVariable("id") Long id, @RequestBody Comment payload)
+    public AjaxResult updateMyComment(@PathVariable("id") Long id, @RequestBody com.zhi.web.controller.site.dto.CommentUpdateBody payload)
     {
         Long userId = SecurityUtils.getUserId();
         if (userId == null)
