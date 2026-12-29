@@ -2,7 +2,7 @@ import router from './router'
 import NProgress from 'nprogress'
 import 'nprogress/nprogress.css'
 import { getAuthHint, clearAuthHint } from '@/utils/auth'
-import { isPathMatch } from '@/utils/validate'
+import { isSitePublicPath } from '@/config/sitePaths'
 import { useUserStore } from '@/stores/user'
 import { usePermissionStore } from '@/stores/permission'
 import { useSettingsStore } from '@/stores/settings'
@@ -11,42 +11,8 @@ import type { RouteLocationNormalized, NavigationGuardNext } from 'vue-router'
 // 确保 NProgress 配置
 NProgress.configure({ showSpinner: false })
 
-// 站点前台一律使用短路径（不带 /blog 前缀），与路由表 router/site.ts 保持一致
-const whiteList = [
-  '/login',
-  '/force-password',
-  '/register',
-  '/forgot-password',
-  '/index',
-  '/',
-  '/news',
-  '/article/*',
-  '/business',
-  '/business/*',
-  '/solutions',
-  '/solutions/*',
-  '/contact',
-  '/about',
-  '/honors',
-  '/history',
-  '/category',
-  '/category/*',
-  '/tag',
-  '/tag/*',
-  // 多段路径必须单独列出：* 编译为 [^/]*，只匹配一层
-  '/page/*',
-  '/friend-links/apply',
-  '/guestbook',
-  '/search',
-  '/agreement',
-  '/privacy',
-  // 404 页必须免登录可达：错误链接/已下线页面要看到「页面不存在」而不是被弹到登录页
-  '/404'
-]
-
-const isWhiteList = (path: string): boolean => {
-  return whiteList.some(pattern => isPathMatch(pattern, path))
-}
+// 站点前台一律使用短路径（不带 /blog 前缀），白名单唯一来源为 config/sitePaths，
+// 与 router/site.ts、utils/request.ts 的站点路径判定共用，避免手写清单分叉。
 
 // 防止重复导航的标志
 let isNavigating = false
@@ -67,7 +33,7 @@ router.beforeEach(
         /* has token*/
         // 站点前台路径（白名单）需要获取/校验用户信息，同时预加载后台路由，
         // 避免登录态下点击「管理后台」出现404；/login 由下方分支单独处理
-        if (isWhiteList(to.path) && to.path !== '/login') {
+        if (isSitePublicPath(to.path) && to.path !== '/login') {
           const userStore = useUserStore()
           const permissionStore = usePermissionStore()
 
@@ -270,7 +236,7 @@ router.beforeEach(
           NProgress.done()
           return
         }
-        if (isWhiteList(to.path)) {
+        if (isSitePublicPath(to.path)) {
           // 在免登录白名单，直接进入
           next()
         } else {

@@ -21,6 +21,7 @@ import com.zhi.common.enums.BusinessType;
 import com.zhi.common.utils.poi.ExcelUtil;
 import com.zhi.system.domain.SysPost;
 import com.zhi.system.service.ISysPostService;
+import com.zhi.web.controller.system.dto.SysPostUpsertBody;
 
 /**
  * 岗位信息操作处理
@@ -72,8 +73,9 @@ public class SysPostController extends BaseController
     @PreAuthorize("@ss.hasPermi('system:post:add')")
     @Log(title = "岗位管理", businessType = BusinessType.INSERT)
     @PostMapping
-    public AjaxResult add(@Validated @RequestBody SysPost post)
+    public AjaxResult add(@Validated @RequestBody SysPostUpsertBody body)
     {
+        SysPost post = toPost(body);
         if (!postService.checkPostNameUnique(post))
         {
             return error("新增岗位'" + post.getPostName() + "'失败，岗位名称已存在");
@@ -92,8 +94,9 @@ public class SysPostController extends BaseController
     @PreAuthorize("@ss.hasPermi('system:post:edit')")
     @Log(title = "岗位管理", businessType = BusinessType.UPDATE)
     @PutMapping
-    public AjaxResult edit(@Validated @RequestBody SysPost post)
+    public AjaxResult edit(@Validated @RequestBody SysPostUpsertBody body)
     {
+        SysPost post = toPost(body);
         if (!postService.checkPostNameUnique(post))
         {
             return error("修改岗位'" + post.getPostName() + "'失败，岗位名称已存在");
@@ -126,5 +129,18 @@ public class SysPostController extends BaseController
     {
         List<SysPost> posts = postService.selectPostAll();
         return success(posts);
+    }
+
+    /** 白名单 DTO → SysPost */
+    private SysPost toPost(SysPostUpsertBody body)
+    {
+        SysPost post = new SysPost();
+        post.setPostId(body.getPostId());
+        post.setPostCode(body.getPostCode());
+        post.setPostName(body.getPostName());
+        post.setPostSort(body.getPostSort());
+        post.setStatus(body.getStatus());
+        post.setRemark(body.getRemark());
+        return post;
     }
 }

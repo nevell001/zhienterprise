@@ -8,8 +8,8 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| 后端 `mvn test` | **1650 tests，0 failures / 0 errors / 0 skipped** |
-| 前端 `npm run test` | **234 文件 / 2079 tests 全过** |
+| 后端 `mvn test` | **1651 tests，0 failures / 0 errors / 0 skipped** |
+| 前端 `npm run test` | **235 文件 / 2139 tests 全过** |
 | 前端 `npm run audit` | 产线依赖 **0 漏洞**；完整审计剩 4 个中危（均为开发/测试链） |
 | 前端 `npm run typecheck` | 通过 |
 | 前端 `npm run lint:check` | 通过 |
@@ -528,3 +528,34 @@
 **验证**：`SysUserControllerTokenInvalidationTest`（10）、`SysUserServiceImplTest` 等通过；`mvn -B clean verify` 通过（**1650 tests**，0 失败，Checkstyle 0 违规）。
 
 **未完成**：角色/菜单/部门/岗位/字典/通知公告等系统管理写接口仍绑定实体；真实 HTTP 状态码与第三档改造待处理。
+
+## 三十八、剩余第二档与前端单源化批量收口（2026-12-29 续三十三）
+
+### 1. 剩余后台写接口全部 DTO 化
+
+由子代理完成并在合并后全量验证，覆盖：`SysNotice`、`SysDictType`、`SysDictData`、`SysDept`、`SysPost`、`SysMenu`、`SysConfig`、`SysRole`（含 dataScope/changeStatus/cancelAuthUser）、`SysProfile.updateProfile`、`SysUser.resetPwd/changeStatus`、`CommentController`、`FriendLinkController`、`SiteNavItemController`、`SysJobController`（quartz）、`GenController.editSave`（generator，含嵌套列 DTO）。全仓 grep 已确认没有 `@RequestBody` 直接绑定持久化实体的写接口；DTO 保留必要可编辑字段与 Bean Validation 注解，不接收 `delFlag/createBy/updateBy/createTime/loginIp/loginDate/pwdUpdateDate/userType` 等服务端字段（菜单保留 visible/perms，角色保留 dataScope/menuIds/deptIds，GenTable 保留 params 以兼容 options 序列化）。
+
+### 2. 真实 HTTP 状态码：先落地可兼容子集
+
+- `MaxUploadSizeExceededException` 返回 **HTTP 413**（此前是 HTTP 200 + body.code）；
+- `AccessDeniedException` 返回 **HTTP 403**（body.code 仍为 403）；
+- 前端 `utils/request.ts` 的 Axios error 分支优先读取 `error.response.data.msg`，413/403 不再显示「系统接口 413 异常」，而是显示后端可读文案；新增两个对应测试。
+- **仍未完成**：登录失败/业务错误/参数错误等其余响应仍是 HTTP 200 + body.code；`AuthenticationEntryPoint` 对未知路径仍返回 401；403/413 之外的业务错误未统一到错误码注册表，需专门设计兼容层后再改，避免一次性破坏 210 处既有 `status().isOk()` 测试与前端拦截器。
+
+### 3. 前端站点公开路径单源化
+
+新增 `zhi-ui/src/config/sitePaths.ts`（`SITE_EXACT_PATHS` 21 项 + `SITE_PREFIX_PATTERNS` 6 项 + `isSitePublicPath()`）；`permission.ts` 与 `utils/request.ts` 删除手写数组改为共用。顺带收敛了原 `request.ts` 比白名单更宽的前缀匹配（`/friend-links/` 宽前缀 → 精确 `/friend-links/apply`，多段匹配 → 单段 `*`），并补上 `/force-password`、`/404`；`nginx.conf` 保持独立（无法 import TS），由既有 nginx 契约测试守卫。新增 `sitePaths.test.ts` 58 条，相关 4 个测试文件 184 条通过。
+
+### 验证
+
+- 后端 `mvn -B clean verify`：**1651 tests，0 失败 / 0 错误**，Checkstyle 7 模块 0 violations；
+- 前端：**235 文件 / 2139 tests** 全部通过（含新增 sitePaths 58 条与 request 错误分支 2 条），format / lint / typecheck / build 均通过。
+
+### 仍未完成（本轮未动）
+
+- 真实 HTTP 状态码其余部分（业务错误/认证入口/错误码注册表）；
+- 第三档：巨型组件样式外迁与 setting 页签子组件化、版本化迁移（`zhi_schema_version` + 补丁记录）、CI 脚本下沉到 `scripts/ci/*`、可观测性最小告警集、compose `project name` 隔离与卷迁移。
+
+### 4. 前端测试未处理异常修复
+
+`SiteLayout.vue` 的组织 JSON-LD watcher 在测试环境 teardown 后仍可能被异步触发并访问 `window.location.origin`（Vitest 报 `window is not defined`，导致 `test:coverage` 退出码 1）。已加 `typeof window === 'undefined'` 守卫（与既有 `applyCustomJs` 同口径）。重跑后前端 **235 文件 / 2139 tests 全部通过、0 未处理错误**。

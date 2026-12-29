@@ -6,7 +6,8 @@ import { resolve } from 'node:path'
 
 // Captured response interceptor (set when request.ts registers it on the mocked instance)
 const capturedInterceptors = vi.hoisted(() => ({
-  response: undefined as ((res: any) => any) | undefined
+  response: undefined as ((res: any) => any) | undefined,
+  error: undefined as ((err: any) => any) | undefined
 }))
 
 // Mock dependencies
@@ -16,8 +17,9 @@ vi.mock('axios', () => ({
       interceptors: {
         request: { use: vi.fn() },
         response: {
-          use: vi.fn((onFulfilled: (res: any) => any) => {
+          use: vi.fn((onFulfilled: (res: any) => any, onRejected?: (err: any) => any) => {
             capturedInterceptors.response = onFulfilled
+            capturedInterceptors.error = onRejected
           })
         }
       },
@@ -532,6 +534,33 @@ describe('Request 工具函数测试', () => {
       }
 
       expect(message).toBe('系统接口500异常')
+    })
+  })
+
+  describe('HTTP 状态码错误展示服务端消息', () => {
+    it('413 上传超限优先展示 response.data.msg', async () => {
+      const handler = capturedInterceptors.error
+      expect(handler).toBeDefined()
+      const error = {
+        message: 'Request failed with status code 413',
+        response: { data: { code: 500, msg: '上传文件超过大小限制，请压缩后重试' }, status: 413 }
+      }
+      await expect(handler!(error)).rejects.toBe(error)
+      expect(ElMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ message: '上传文件超过大小限制，请压缩后重试' })
+      )
+    })
+
+    it('403 权限不足优先展示服务端消息', async () => {
+      const handler = capturedInterceptors.error
+      const error = {
+        message: 'Request failed with status code 403',
+        response: { data: { code: 403, msg: '没有权限，请联系管理员授权' }, status: 403 }
+      }
+      await expect(handler!(error)).rejects.toBe(error)
+      expect(ElMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ message: '没有权限，请联系管理员授权' })
+      )
     })
   })
 

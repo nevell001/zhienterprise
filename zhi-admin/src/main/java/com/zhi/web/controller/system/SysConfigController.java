@@ -21,6 +21,7 @@ import com.zhi.common.enums.BusinessType;
 import com.zhi.common.utils.poi.ExcelUtil;
 import com.zhi.system.domain.SysConfig;
 import com.zhi.system.service.ISysConfigService;
+import com.zhi.web.controller.system.dto.SysConfigUpsertBody;
 
 /**
  * 参数配置 信息操作处理
@@ -82,8 +83,9 @@ public class SysConfigController extends BaseController
     @PreAuthorize("@ss.hasPermi('system:config:add')")
     @Log(title = "参数管理", businessType = BusinessType.INSERT)
     @PostMapping
-    public AjaxResult add(@Validated @RequestBody SysConfig config)
+    public AjaxResult add(@Validated @RequestBody SysConfigUpsertBody body)
     {
+        SysConfig config = toConfig(body);
         if (!configService.checkConfigKeyUnique(config))
         {
             return error("新增参数'" + config.getConfigName() + "'失败，参数键名已存在");
@@ -98,8 +100,9 @@ public class SysConfigController extends BaseController
     @PreAuthorize("@ss.hasPermi('system:config:edit')")
     @Log(title = "参数管理", businessType = BusinessType.UPDATE)
     @PutMapping
-    public AjaxResult edit(@Validated @RequestBody SysConfig config)
+    public AjaxResult edit(@Validated @RequestBody SysConfigUpsertBody body)
     {
+        SysConfig config = toConfig(body);
         if (!configService.checkConfigKeyUnique(config))
         {
             return error("修改参数'" + config.getConfigName() + "'失败，参数键名已存在");
@@ -130,5 +133,18 @@ public class SysConfigController extends BaseController
     {
         configService.resetConfigCache();
         return success();
+    }
+
+    /** 白名单 DTO → SysConfig */
+    private SysConfig toConfig(SysConfigUpsertBody body)
+    {
+        SysConfig config = new SysConfig();
+        config.setConfigId(body.getConfigId());
+        config.setConfigName(body.getConfigName());
+        config.setConfigKey(body.getConfigKey());
+        config.setConfigValue(body.getConfigValue());
+        config.setConfigType(body.getConfigType());
+        config.setRemark(body.getRemark());
+        return config;
     }
 }

@@ -21,6 +21,7 @@ import com.zhi.common.core.page.TableDataInfo;
 import com.zhi.common.enums.BusinessType;
 import com.zhi.common.utils.poi.ExcelUtil;
 import com.zhi.system.service.ISysDictTypeService;
+import com.zhi.web.controller.system.dto.SysDictTypeUpsertBody;
 
 /**
  * 数据字典信息
@@ -69,8 +70,9 @@ public class SysDictTypeController extends BaseController
     @PreAuthorize("@ss.hasPermi('system:dict:add')")
     @Log(title = "字典类型", businessType = BusinessType.INSERT)
     @PostMapping
-    public AjaxResult add(@Validated @RequestBody SysDictType dict)
+    public AjaxResult add(@Validated @RequestBody SysDictTypeUpsertBody body)
     {
+        SysDictType dict = toDictType(body);
         if (!dictTypeService.checkDictTypeUnique(dict))
         {
             return error("新增字典'" + dict.getDictName() + "'失败，字典类型已存在");
@@ -85,8 +87,9 @@ public class SysDictTypeController extends BaseController
     @PreAuthorize("@ss.hasPermi('system:dict:edit')")
     @Log(title = "字典类型", businessType = BusinessType.UPDATE)
     @PutMapping
-    public AjaxResult edit(@Validated @RequestBody SysDictType dict)
+    public AjaxResult edit(@Validated @RequestBody SysDictTypeUpsertBody body)
     {
+        SysDictType dict = toDictType(body);
         if (!dictTypeService.checkDictTypeUnique(dict))
         {
             return error("修改字典'" + dict.getDictName() + "'失败，字典类型已存在");
@@ -128,5 +131,17 @@ public class SysDictTypeController extends BaseController
     {
         List<SysDictType> dictTypes = dictTypeService.selectDictTypeAll();
         return success(dictTypes);
+    }
+
+    /** 白名单 DTO → SysDictType */
+    private SysDictType toDictType(SysDictTypeUpsertBody body)
+    {
+        SysDictType dict = new SysDictType();
+        dict.setDictId(body.getDictId());
+        dict.setDictName(body.getDictName());
+        dict.setDictType(body.getDictType());
+        dict.setStatus(body.getStatus());
+        dict.setRemark(body.getRemark());
+        return dict;
     }
 }

@@ -17,6 +17,7 @@ import com.zhi.common.core.controller.BaseController;
 import com.zhi.common.core.domain.AjaxResult;
 import com.zhi.common.enums.BusinessType;
 import com.zhi.system.domain.SiteNavItem;
+import com.zhi.system.controller.dto.SiteNavItemUpsertBody;
 import com.zhi.system.service.ISiteNavItemService;
 
 /**
@@ -57,8 +58,9 @@ public class SiteNavItemController extends BaseController
     @PreAuthorize("@ss.hasPermi('site:nav:add')")
     @Log(title = "站点导航项", businessType = BusinessType.INSERT)
     @PostMapping
-    public AjaxResult add(@RequestBody SiteNavItem item)
+    public AjaxResult add(@RequestBody SiteNavItemUpsertBody body)
     {
+        SiteNavItem item = toSiteNavItem(body);
         item.setCreateBy(getUsername());
         return toAjax(navItemService.insertSiteNavItem(item));
     }
@@ -69,8 +71,9 @@ public class SiteNavItemController extends BaseController
     @PreAuthorize("@ss.hasPermi('site:nav:edit')")
     @Log(title = "站点导航项", businessType = BusinessType.UPDATE)
     @PutMapping
-    public AjaxResult edit(@RequestBody SiteNavItem item)
+    public AjaxResult edit(@RequestBody SiteNavItemUpsertBody body)
     {
+        SiteNavItem item = toSiteNavItem(body);
         item.setUpdateBy(getUsername());
         return toAjax(navItemService.updateSiteNavItem(item));
     }
@@ -97,6 +100,21 @@ public class SiteNavItemController extends BaseController
     {
         navItemService.importNav(body.getLocation(), body.getItems());
         return success();
+    }
+
+    /** 白名单 DTO → SiteNavItem */
+    private SiteNavItem toSiteNavItem(SiteNavItemUpsertBody body)
+    {
+        SiteNavItem item = new SiteNavItem();
+        item.setId(body.getId());
+        item.setLocation(body.getLocation());
+        item.setParentId(body.getParentId());
+        item.setLabel(body.getLabel());
+        item.setLinkType(body.getLinkType());
+        item.setLinkValue(body.getLinkValue());
+        item.setSort(body.getSort());
+        item.setVisible(body.getVisible());
+        return item;
     }
 
     /** 模板包导航导入请求体 */

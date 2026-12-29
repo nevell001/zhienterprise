@@ -19,6 +19,7 @@ import com.zhi.common.enums.BusinessType;
 import com.zhi.common.cache.annotation.SiteCacheEvict;
 import com.zhi.common.constant.CacheConstants;
 import com.zhi.system.domain.FriendLink;
+import com.zhi.system.controller.dto.FriendLinkUpsertBody;
 import com.zhi.system.service.IFriendLinkService;
 import com.zhi.common.utils.poi.ExcelUtil;
 import com.zhi.common.core.page.TableDataInfo;
@@ -101,8 +102,9 @@ public class FriendLinkController extends BaseController
     @Log(title = "友情链接", businessType = BusinessType.INSERT)
     @SiteCacheEvict(value = CacheConstants.FRIEND_LINK_LIST)
     @PostMapping
-    public AjaxResult add(@RequestBody FriendLink friendLink)
+    public AjaxResult add(@RequestBody FriendLinkUpsertBody body)
     {
+        FriendLink friendLink = toFriendLink(body);
         return toAjax(friendLinkService.insertFriendLink(friendLink));
     }
 
@@ -113,8 +115,9 @@ public class FriendLinkController extends BaseController
     @Log(title = "友情链接", businessType = BusinessType.UPDATE)
     @SiteCacheEvict(value = CacheConstants.FRIEND_LINK_LIST)
     @PutMapping
-    public AjaxResult edit(@RequestBody FriendLink friendLink)
+    public AjaxResult edit(@RequestBody FriendLinkUpsertBody body)
     {
+        FriendLink friendLink = toFriendLink(body);
         return toAjax(friendLinkService.updateFriendLink(friendLink));
     }
 
@@ -128,5 +131,19 @@ public class FriendLinkController extends BaseController
     public AjaxResult remove(@PathVariable("ids") Long[] ids)
     {
         return toAjax(friendLinkService.deleteFriendLinkByIds(ids));
+    }
+
+    /** 白名单 DTO → FriendLink */
+    private FriendLink toFriendLink(FriendLinkUpsertBody body)
+    {
+        FriendLink friendLink = new FriendLink();
+        friendLink.setId(body.getId());
+        friendLink.setName(body.getName());
+        friendLink.setUrl(body.getUrl());
+        friendLink.setLogo(body.getLogo());
+        friendLink.setDescription(body.getDescription());
+        friendLink.setSort(body.getSort());
+        friendLink.setStatus(body.getStatus());
+        return friendLink;
     }
 }

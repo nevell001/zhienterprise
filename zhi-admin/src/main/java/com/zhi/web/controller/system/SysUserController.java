@@ -36,6 +36,7 @@ import com.zhi.system.service.ISysDeptService;
 import com.zhi.system.service.ISysPostService;
 import com.zhi.system.service.ISysRoleService;
 import com.zhi.system.service.ISysUserService;
+import com.zhi.web.controller.system.dto.SysUserActionBody;
 
 /**
  * 用户信息
@@ -225,8 +226,9 @@ public class SysUserController extends BaseController
     @PreAuthorize("@ss.hasPermi('system:user:resetPwd')")
     @Log(title = "用户管理", businessType = BusinessType.UPDATE)
     @PutMapping("/resetPwd")
-    public AjaxResult resetPwd(@RequestBody SysUser user)
+    public AjaxResult resetPwd(@RequestBody SysUserActionBody body)
     {
+        SysUser user = toUserAction(body);
         userService.checkUserAllowed(user);
         userService.checkUserDataScope(user.getUserId());
         String policyError = PasswordPolicy.check(user.getPassword());
@@ -250,8 +252,9 @@ public class SysUserController extends BaseController
     @PreAuthorize("@ss.hasPermi('system:user:edit')")
     @Log(title = "用户管理", businessType = BusinessType.UPDATE)
     @PutMapping("/changeStatus")
-    public AjaxResult changeStatus(@RequestBody SysUser user)
+    public AjaxResult changeStatus(@RequestBody SysUserActionBody body)
     {
+        SysUser user = toUserAction(body);
         userService.checkUserAllowed(user);
         userService.checkUserDataScope(user.getUserId());
         user.setUpdateBy(getUsername());
@@ -321,6 +324,16 @@ public class SysUserController extends BaseController
         user.setRemark(body.getRemark());
         user.setRoleIds(body.getRoleIds());
         user.setPostIds(body.getPostIds());
+        return user;
+    }
+
+    /** 白名单 DTO → SysUser（仅重置密码 / 状态修改用到的字段） */
+    private SysUser toUserAction(SysUserActionBody body)
+    {
+        SysUser user = new SysUser();
+        user.setUserId(body.getUserId());
+        user.setPassword(body.getPassword());
+        user.setStatus(body.getStatus());
         return user;
     }
 }

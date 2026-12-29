@@ -35,16 +35,16 @@ public class GlobalExceptionHandler
      * 权限校验异常
      */
     @ExceptionHandler(AccessDeniedException.class)
-    public AjaxResult handleAccessDeniedException(AccessDeniedException e, HttpServletRequest request)
+    public org.springframework.http.ResponseEntity<AjaxResult> handleAccessDeniedException(AccessDeniedException e,
+            HttpServletRequest request)
     {
         String requestURI = request.getRequestURI();
         log.error("请求地址'{}',权限校验失败'{}'", requestURI, e.getMessage());
-        return AjaxResult.error(HttpStatus.FORBIDDEN, "没有权限，请联系管理员授权");
+        // 权限不足返回真实 HTTP 403；body.code 保持 403 兼容旧前端（前端错误分支同时读取 response.data）
+        return org.springframework.http.ResponseEntity.status(org.springframework.http.HttpStatus.FORBIDDEN)
+            .body(AjaxResult.error(HttpStatus.FORBIDDEN, "没有权限，请联系管理员授权"));
     }
 
-    /**
-     * 请求方式不支持
-     */
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public AjaxResult handleHttpRequestMethodNotSupported(HttpRequestMethodNotSupportedException e,
             HttpServletRequest request)
@@ -104,11 +104,13 @@ public class GlobalExceptionHandler
      * 其中只有后两处会走到这里，所以文案不写死数字，让运维按实际配置解释。</p>
      */
     @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
-    public AjaxResult handleMaxUploadSizeExceededException(
+    public org.springframework.http.ResponseEntity<AjaxResult> handleMaxUploadSizeExceededException(
             org.springframework.web.multipart.MaxUploadSizeExceededException e, HttpServletRequest request)
     {
         log.warn("请求地址'{}'上传文件超过大小限制: {}", request.getRequestURI(), e.getMessage());
-        return AjaxResult.error("上传文件超过大小限制，请压缩后重试或联系管理员调整上传上限");
+        // 上传超限返回真实 HTTP 413（而非 200 + body.code），网关/CDN 与监控才能正确识别
+        return org.springframework.http.ResponseEntity.status(org.springframework.http.HttpStatus.PAYLOAD_TOO_LARGE)
+            .body(AjaxResult.error("上传文件超过大小限制，请压缩后重试或联系管理员调整上传上限"));
     }
 
     /**

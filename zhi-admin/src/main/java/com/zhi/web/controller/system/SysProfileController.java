@@ -34,6 +34,7 @@ import com.zhi.system.domain.Upload;
 import com.zhi.system.service.IUploadService;
 import com.zhi.common.cache.UnifiedCacheManager;
 import com.zhi.common.constant.CacheConstants;
+import com.zhi.web.controller.system.dto.SysProfileUpdateBody;
 
 /**
  * 个人信息 业务处理
@@ -81,19 +82,19 @@ public class SysProfileController extends BaseController
      */
     @Log(title = "个人信息", businessType = BusinessType.UPDATE)
     @PutMapping
-    public AjaxResult updateProfile(@RequestBody SysUser user)
+    public AjaxResult updateProfile(@RequestBody SysProfileUpdateBody body)
     {
         LoginUser loginUser = getLoginUser();
         SysUser currentUser = loginUser.getUser();
-        currentUser.setNickName(user.getNickName());
-        currentUser.setEmail(user.getEmail());
-        currentUser.setPhonenumber(user.getPhonenumber());
-        currentUser.setSex(user.getSex());
-        if (StringUtils.isNotEmpty(user.getPhonenumber()) && !userService.checkPhoneUnique(currentUser))
+        currentUser.setNickName(body.getNickName());
+        currentUser.setEmail(body.getEmail());
+        currentUser.setPhonenumber(body.getPhonenumber());
+        currentUser.setSex(body.getSex());
+        if (StringUtils.isNotEmpty(body.getPhonenumber()) && !userService.checkPhoneUnique(currentUser))
         {
             return error("修改用户'" + loginUser.getUsername() + "'失败，手机号码已存在");
         }
-        if (StringUtils.isNotEmpty(user.getEmail()) && !userService.checkEmailUnique(currentUser))
+        if (StringUtils.isNotEmpty(body.getEmail()) && !userService.checkEmailUnique(currentUser))
         {
             return error("修改用户'" + loginUser.getUsername() + "'失败，邮箱账号已存在");
         }

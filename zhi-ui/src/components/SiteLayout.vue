@@ -520,6 +520,8 @@ watch(
   () => siteSettingsStore.siteSettings,
   settings => {
     if (!settings?.blog_name) return
+    // 测试环境 teardown 后 watcher 仍可能被异步触发，此时 window 已不存在；与 applyCustomJs 同口径守卫
+    if (typeof window === 'undefined') return
     const origin = window.location.origin
     const contactPoint: Record<string, unknown> = {
       '@type': 'ContactPoint',

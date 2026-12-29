@@ -20,6 +20,7 @@ import com.zhi.common.core.domain.entity.SysMenu;
 import com.zhi.common.enums.BusinessType;
 import com.zhi.common.utils.StringUtils;
 import com.zhi.system.service.ISysMenuService;
+import com.zhi.web.controller.system.dto.SysMenuUpsertBody;
 
 /**
  * 菜单信息
@@ -85,8 +86,9 @@ public class SysMenuController extends BaseController
     @PreAuthorize("@ss.hasPermi('system:menu:add')")
     @Log(title = "菜单管理", businessType = BusinessType.INSERT)
     @PostMapping
-    public AjaxResult add(@Validated @RequestBody SysMenu menu)
+    public AjaxResult add(@Validated @RequestBody SysMenuUpsertBody body)
     {
+        SysMenu menu = toMenu(body);
         if (!menuService.checkMenuNameUnique(menu))
         {
             return error("新增菜单'" + menu.getMenuName() + "'失败，菜单名称已存在");
@@ -105,8 +107,9 @@ public class SysMenuController extends BaseController
     @PreAuthorize("@ss.hasPermi('system:menu:edit')")
     @Log(title = "菜单管理", businessType = BusinessType.UPDATE)
     @PutMapping
-    public AjaxResult edit(@Validated @RequestBody SysMenu menu)
+    public AjaxResult edit(@Validated @RequestBody SysMenuUpsertBody body)
     {
+        SysMenu menu = toMenu(body);
         if (!menuService.checkMenuNameUnique(menu))
         {
             return error("修改菜单'" + menu.getMenuName() + "'失败，菜单名称已存在");
@@ -140,5 +143,28 @@ public class SysMenuController extends BaseController
             return warn("菜单已分配,不允许删除");
         }
         return toAjax(menuService.deleteMenuById(menuId));
+    }
+
+    /** 白名单 DTO → SysMenu */
+    private SysMenu toMenu(SysMenuUpsertBody body)
+    {
+        SysMenu menu = new SysMenu();
+        menu.setMenuId(body.getMenuId());
+        menu.setParentId(body.getParentId());
+        menu.setMenuName(body.getMenuName());
+        menu.setOrderNum(body.getOrderNum());
+        menu.setPath(body.getPath());
+        menu.setComponent(body.getComponent());
+        menu.setQuery(body.getQuery());
+        menu.setRouteName(body.getRouteName());
+        menu.setIsFrame(body.getIsFrame());
+        menu.setIsCache(body.getIsCache());
+        menu.setMenuType(body.getMenuType());
+        menu.setVisible(body.getVisible());
+        menu.setStatus(body.getStatus());
+        menu.setPerms(body.getPerms());
+        menu.setIcon(body.getIcon());
+        menu.setRemark(body.getRemark());
+        return menu;
     }
 }

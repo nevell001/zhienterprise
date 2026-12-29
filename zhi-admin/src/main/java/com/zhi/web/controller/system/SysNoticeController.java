@@ -19,6 +19,7 @@ import com.zhi.common.core.page.TableDataInfo;
 import com.zhi.common.enums.BusinessType;
 import com.zhi.system.domain.SysNotice;
 import com.zhi.system.service.ISysNoticeService;
+import com.zhi.web.controller.system.dto.SysNoticeUpsertBody;
 
 /**
  * 公告 信息操作处理
@@ -60,8 +61,9 @@ public class SysNoticeController extends BaseController
     @PreAuthorize("@ss.hasPermi('system:notice:add')")
     @Log(title = "通知公告", businessType = BusinessType.INSERT)
     @PostMapping
-    public AjaxResult add(@Validated @RequestBody SysNotice notice)
+    public AjaxResult add(@Validated @RequestBody SysNoticeUpsertBody body)
     {
+        SysNotice notice = toNotice(body);
         notice.setCreateBy(getUsername());
         return toAjax(noticeService.insertNotice(notice));
     }
@@ -72,8 +74,9 @@ public class SysNoticeController extends BaseController
     @PreAuthorize("@ss.hasPermi('system:notice:edit')")
     @Log(title = "通知公告", businessType = BusinessType.UPDATE)
     @PutMapping
-    public AjaxResult edit(@Validated @RequestBody SysNotice notice)
+    public AjaxResult edit(@Validated @RequestBody SysNoticeUpsertBody body)
     {
+        SysNotice notice = toNotice(body);
         notice.setUpdateBy(getUsername());
         return toAjax(noticeService.updateNotice(notice));
     }
@@ -87,5 +90,18 @@ public class SysNoticeController extends BaseController
     public AjaxResult remove(@PathVariable("noticeIds") Long[] noticeIds)
     {
         return toAjax(noticeService.deleteNoticeByIds(noticeIds));
+    }
+
+    /** 白名单 DTO → SysNotice */
+    private SysNotice toNotice(SysNoticeUpsertBody body)
+    {
+        SysNotice notice = new SysNotice();
+        notice.setNoticeId(body.getNoticeId());
+        notice.setNoticeTitle(body.getNoticeTitle());
+        notice.setNoticeType(body.getNoticeType());
+        notice.setNoticeContent(body.getNoticeContent());
+        notice.setStatus(body.getStatus());
+        notice.setRemark(body.getRemark());
+        return notice;
     }
 }

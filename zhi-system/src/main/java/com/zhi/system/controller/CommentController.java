@@ -17,6 +17,7 @@ import com.zhi.common.core.controller.BaseController;
 import com.zhi.common.core.domain.AjaxResult;
 import com.zhi.common.enums.BusinessType;
 import com.zhi.system.domain.Comment;
+import com.zhi.system.controller.dto.CommentUpsertBody;
 import com.zhi.system.service.ICommentService;
 import com.zhi.common.utils.poi.ExcelUtil;
 import com.zhi.common.core.page.TableDataInfo;
@@ -74,8 +75,9 @@ public class CommentController extends BaseController
     @PreAuthorize("@ss.hasPermi('zhi:comment:add')")
     @Log(title = "评论", businessType = BusinessType.INSERT)
     @PostMapping
-    public AjaxResult add(@RequestBody Comment comment)
+    public AjaxResult add(@RequestBody CommentUpsertBody body)
     {
+        Comment comment = toComment(body);
         return toAjax(commentService.insertComment(comment));
     }
 
@@ -85,8 +87,9 @@ public class CommentController extends BaseController
     @PreAuthorize("@ss.hasPermi('zhi:comment:edit')")
     @Log(title = "评论", businessType = BusinessType.UPDATE)
     @PutMapping
-    public AjaxResult edit(@RequestBody Comment comment)
+    public AjaxResult edit(@RequestBody CommentUpsertBody body)
     {
+        Comment comment = toComment(body);
         return toAjax(commentService.updateComment(comment));
     }
 
@@ -121,5 +124,20 @@ public class CommentController extends BaseController
     public AjaxResult reject(@PathVariable("ids") Long[] ids)
     {
         return toAjax(commentService.rejectCommentByIds(ids));
+    }
+
+    /** 白名单 DTO → Comment */
+    private Comment toComment(CommentUpsertBody body)
+    {
+        Comment comment = new Comment();
+        comment.setId(body.getId());
+        comment.setArticleId(body.getArticleId());
+        comment.setUserId(body.getUserId());
+        comment.setNickname(body.getNickname());
+        comment.setEmail(body.getEmail());
+        comment.setContent(body.getContent());
+        comment.setParentId(body.getParentId());
+        comment.setStatus(body.getStatus());
+        return comment;
     }
 }

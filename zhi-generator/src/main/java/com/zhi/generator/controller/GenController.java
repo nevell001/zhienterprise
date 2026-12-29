@@ -32,6 +32,8 @@ import com.zhi.common.enums.BusinessType;
 import com.zhi.common.utils.SecurityUtils;
 import com.zhi.common.utils.sql.SqlUtil;
 import com.zhi.generator.config.GenConfig;
+import com.zhi.generator.controller.dto.GenTableColumnUpsertBody;
+import com.zhi.generator.controller.dto.GenTableUpsertBody;
 import com.zhi.generator.domain.GenTable;
 import com.zhi.generator.domain.GenTableColumn;
 import com.zhi.generator.service.IGenTableColumnService;
@@ -166,8 +168,9 @@ public class GenController extends BaseController
     @PreAuthorize("@ss.hasPermi('tool:gen:edit')")
     @Log(title = "代码生成", businessType = BusinessType.UPDATE)
     @PutMapping
-    public AjaxResult editSave(@Validated @RequestBody GenTable genTable)
+    public AjaxResult editSave(@Validated @RequestBody GenTableUpsertBody body)
     {
+        GenTable genTable = toGenTable(body);
         genTableService.validateEdit(genTable);
         genTableService.updateGenTable(genTable);
         return success();
@@ -247,6 +250,62 @@ public class GenController extends BaseController
         String[] tableNames = Convert.toStrArray(tables);
         byte[] data = genTableService.downloadCode(tableNames);
         genCode(response, data);
+    }
+
+    /** 白名单 DTO → GenTable */
+    private GenTable toGenTable(GenTableUpsertBody body)
+    {
+        GenTable genTable = new GenTable();
+        genTable.setTableId(body.getTableId());
+        genTable.setTableName(body.getTableName());
+        genTable.setTableComment(body.getTableComment());
+        genTable.setSubTableName(body.getSubTableName());
+        genTable.setSubTableFkName(body.getSubTableFkName());
+        genTable.setClassName(body.getClassName());
+        genTable.setTplCategory(body.getTplCategory());
+        genTable.setTplWebType(body.getTplWebType());
+        genTable.setPackageName(body.getPackageName());
+        genTable.setModuleName(body.getModuleName());
+        genTable.setBusinessName(body.getBusinessName());
+        genTable.setFunctionName(body.getFunctionName());
+        genTable.setFunctionAuthor(body.getFunctionAuthor());
+        genTable.setGenType(body.getGenType());
+        genTable.setGenPath(body.getGenPath());
+        genTable.setParams(body.getParams());
+        genTable.setTreeCode(body.getTreeCode());
+        genTable.setTreeParentCode(body.getTreeParentCode());
+        genTable.setTreeName(body.getTreeName());
+        genTable.setParentMenuId(body.getParentMenuId());
+        genTable.setParentMenuName(body.getParentMenuName());
+        genTable.setRemark(body.getRemark());
+        if (body.getColumns() != null)
+        {
+            List<GenTableColumn> columns = new ArrayList<>();
+            for (GenTableColumnUpsertBody columnBody : body.getColumns())
+            {
+                GenTableColumn column = new GenTableColumn();
+                column.setColumnId(columnBody.getColumnId());
+                column.setColumnName(columnBody.getColumnName());
+                column.setColumnComment(columnBody.getColumnComment());
+                column.setColumnType(columnBody.getColumnType());
+                column.setJavaType(columnBody.getJavaType());
+                column.setJavaField(columnBody.getJavaField());
+                column.setIsPk(columnBody.getIsPk());
+                column.setIsIncrement(columnBody.getIsIncrement());
+                column.setIsRequired(columnBody.getIsRequired());
+                column.setIsInsert(columnBody.getIsInsert());
+                column.setIsEdit(columnBody.getIsEdit());
+                column.setIsList(columnBody.getIsList());
+                column.setIsQuery(columnBody.getIsQuery());
+                column.setQueryType(columnBody.getQueryType());
+                column.setHtmlType(columnBody.getHtmlType());
+                column.setDictType(columnBody.getDictType());
+                column.setSort(columnBody.getSort());
+                columns.add(column);
+            }
+            genTable.setColumns(columns);
+        }
+        return genTable;
     }
 
     /**

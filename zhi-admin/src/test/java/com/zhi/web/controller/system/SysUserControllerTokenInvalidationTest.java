@@ -8,6 +8,7 @@ import com.zhi.system.service.ISysDeptService;
 import com.zhi.system.service.ISysPostService;
 import com.zhi.system.service.ISysRoleService;
 import com.zhi.system.service.ISysUserService;
+import com.zhi.web.controller.system.dto.SysUserActionBody;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -68,7 +69,7 @@ class SysUserControllerTokenInvalidationTest
         SysUser user = user(2L, "0");
         when(userService.resetPwd(any(SysUser.class))).thenReturn(1);
 
-        assertThat(controller.resetPwd(user).isSuccess()).isTrue();
+        assertThat(controller.resetPwd(actionOf(user)).isSuccess()).isTrue();
 
         verify(tokenService).deleteLoginUserByUserId(2L);
     }
@@ -79,7 +80,7 @@ class SysUserControllerTokenInvalidationTest
         SysUser user = user(2L, "0");
         when(userService.resetPwd(any(SysUser.class))).thenReturn(0);
 
-        assertThat(controller.resetPwd(user).isSuccess()).isFalse();
+        assertThat(controller.resetPwd(actionOf(user)).isSuccess()).isFalse();
 
         verify(tokenService, never()).deleteLoginUserByUserId(any());
     }
@@ -90,7 +91,7 @@ class SysUserControllerTokenInvalidationTest
         SysUser user = user(2L, "0");
         user.setPassword("abc123");
 
-        AjaxResult result = controller.resetPwd(user);
+        AjaxResult result = controller.resetPwd(actionOf(user));
 
         assertThat(result.isSuccess()).isFalse();
         verify(userService, never()).resetPwd(any(SysUser.class));
@@ -117,7 +118,7 @@ class SysUserControllerTokenInvalidationTest
         SysUser user = user(2L, "1");
         when(userService.updateUserStatus(any(SysUser.class))).thenReturn(1);
 
-        assertThat(controller.changeStatus(user).isSuccess()).isTrue();
+        assertThat(controller.changeStatus(actionOf(user)).isSuccess()).isTrue();
 
         verify(tokenService).deleteLoginUserByUserId(2L);
     }
@@ -128,7 +129,7 @@ class SysUserControllerTokenInvalidationTest
         SysUser user = user(2L, "0");
         when(userService.updateUserStatus(any(SysUser.class))).thenReturn(1);
 
-        assertThat(controller.changeStatus(user).isSuccess()).isTrue();
+        assertThat(controller.changeStatus(actionOf(user)).isSuccess()).isTrue();
 
         verify(tokenService, never()).deleteLoginUserByUserId(any());
     }
@@ -207,6 +208,15 @@ class SysUserControllerTokenInvalidationTest
         body.setRemark(user.getRemark());
         body.setRoleIds(user.getRoleIds());
         body.setPostIds(user.getPostIds());
+        return body;
+    }
+
+    private SysUserActionBody actionOf(SysUser user)
+    {
+        SysUserActionBody body = new SysUserActionBody();
+        body.setUserId(user.getUserId());
+        body.setPassword(user.getPassword());
+        body.setStatus(user.getStatus());
         return body;
     }
 }

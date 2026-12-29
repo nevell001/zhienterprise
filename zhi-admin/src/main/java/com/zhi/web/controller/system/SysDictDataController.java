@@ -24,6 +24,7 @@ import com.zhi.common.utils.StringUtils;
 import com.zhi.common.utils.poi.ExcelUtil;
 import com.zhi.system.service.ISysDictDataService;
 import com.zhi.system.service.ISysDictTypeService;
+import com.zhi.web.controller.system.dto.SysDictDataUpsertBody;
 
 /**
  * 数据字典信息
@@ -89,8 +90,9 @@ public class SysDictDataController extends BaseController
     @PreAuthorize("@ss.hasPermi('system:dict:add')")
     @Log(title = "字典数据", businessType = BusinessType.INSERT)
     @PostMapping
-    public AjaxResult add(@Validated @RequestBody SysDictData dict)
+    public AjaxResult add(@Validated @RequestBody SysDictDataUpsertBody body)
     {
+        SysDictData dict = toDictData(body);
         dict.setCreateBy(getUsername());
         return toAjax(dictDataService.insertDictData(dict));
     }
@@ -101,8 +103,9 @@ public class SysDictDataController extends BaseController
     @PreAuthorize("@ss.hasPermi('system:dict:edit')")
     @Log(title = "字典数据", businessType = BusinessType.UPDATE)
     @PutMapping
-    public AjaxResult edit(@Validated @RequestBody SysDictData dict)
+    public AjaxResult edit(@Validated @RequestBody SysDictDataUpsertBody body)
     {
+        SysDictData dict = toDictData(body);
         dict.setUpdateBy(getUsername());
         return toAjax(dictDataService.updateDictData(dict));
     }
@@ -117,5 +120,22 @@ public class SysDictDataController extends BaseController
     {
         dictDataService.deleteDictDataByIds(dictCodes);
         return success();
+    }
+
+    /** 白名单 DTO → SysDictData */
+    private SysDictData toDictData(SysDictDataUpsertBody body)
+    {
+        SysDictData dict = new SysDictData();
+        dict.setDictCode(body.getDictCode());
+        dict.setDictSort(body.getDictSort());
+        dict.setDictLabel(body.getDictLabel());
+        dict.setDictValue(body.getDictValue());
+        dict.setDictType(body.getDictType());
+        dict.setCssClass(body.getCssClass());
+        dict.setListClass(body.getListClass());
+        dict.setIsDefault(body.getIsDefault());
+        dict.setStatus(body.getStatus());
+        dict.setRemark(body.getRemark());
+        return dict;
     }
 }

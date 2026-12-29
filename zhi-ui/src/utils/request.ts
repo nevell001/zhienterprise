@@ -12,6 +12,7 @@ import cache from '@/plugins/cache'
 import { saveAs } from 'file-saver'
 import { useUserStore } from '@/stores/user'
 import { logger } from '@/utils/logger'
+import { isSitePublicPath } from '@/config/sitePaths'
 
 interface DownloadConfig extends AxiosRequestConfig {
   [key: string]: any
@@ -113,41 +114,10 @@ service.interceptors.request.use(
   }
 )
 
-// 站点前台页面路径（与 router/site.ts、permission.ts 白名单保持一致）：
+// 站点前台页面路径统一来自 config/sitePaths（与 router/site.ts、permission.ts 白名单同源）：
 // 这些页面允许匿名访问，401 时降级为空数据而非跳转登录页
-const FRONT_EXACT_PATHS = [
-  '/',
-  '/index',
-  '/login',
-  '/register',
-  '/forgot-password',
-  '/news',
-  '/business',
-  '/solutions',
-  '/contact',
-  '/about',
-  '/honors',
-  '/history',
-  '/category',
-  '/tag',
-  '/guestbook',
-  '/search',
-  '/agreement',
-  '/privacy'
-]
-const FRONT_PREFIX_PATHS = [
-  '/article/',
-  '/business/',
-  '/solutions/',
-  '/category/',
-  '/tag/',
-  '/page/',
-  '/friend-links/'
-]
-
 /** 判断当前浏览器地址是否为站点前台页面 */
-export const isFrontSitePath = (path: string): boolean =>
-  FRONT_EXACT_PATHS.includes(path) || FRONT_PREFIX_PATHS.some(prefix => path.startsWith(prefix))
+export const isFrontSitePath = (path: string): boolean => isSitePublicPath(path)
 
 // 响应拦截器
 service.interceptors.response.use(
@@ -228,6 +198,16 @@ service.interceptors.response.use(
     }
   },
   error => {
+    // 后端部分错误已返回真实 HTTP 状态（如 403 权限不足、413 上传超限），
+    // 此时 Axios 走 error 分支；优先展示服务端 body.msg，避免只显示「系统接口 413 异常」。
+    const serverMsg =
+      error?.response?.data && typeof error.response.data === 'object'
+        ? error.response.data.msg
+        : undefined
+    if (typeof serverMsg === 'string' && serverMsg.trim()) {
+      ElMessage({ message: serverMsg, type: 'error', duration: 5 * 1000 })
+      return Promise.reject(error)
+    }
     let { message } = error
     if (message == 'Network Error') {
       message = '后端接口连接异常'

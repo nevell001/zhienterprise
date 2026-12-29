@@ -27,6 +27,8 @@ import com.zhi.system.domain.SysUserRole;
 import com.zhi.system.service.ISysDeptService;
 import com.zhi.system.service.ISysRoleService;
 import com.zhi.system.service.ISysUserService;
+import com.zhi.web.controller.system.dto.SysRoleAuthUserBody;
+import com.zhi.web.controller.system.dto.SysRoleUpsertBody;
 
 /**
  * 角色管理各处权限变更都必须吊销在线会话。
@@ -68,9 +70,9 @@ class SysRoleControllerSessionRevocationTest
         SecurityContextHolder.clearContext();
     }
 
-    private SysRole role()
+    private SysRoleUpsertBody role()
     {
-        SysRole role = new SysRole();
+        SysRoleUpsertBody role = new SysRoleUpsertBody();
         role.setRoleId(3L);
         role.setRoleName("编辑");
         role.setRoleKey("editor");
@@ -134,7 +136,7 @@ class SysRoleControllerSessionRevocationTest
     {
         when(roleService.deleteAuthUser(any(SysUserRole.class))).thenReturn(1);
         when(roleService.deleteAuthUsers(anyLong(), any())).thenReturn(2);
-        SysUserRole userRole = new SysUserRole();
+        SysRoleAuthUserBody userRole = new SysRoleAuthUserBody();
         userRole.setUserId(9L);
         userRole.setRoleId(3L);
 

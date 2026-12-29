@@ -22,6 +22,8 @@ import com.zhi.common.enums.BusinessType;
 import com.zhi.common.exception.job.TaskException;
 import com.zhi.common.utils.StringUtils;
 import com.zhi.common.utils.poi.ExcelUtil;
+import com.zhi.quartz.controller.dto.SysJobActionBody;
+import com.zhi.quartz.controller.dto.SysJobUpsertBody;
 import com.zhi.quartz.domain.SysJob;
 import com.zhi.quartz.service.ISysJobService;
 import com.zhi.quartz.util.CronUtils;
@@ -80,8 +82,9 @@ public class SysJobController extends BaseController
     @PreAuthorize("@ss.hasPermi('monitor:job:add')")
     @Log(title = "定时任务", businessType = BusinessType.INSERT)
     @PostMapping
-    public AjaxResult add(@RequestBody SysJob job) throws SchedulerException, TaskException
+    public AjaxResult add(@RequestBody SysJobUpsertBody body) throws SchedulerException, TaskException
     {
+        SysJob job = toJob(body);
         if (!CronUtils.isValid(job.getCronExpression()))
         {
             return error("新增任务'" + job.getJobName() + "'失败，Cron表达式不正确");
@@ -116,8 +119,9 @@ public class SysJobController extends BaseController
     @PreAuthorize("@ss.hasPermi('monitor:job:edit')")
     @Log(title = "定时任务", businessType = BusinessType.UPDATE)
     @PutMapping
-    public AjaxResult edit(@RequestBody SysJob job) throws SchedulerException, TaskException
+    public AjaxResult edit(@RequestBody SysJobUpsertBody body) throws SchedulerException, TaskException
     {
+        SysJob job = toJob(body);
         if (!CronUtils.isValid(job.getCronExpression()))
         {
             return error("修改任务'" + job.getJobName() + "'失败，Cron表达式不正确");
@@ -152,8 +156,9 @@ public class SysJobController extends BaseController
     @PreAuthorize("@ss.hasPermi('monitor:job:changeStatus')")
     @Log(title = "定时任务", businessType = BusinessType.UPDATE)
     @PutMapping("/changeStatus")
-    public AjaxResult changeStatus(@RequestBody SysJob job) throws SchedulerException
+    public AjaxResult changeStatus(@RequestBody SysJobActionBody body) throws SchedulerException
     {
+        SysJob job = toJob(body);
         SysJob newJob = jobService.selectJobById(job.getJobId());
         newJob.setStatus(job.getStatus());
         return toAjax(jobService.changeStatus(newJob));
@@ -165,8 +170,9 @@ public class SysJobController extends BaseController
     @PreAuthorize("@ss.hasPermi('monitor:job:changeStatus')")
     @Log(title = "定时任务", businessType = BusinessType.UPDATE)
     @PutMapping("/run")
-    public AjaxResult run(@RequestBody SysJob job) throws SchedulerException
+    public AjaxResult run(@RequestBody SysJobActionBody body) throws SchedulerException
     {
+        SysJob job = toJob(body);
         boolean result = jobService.run(job);
         return result ? success() : error("任务不存在或已过期！");
     }
@@ -181,5 +187,31 @@ public class SysJobController extends BaseController
     {
         jobService.deleteJobByIds(jobIds);
         return success();
+    }
+
+    /** 白名单 DTO → SysJob（新增/修改） */
+    private SysJob toJob(SysJobUpsertBody body)
+    {
+        SysJob job = new SysJob();
+        job.setJobId(body.getJobId());
+        job.setJobName(body.getJobName());
+        job.setJobGroup(body.getJobGroup());
+        job.setInvokeTarget(body.getInvokeTarget());
+        job.setCronExpression(body.getCronExpression());
+        job.setMisfirePolicy(body.getMisfirePolicy());
+        job.setConcurrent(body.getConcurrent());
+        job.setStatus(body.getStatus());
+        job.setRemark(body.getRemark());
+        return job;
+    }
+
+    /** 白名单 DTO → SysJob（状态修改/立即执行） */
+    private SysJob toJob(SysJobActionBody body)
+    {
+        SysJob job = new SysJob();
+        job.setJobId(body.getJobId());
+        job.setJobGroup(body.getJobGroup());
+        job.setStatus(body.getStatus());
+        return job;
     }
 }

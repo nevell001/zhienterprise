@@ -59,9 +59,12 @@ class GlobalExceptionHandlerTest
     @Test
     void accessDeniedBecomesForbiddenWithoutLeakingInternalReason()
     {
-        AjaxResult result = handler.handleAccessDeniedException(
+        org.springframework.http.ResponseEntity<AjaxResult> response =
+            handler.handleAccessDeniedException(
                 new AccessDeniedException("A token was passed to the authorization manager"), request);
 
+        AjaxResult result = response.getBody();
+        assertThat(response.getStatusCode().value()).isEqualTo(403);
         assertThat(codeOf(result)).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(msgOf(result)).isEqualTo("没有权限，请联系管理员授权");
     }
@@ -209,5 +212,16 @@ class GlobalExceptionHandlerTest
         // 请求地址与异常细节只进日志，不回显给前端
         assertThat(msg).doesNotContain("/api/not-exists").doesNotContain("No handler found");
         assertThat(result.get(AjaxResult.DATA_TAG)).isNull();
+    }
+
+    @Test
+    void oversizedUploadUsesRealHttp413()
+    {
+        org.springframework.http.ResponseEntity<AjaxResult> response =
+            handler.handleMaxUploadSizeExceededException(
+                new org.springframework.web.multipart.MaxUploadSizeExceededException(1024L), request);
+
+        org.assertj.core.api.Assertions.assertThat(response.getStatusCode().value()).isEqualTo(413);
+        org.assertj.core.api.Assertions.assertThat(msgOf(response.getBody())).contains("上传文件超过大小限制");
     }
 }

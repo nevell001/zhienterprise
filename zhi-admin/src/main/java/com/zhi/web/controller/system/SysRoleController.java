@@ -31,6 +31,8 @@ import com.zhi.system.domain.SysUserRole;
 import com.zhi.system.service.ISysDeptService;
 import com.zhi.system.service.ISysRoleService;
 import com.zhi.system.service.ISysUserService;
+import com.zhi.web.controller.system.dto.SysRoleAuthUserBody;
+import com.zhi.web.controller.system.dto.SysRoleUpsertBody;
 
 /**
  * 角色信息
@@ -95,8 +97,9 @@ public class SysRoleController extends BaseController
     @PreAuthorize("@ss.hasPermi('system:role:add')")
     @Log(title = "角色管理", businessType = BusinessType.INSERT)
     @PostMapping
-    public AjaxResult add(@Validated @RequestBody SysRole role)
+    public AjaxResult add(@Validated @RequestBody SysRoleUpsertBody body)
     {
+        SysRole role = toRole(body);
         if (!roleService.checkRoleNameUnique(role))
         {
             return error("新增角色'" + role.getRoleName() + "'失败，角色名称已存在");
@@ -116,8 +119,9 @@ public class SysRoleController extends BaseController
     @PreAuthorize("@ss.hasPermi('system:role:edit')")
     @Log(title = "角色管理", businessType = BusinessType.UPDATE)
     @PutMapping
-    public AjaxResult edit(@Validated @RequestBody SysRole role)
+    public AjaxResult edit(@Validated @RequestBody SysRoleUpsertBody body)
     {
+        SysRole role = toRole(body);
         // roleService.checkRoleAllowed(role); // 允许修改超级管理员角色
         roleService.checkRoleDataScope(role.getRoleId());
         if (!roleService.checkRoleNameUnique(role))
@@ -155,8 +159,9 @@ public class SysRoleController extends BaseController
     @PreAuthorize("@ss.hasPermi('system:role:edit')")
     @Log(title = "角色管理", businessType = BusinessType.UPDATE)
     @PutMapping("/dataScope")
-    public AjaxResult dataScope(@RequestBody SysRole role)
+    public AjaxResult dataScope(@RequestBody SysRoleUpsertBody body)
     {
+        SysRole role = toRole(body);
         // roleService.checkRoleAllowed(role); // 允许修改超级管理员角色
         roleService.checkRoleDataScope(role.getRoleId());
         int rows = roleService.authDataScope(role);
@@ -171,8 +176,9 @@ public class SysRoleController extends BaseController
     @PreAuthorize("@ss.hasPermi('system:role:edit')")
     @Log(title = "角色管理", businessType = BusinessType.UPDATE)
     @PutMapping("/changeStatus")
-    public AjaxResult changeStatus(@RequestBody SysRole role)
+    public AjaxResult changeStatus(@RequestBody SysRoleUpsertBody body)
     {
+        SysRole role = toRole(body);
         // roleService.checkRoleAllowed(role); // 允许修改超级管理员角色
         roleService.checkRoleDataScope(role.getRoleId());
         role.setUpdateBy(getUsername());
@@ -235,8 +241,11 @@ public class SysRoleController extends BaseController
     @PreAuthorize("@ss.hasPermi('system:role:edit')")
     @Log(title = "角色管理", businessType = BusinessType.GRANT)
     @PutMapping("/authUser/cancel")
-    public AjaxResult cancelAuthUser(@RequestBody SysUserRole userRole)
+    public AjaxResult cancelAuthUser(@RequestBody SysRoleAuthUserBody body)
     {
+        SysUserRole userRole = new SysUserRole();
+        userRole.setUserId(body.getUserId());
+        userRole.setRoleId(body.getRoleId());
         int rows = roleService.deleteAuthUser(userRole);
         sessionRevocation.revokeByUserIds(List.of(userRole.getUserId()));
         return toAjax(rows);
@@ -281,5 +290,23 @@ public class SysRoleController extends BaseController
         ajax.put("checkedKeys", deptService.selectDeptListByRoleId(roleId));
         ajax.put("depts", deptService.selectDeptTreeList(new SysDept()));
         return ajax;
+    }
+
+    /** 白名单 DTO → SysRole */
+    private SysRole toRole(SysRoleUpsertBody body)
+    {
+        SysRole role = new SysRole();
+        role.setRoleId(body.getRoleId());
+        role.setRoleName(body.getRoleName());
+        role.setRoleKey(body.getRoleKey());
+        role.setRoleSort(body.getRoleSort());
+        role.setDataScope(body.getDataScope());
+        role.setMenuCheckStrictly(body.isMenuCheckStrictly());
+        role.setDeptCheckStrictly(body.isDeptCheckStrictly());
+        role.setStatus(body.getStatus());
+        role.setMenuIds(body.getMenuIds());
+        role.setDeptIds(body.getDeptIds());
+        role.setRemark(body.getRemark());
+        return role;
     }
 }

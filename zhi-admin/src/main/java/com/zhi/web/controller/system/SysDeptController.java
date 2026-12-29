@@ -21,6 +21,7 @@ import com.zhi.common.core.domain.entity.SysDept;
 import com.zhi.common.enums.BusinessType;
 import com.zhi.common.utils.StringUtils;
 import com.zhi.system.service.ISysDeptService;
+import com.zhi.web.controller.system.dto.SysDeptUpsertBody;
 
 /**
  * 部门信息
@@ -74,8 +75,9 @@ public class SysDeptController extends BaseController
     @PreAuthorize("@ss.hasPermi('system:dept:add')")
     @Log(title = "部门管理", businessType = BusinessType.INSERT)
     @PostMapping
-    public AjaxResult add(@Validated @RequestBody SysDept dept)
+    public AjaxResult add(@Validated @RequestBody SysDeptUpsertBody body)
     {
+        SysDept dept = toDept(body);
         if (!deptService.checkDeptNameUnique(dept))
         {
             return error("新增部门'" + dept.getDeptName() + "'失败，部门名称已存在");
@@ -90,8 +92,9 @@ public class SysDeptController extends BaseController
     @PreAuthorize("@ss.hasPermi('system:dept:edit')")
     @Log(title = "部门管理", businessType = BusinessType.UPDATE)
     @PutMapping
-    public AjaxResult edit(@Validated @RequestBody SysDept dept)
+    public AjaxResult edit(@Validated @RequestBody SysDeptUpsertBody body)
     {
+        SysDept dept = toDept(body);
         Long deptId = dept.getDeptId();
         deptService.checkDeptDataScope(deptId);
         if (!deptService.checkDeptNameUnique(dept))
@@ -128,5 +131,21 @@ public class SysDeptController extends BaseController
         }
         deptService.checkDeptDataScope(deptId);
         return toAjax(deptService.deleteDeptById(deptId));
+    }
+
+    /** 白名单 DTO → SysDept */
+    private SysDept toDept(SysDeptUpsertBody body)
+    {
+        SysDept dept = new SysDept();
+        dept.setDeptId(body.getDeptId());
+        dept.setParentId(body.getParentId());
+        dept.setDeptName(body.getDeptName());
+        dept.setOrderNum(body.getOrderNum());
+        dept.setLeader(body.getLeader());
+        dept.setPhone(body.getPhone());
+        dept.setEmail(body.getEmail());
+        dept.setStatus(body.getStatus());
+        dept.setRemark(body.getRemark());
+        return dept;
     }
 }
