@@ -289,6 +289,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		and u.login_date >= date_sub(now(), interval #{minutes} minute)
 	</select>
 
+	<!-- 角色变更 -> 吊销在线会话用；不排除 user_id=1，是否跳过超管由服务层决定（便于测试与审计） -->
+	<select id="selectUserIdsByRoleIds" parameterType="java.lang.Long" resultType="java.lang.Long">
+		select distinct ur.user_id from sys_user_role ur where ur.role_id in
+		<foreach item="roleId" collection="array" open="(" separator="," close=")">#{roleId}</foreach>
+	</select>
+
 	<!-- 获取用户注册趋势（按月份统计） -->
 	<select id="selectUserRegisterTrend" parameterType="Integer" resultType="java.util.HashMap">
 		select

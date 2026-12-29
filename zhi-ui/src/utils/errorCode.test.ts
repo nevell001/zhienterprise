@@ -11,6 +11,8 @@ describe('errorCode 工具测试', () => {
     expect(errorCode).toHaveProperty('401')
     expect(errorCode).toHaveProperty('403')
     expect(errorCode).toHaveProperty('404')
+    // 428 = 后端强制改密拦截码；缺失时用户只会看到 default 的「系统未知错误」
+    expect(errorCode).toHaveProperty('428')
     expect(errorCode).toHaveProperty('default')
   })
 
@@ -18,6 +20,7 @@ describe('errorCode 工具测试', () => {
     expect(errorCode['401']).toBe('认证失败，无法访问系统资源')
     expect(errorCode['403']).toBe('当前操作没有权限')
     expect(errorCode['404']).toBe('访问资源不存在')
+    expect(errorCode['428']).toContain('默认密码')
     expect(errorCode['default']).toBe('系统未知错误，请反馈给管理员')
   })
 

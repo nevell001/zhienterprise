@@ -25,6 +25,7 @@ import com.zhi.common.enums.BusinessType;
 import com.zhi.common.utils.StringUtils;
 import com.zhi.common.utils.poi.ExcelUtil;
 import com.zhi.framework.web.service.SysPermissionService;
+import com.zhi.framework.web.service.SessionRevocationService;
 import com.zhi.framework.web.service.TokenService;
 import com.zhi.system.domain.SysUserRole;
 import com.zhi.system.service.ISysDeptService;
@@ -48,6 +49,9 @@ public class SysRoleController extends BaseController
 
     @Autowired
     private SysPermissionService permissionService;
+
+    @Autowired
+    private SessionRevocationService sessionRevocation;
 
     @Autowired
     private ISysUserService userService;
@@ -128,7 +132,11 @@ public class SysRoleController extends BaseController
 
         if (roleService.updateRole(role) > 0)
         {
-            // 更新缓存用户权限
+            // 先吊销该角色下其它用户的在线会话：权限快照存在 Redis 且每次请求都会续期，
+            // 只刷新操作者自己的话，被收权的人可以一直带着旧权限继续读数据（实测除改密/删号外
+            // 没有任何入口会让他们的会话失效）。
+            sessionRevocation.revokeByRoleIds(getUserId(), role.getRoleId());
+            // 更新缓存用户权限（操作者本人不踢下线，改完立刻生效）
             LoginUser loginUser = getLoginUser();
             if (StringUtils.isNotNull(loginUser.getUser()) && !loginUser.getUser().isAdmin())
             {
@@ -151,7 +159,10 @@ public class SysRoleController extends BaseController
     {
         // roleService.checkRoleAllowed(role); // 允许修改超级管理员角色
         roleService.checkRoleDataScope(role.getRoleId());
-        return toAjax(roleService.authDataScope(role));
+        int rows = roleService.authDataScope(role);
+        // 数据范围变化等价于权限变化：不吊销就会出现在册用户仍看到旧范围的数据
+        sessionRevocation.revokeByRoleIds(getUserId(), role.getRoleId());
+        return toAjax(rows);
     }
 
     /**
@@ -165,7 +176,10 @@ public class SysRoleController extends BaseController
         // roleService.checkRoleAllowed(role); // 允许修改超级管理员角色
         roleService.checkRoleDataScope(role.getRoleId());
         role.setUpdateBy(getUsername());
-        return toAjax(roleService.updateRoleStatus(role));
+        int rows = roleService.updateRoleStatus(role);
+        // 停用角色后其成员必须立刻失去该角色带来的权限，而不是等下次登录
+        sessionRevocation.revokeByRoleIds(getUserId(), role.getRoleId());
+        return toAjax(rows);
     }
 
     /**
@@ -176,7 +190,9 @@ public class SysRoleController extends BaseController
     @DeleteMapping("/{roleIds}")
     public AjaxResult remove(@PathVariable("roleIds") Long[] roleIds)
     {
-        return toAjax(roleService.deleteRoleByIds(roleIds));
+        int rows = roleService.deleteRoleByIds(roleIds);
+        sessionRevocation.revokeByRoleIds(getUserId(), roleIds);
+        return toAjax(rows);
     }
 
     /**
@@ -221,7 +237,9 @@ public class SysRoleController extends BaseController
     @PutMapping("/authUser/cancel")
     public AjaxResult cancelAuthUser(@RequestBody SysUserRole userRole)
     {
-        return toAjax(roleService.deleteAuthUser(userRole));
+        int rows = roleService.deleteAuthUser(userRole);
+        sessionRevocation.revokeByUserIds(List.of(userRole.getUserId()));
+        return toAjax(rows);
     }
 
     /**
@@ -232,7 +250,9 @@ public class SysRoleController extends BaseController
     @PutMapping("/authUser/cancelAll")
     public AjaxResult cancelAuthUserAll(Long roleId, Long[] userIds)
     {
-        return toAjax(roleService.deleteAuthUsers(roleId, userIds));
+        int rows = roleService.deleteAuthUsers(roleId, userIds);
+        sessionRevocation.revokeByUserIds(userIds == null ? List.of() : List.of(userIds));
+        return toAjax(rows);
     }
 
     /**
@@ -244,7 +264,10 @@ public class SysRoleController extends BaseController
     public AjaxResult selectAuthUserAll(Long roleId, Long[] userIds)
     {
         roleService.checkRoleDataScope(roleId);
-        return toAjax(roleService.insertAuthUsers(roleId, userIds));
+        int rows = roleService.insertAuthUsers(roleId, userIds);
+        // 加权同样要刷新快照，否则对方以为自己仍没有该权限
+        sessionRevocation.revokeByUserIds(userIds == null ? List.of() : List.of(userIds));
+        return toAjax(rows);
     }
 
     /**

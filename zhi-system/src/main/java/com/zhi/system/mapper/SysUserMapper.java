@@ -224,4 +224,15 @@ public interface SysUserMapper
      */
     List<MediaReferenceSource> selectMediaReferenceSources(@Param("maxId") Long maxId,
             @Param("limit") int limit);
+
+    /**
+     * 查询持有指定角色的用户ID（去重）。
+     *
+     * <p>服务于角色/数据权限变更后的会话吊销：登录用户的权限快照存放在 Redis
+     * {@code login_tokens:*}，只改库不清会话的话，收权对当前在线用户完全不生效。</p>
+     *
+     * @param roleIds 角色ID数组
+     * @return 用户ID列表
+     */
+    List<Long> selectUserIdsByRoleIds(Long[] roleIds);
 }

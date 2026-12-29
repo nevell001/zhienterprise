@@ -333,6 +333,68 @@ describe('Request 工具函数测试', () => {
       expect(msg).toBe('参数错误')
     })
 
+    /**
+     * 后端对仍使用默认口令的会话统一返回 428。
+     * 缺这条分支时它会落到 errorCode['default']，用户只看到「系统未知错误，请反馈给管理员」，
+     * 完全不知道该去改密码（强制改密页也就永远进不去）。
+     */
+    it('code=428 跳强制改密页并按失败返回', async () => {
+      const interceptor = capturedInterceptors.response
+      expect(interceptor).toBeDefined()
+
+      const replace = vi.fn()
+      const original = window.location
+      Object.defineProperty(window, 'location', {
+        value: { ...original, pathname: '/admin/article', replace },
+        configurable: true,
+        writable: true
+      })
+
+      const res = {
+        data: { code: 428, msg: '当前账号仍在使用默认密码，请先修改密码' },
+        config: { url: '/statistics/daily/pvuv', method: 'get' },
+        request: { responseType: 'json' },
+        status: 200
+      }
+
+      await expect(interceptor!(res)).rejects.toThrow('默认密码')
+      expect(replace).toHaveBeenCalledWith('/force-password')
+
+      Object.defineProperty(window, 'location', {
+        value: original,
+        configurable: true,
+        writable: true
+      })
+    })
+
+    /** 已经在改密页时不能再跳，否则请求失败会把用户锁进循环刷新。 */
+    it('code=428 在改密页上不重复跳转', async () => {
+      const interceptor = capturedInterceptors.response
+      const replace = vi.fn()
+      const original = window.location
+      Object.defineProperty(window, 'location', {
+        value: { ...original, pathname: '/force-password', replace },
+        configurable: true,
+        writable: true
+      })
+
+      const res = {
+        data: { code: 428, msg: '仍在使用默认密码' },
+        config: { url: '/system/user/profile', method: 'get' },
+        request: { responseType: 'json' },
+        status: 200
+      }
+
+      await expect(interceptor!(res)).rejects.toBeTruthy()
+      expect(replace).not.toHaveBeenCalled()
+
+      Object.defineProperty(window, 'location', {
+        value: original,
+        configurable: true,
+        writable: true
+      })
+    })
+
     it('code=500 且 silent 时只记录日志、不弹兜底 toast（可选 slug 未建页属正常态）', async () => {
       const interceptor = capturedInterceptors.response
       expect(interceptor).toBeDefined()

@@ -38,11 +38,12 @@ public class JwtAuthenticationTokenFilter extends OncePerRequestFilter
             UsernamePasswordAuthenticationToken authenticationToken = new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities());
             authenticationToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
             SecurityContextHolder.getContext().setAuthentication(authenticationToken);
-            if (loginUser.isMustChangePassword() && mustBlockUntilPasswordChanged(request))
+            if (loginUser.isMustChangePassword() && blocksForcedPasswordChange(request))
             {
                 response.setStatus(HttpServletResponse.SC_OK);
                 response.setContentType("application/json;charset=UTF-8");
-                response.getWriter().write("{\"code\":428,\"msg\":\"当前账号仍在使用默认密码，请先修改密码\"}");
+                response.getWriter().write(
+                    "{\"code\":" + MUST_CHANGE_PASSWORD_CODE + ",\"msg\":\"当前账号仍在使用默认密码，请先修改密码\"}");
                 return;
             }
         }
@@ -50,10 +51,22 @@ public class JwtAuthenticationTokenFilter extends OncePerRequestFilter
     }
 
     /**
-     * 默认口令会话只允许访问改密接口与前台公开接口，后台管理面（/system、/monitor、/tool、
-     * /manage、/common 非公开部分）必须先改密。前后端都会拦截，避免只靠前端绕过。
+     * 需要改密的会话返回的状态码（RFC 6585 预定义：Upgrade Required）。
+     * 前端 {@code utils/request.ts} 据此跳强制改密页，必须与 {@code errorCode.ts} 同步。
      */
-    private boolean mustBlockUntilPasswordChanged(HttpServletRequest request)
+    public static final int MUST_CHANGE_PASSWORD_CODE = 428;
+
+    /**
+     * 默认口令会话只允许访问改密接口与前台公开接口，后台管理面必须先改密。
+     * 前后端都会拦截，避免只靠前端绕过。
+     *
+     * <p>这里是「枚举后台命名空间」的黑名单，因此**每新增一个后台前缀都必须同步**：
+     * 统计接口就曾经因为挂在 {@code /statistics}、{@code /system-stats} 两个非 {@code /system}
+     * 前缀下而漏网 —— 仍用默认口令的 admin 可以直接读全站 PV/UV、线索与用户统计。
+     * 该风险由 {@code PasswordChangeGateContractTest} 扫描全部控制器映射兜住。
+     * 声明为 public static 正是为了让那条契约测试能直接复用同一份判定，避免测试自己抄一份清单。</p>
+     */
+    public static boolean blocksForcedPasswordChange(HttpServletRequest request)
     {
         if ("OPTIONS".equalsIgnoreCase(request.getMethod()))
         {
@@ -69,7 +82,8 @@ public class JwtAuthenticationTokenFilter extends OncePerRequestFilter
             return false;
         }
         if (uri.startsWith("/system/") || uri.startsWith("/monitor/")
-                || uri.startsWith("/tool/") || uri.startsWith("/manage/"))
+                || uri.startsWith("/tool/") || uri.startsWith("/manage/")
+                || uri.startsWith("/statistics") || uri.startsWith("/system-stats"))
         {
             return true;
         }

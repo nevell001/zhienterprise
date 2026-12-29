@@ -190,6 +190,15 @@ service.interceptors.response.use(
       // 使用 window.location.replace 避免重复历史记录
       window.location.replace('/login')
       return Promise.reject('无效的会话，或者会话已过期，请重新登录。')
+    } else if (code === 428) {
+      // 强制改密：后端对仍使用默认口令的会话统一返回 428（含 /statistics 等后台命名空间）。
+      // 必须在这里收口跳改密页 —— 否则按 default 提示「系统未知错误」，用户根本不知道要改密码。
+      clearAuthHint()
+      if (window.location.pathname !== '/force-password') {
+        logger.warn('账号仍在使用默认密码，跳转强制改密')
+        window.location.replace('/force-password')
+      }
+      return Promise.reject(new Error(res.data?.msg || msg))
     } else if (code === 500) {
       logger.error('服务器错误:', {
         url: res.config.url,
