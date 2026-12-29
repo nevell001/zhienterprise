@@ -84,8 +84,9 @@ public class TagController extends BaseController
     @PreAuthorize("@ss.hasPermi('zhi:tag:add')")
     @Log(title = "标签", businessType = BusinessType.INSERT)
     @PostMapping
-    public AjaxResult add(@RequestBody Tag tag)
+    public AjaxResult add(@RequestBody com.zhi.system.controller.dto.TagUpsertBody body)
     {
+        Tag tag = toTag(body);
         if (!tagService.checkTagNameUnique(tag))
         {
             return error("新增标签'" + tag.getName() + "'失败，标签名称已存在");
@@ -99,13 +100,26 @@ public class TagController extends BaseController
     @PreAuthorize("@ss.hasPermi('zhi:tag:edit')")
     @Log(title = "标签", businessType = BusinessType.UPDATE)
     @PutMapping
-    public AjaxResult edit(@RequestBody Tag tag)
+    public AjaxResult edit(@RequestBody com.zhi.system.controller.dto.TagUpsertBody body)
     {
+        Tag tag = toTag(body);
         if (!tagService.checkTagNameUnique(tag))
         {
             return error("修改标签'" + tag.getName() + "'失败，标签名称已存在");
         }
         return toAjax(tagService.updateTag(tag));
+    }
+
+    /** DTO → 实体映射：只接受白名单字段，id/name/description/color/icon */
+    private Tag toTag(com.zhi.system.controller.dto.TagUpsertBody body)
+    {
+        Tag tag = new Tag();
+        tag.setId(body.getId());
+        tag.setName(body.getName());
+        tag.setDescription(body.getDescription());
+        tag.setColor(body.getColor());
+        tag.setIcon(body.getIcon());
+        return tag;
     }
 
     /**

@@ -83,9 +83,9 @@ public class CategoryController extends BaseController
     @PreAuthorize("@ss.hasPermi('zhi:category:add')")
     @Log(title = "文章分类", businessType = BusinessType.INSERT)
     @PostMapping
-    public AjaxResult add(@RequestBody Category category)
+    public AjaxResult add(@RequestBody com.zhi.system.controller.dto.CategoryUpsertBody body)
     {
-        return toAjax(categoryService.insertCategory(category));
+        return toAjax(categoryService.insertCategory(toCategory(body)));
     }
 
     /**
@@ -94,9 +94,24 @@ public class CategoryController extends BaseController
     @PreAuthorize("@ss.hasPermi('zhi:category:edit')")
     @Log(title = "文章分类", businessType = BusinessType.UPDATE)
     @PutMapping
-    public AjaxResult edit(@RequestBody Category category)
+    public AjaxResult edit(@RequestBody com.zhi.system.controller.dto.CategoryUpsertBody body)
     {
-        return toAjax(categoryService.updateCategory(category));
+        return toAjax(categoryService.updateCategory(toCategory(body)));
+    }
+
+    /** DTO → 实体映射：只接受白名单字段，id/name/alias/description/parentId/sort/status */
+    private Category toCategory(com.zhi.system.controller.dto.CategoryUpsertBody body)
+    {
+        Category category = new Category();
+        category.setId(body.getId());
+        category.setName(body.getName());
+        category.setAlias(body.getAlias());
+        category.setDescription(body.getDescription());
+        category.setParentId(body.getParentId());
+        category.setSortOrder(body.getSortOrder());
+        category.setSort(body.getSort());
+        category.setStatus(body.getStatus());
+        return category;
     }
 
     /**

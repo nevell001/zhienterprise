@@ -462,3 +462,16 @@
 **验证**：`FrontMessageControllerTest`（32）、`FrontControllerTest`（29）、`FrontFriendLinkControllerTest`（6）全部通过；`mvn -B clean verify` 通过（**1648 tests**，0 失败，Checkstyle 7 模块 0 violations）；前端无改动（沿用 234 文件 / 2079 tests 全绿）。
 
 **说明**：管理端内容层写接口（如 `ArticleController` 的 `@RequestBody Map<String,Object>` 与直接实体参数）仍未完整 DTO 化，范围大、需按模块分批迁移；公开匿名写接口已全部收口。
+
+## 三十二、设计审查第二档 J：分类/标签后台写接口 DTO 化（2026-12-29 续二十七）
+
+**问题**：`POST/PUT /system/category` 与 `POST/PUT /system/tag` 直接绑定 `Category`/`Tag` 实体，客户端可提交 `delFlag`、`articleCount`、`createBy/updateBy` 等服务端字段；虽然服务层会设置部分审计字段，但字段面没有类型约束。
+
+**改动**：
+- 新增 `CategoryUpsertBody`（id/name/alias/description/parentId/sortOrder/sort/status）与 `TagUpsertBody`（id/name/description/color/icon）；
+- `CategoryController.add/edit` 与 `TagController.add/edit` 改为接收 DTO 后显式映射为实体；原有权限注解、唯一性校验、服务层逻辑不变；
+- 未改变前端请求格式与响应结构。
+
+**验证**：`CategoryControllerTest`（14）、`TagControllerTest`（8）通过；`mvn -B clean verify` 通过（**1648 tests**，0 失败，Checkstyle 7 模块 0 violations）。
+
+**未完成**：`ArticleController` 的 `@RequestBody Map<String,Object>` 与其余内容实体写接口（文章、页面、设置、留言后台等）尚未 DTO 化；ArchUnit 规则尚未加入（当前可用自写反射契约测试替代）。真实 HTTP 状态码一项仍待处理。
