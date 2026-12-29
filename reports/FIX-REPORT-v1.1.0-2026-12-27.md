@@ -648,3 +648,5 @@
 GitHub `ci.yml`、`release.yml` 与 Gitee 四条流水线全部改为调用这些脚本；`release-assets.test.ts` 相应更新为断言「流水线调用共享脚本，脚本内容符合约定」。
 
 **验证**：`check-scripts.sh`、`verify-compose.sh`、`package-deploy-assets.sh` 实跑通过（产出 99K zip 并清理）；全部 workflow YAML 解析通过；前端 `format`、`test:coverage`（235 文件 / 2141 tests）通过。
+
+**CI 实跑修正**：共享脚本推送后 GitHub Actions 首轮失败——前端 job 在移除 `working-directory` 时误删了 `actions/checkout`，导致 `setup-node` 缓存路径无法解析；`verify-compose.sh` 在无 `.env` 的 CI 环境被 dev/prod 的 `env_file` 拒绝。已补回 checkout，并让脚本仅在 `.env` 缺失时从模板生成、退出时删除（不覆盖本地 `.env`）。修复提交 `3107a2ec` 后 GitHub CI 三个 job 全部成功。
