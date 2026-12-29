@@ -101,6 +101,7 @@
 
 - **问题**：所有错误都走 body.code，HTTP 层永远是 200；未认证时连「资源不存在」也返回 401 语义。
 - **证据（实测只读请求）**：`/api/does-not-exist` → HTTP 200 `{"code":401,...}`；`/api/article/999999` → HTTP 200 `{"code":500,"msg":"文章不存在"}`；`/api/article/list?orderByColumn=(select 1)` → HTTP 200 `{"code":500,"msg":"系统繁忙"}`。代码：[ServletUtils.java:156](../zhi-common/src/main/java/com/zhi/common/utils/ServletUtils.java) `response.setStatus(200)`、[AuthenticationEntryPointImpl.java:30-32](../zhi-framework/src/main/java/com/zhi/framework/security/handle/AuthenticationEntryPointImpl.java)、[GlobalExceptionHandler.java:42,110,167](../zhi-framework/src/main/java/com/zhi/framework/web/exception/GlobalExceptionHandler.java)。
+- **现场取证（dev 实例，改完代码后复测）**：`GET /api/archive`、`/api/friendLinks` 等**根本不存在的路径**一律返回 `HTTP 200` + `{"code":401,"msg":"请求访问：/api/archive，认证失败，无法访问系统资源"}` —— 路径不存在被说成「你没登录」，前端 `request.ts` 因此只能把站点路径的 401 降级成 `data:null`，于是「接口名写错」与「确实未登录」在页面上长得一模一样。
 - **影响**：① nginx / CDN / APM / 告警看到的是 100% 成功，错误率与 5xx 告警永久失效（监控栈已移除，仅剩 Actuator，这会让「出事发现不了」变成结构问题）；② 匿名 404 显示为 401 后，前端把站点路径的 401 降级成 `data:null`（[request.ts:176](../zhi-ui/src/utils/request.ts)）→ 接口改名或路由写错时前台**静默空白**而不是报错；③ 为判断「这个 401 算不算正常未登录」，前端被迫硬编码两份路径清单（`request.ts:117-146`），与 `permission.ts:15-45`、`zhi-ui/nginx.conf:4-25` 三处重复。
 - **方案**：最小修——错误分支同步 `setStatus` 真实码（body.code 不变，前端 else 分支已兼容）；把 `@Anonymous` 注册表暴露给前端生成清单，替换手写数组。根治——错误码注册表（后端枚举 + 前端 `errorCode.ts` 由同一 JSON 生成）。上线前先确认 CDN/网关不缓存 4xx。
 
