@@ -118,18 +118,18 @@
     </update>
 
     <update id="deleteCategoryById" parameterType="Long">
-        update zhi_category set del_flag = 1, update_time = now() where id = #{id}
+        update zhi_category set del_flag = '1', update_time = now() where id = #{id}
     </update>
 
     <update id="deleteCategoryByIds" parameterType="String">
-        update zhi_category set del_flag = 1, update_time = now() where id in 
+        update zhi_category set del_flag = '1', update_time = now() where id in 
         <foreach item="id" collection="array" open="(" separator="," close=")">
             #{id}
         </foreach>
     </update>
 
     <select id="countByName" parameterType="Category" resultType="int">
-        select count(1) from zhi_category where name = #{name} and del_flag = 0
+        select count(1) from zhi_category where name = #{name} and del_flag = '0'
         <if test="id != null"> and id != #{id}</if>
     </select>
 
@@ -172,7 +172,7 @@
             and a.status = 1
         ),
         c.update_time = now()
-        where c.del_flag = 0
+        where c.del_flag = '0'
     </update>
 
     <select id="selectCategoryCount" parameterType="Category" resultType="long">

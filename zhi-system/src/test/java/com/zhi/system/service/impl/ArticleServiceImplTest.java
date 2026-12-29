@@ -1547,4 +1547,39 @@ class ArticleServiceImplTest {
         verify(articleMapper).searchArticlesFullText(anyString(), any(Article.class));
         verify(articleMapper, never()).searchArticles(anyString(), any(Article.class));
     }
+
+    // ===== 别名唯一性与错误归因（设计审查 P1-13 修正项） =====
+
+    /** 未填别名统一落 NULL，避免 '' 与 NULL 混存导致「有没有别名」两套判断。 */
+    @Test
+    void blankSlugIsNormalisedToNull() {
+        Article article = new Article();
+        article.setTitle("标题");
+        article.setSlug("   ");
+
+        ReflectionTestUtils.invokeMethod(articleService, "validateSlug", article);
+
+        assertNull(article.getSlug());
+    }
+
+    /** 并发写重复别名时唯一索引会拦；报错文本带索引名，不能一律说成「标题已存在」。 */
+    @Test
+    void duplicateSlugViolationReportsSlugNotTitle() {
+        Exception error = new RuntimeException(
+            "Duplicate entry 'gong-si-jie-shao' for key 'zhi_article.uk_article_slug_alive'");
+
+        IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
+            () -> ReflectionTestUtils.invokeMethod(articleService, "handleInsertException", error));
+
+        assertTrue(thrown.getMessage().contains("别名"), thrown.getMessage());
+    }
+
+    @Test
+    void duplicateTitleViolationStillReportsTitle() {
+        Exception error = new RuntimeException(
+            "Duplicate entry '公司简介' for key 'zhi_article.uk_article_title_alive'");
+
+        assertThrows(com.zhi.common.exception.DuplicateArticleTitleException.class,
+            () -> ReflectionTestUtils.invokeMethod(articleService, "handleInsertException", error));
+    }
 }

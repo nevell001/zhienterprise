@@ -52,6 +52,26 @@ class ArticleListQueryShapeTest
         }
     }
 
+    /**
+     * slug 解析必须确定。
+     *
+     * <p>存量库里 {@code uk_article_slug_alive} 是「有重复就只告警不建索引」的迁移策略，
+     * 所以历史库可能同时存在同 slug 的多行；无 ORDER BY 的 limit 1 会在两篇之间随机命中，
+     * 同一个对外 URL 每次返回不同文章，搜索引擎收录后无法复现。</p>
+     */
+    @Test
+    @DisplayName("slug 解析查询必须带确定性排序")
+    void slugLookupIsDeterministic() throws Exception
+    {
+        String block = selectBlock(readXml(), "selectArticleBySlug").toLowerCase();
+
+        assertTrue(block.contains("order by"), "selectArticleBySlug 缺少确定性排序");
+        assertTrue(block.contains("limit 1"));
+        // 只命中未删除且已发布的文章
+        assertTrue(block.contains("del_flag = '0'"), "char 列比较必须用字符串字面量");
+        assertTrue(block.contains("status = 1"));
+    }
+
     @Test
     @DisplayName("标签 JOIN 只允许出现在按标签过滤的查询里")
     void tagJoinOnlyWhereUsedForFiltering() throws Exception

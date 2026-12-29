@@ -8,8 +8,8 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| 后端 `mvn test` | **1602 tests，0 failures / 0 errors / 0 skipped** |
-| 前端 `npm run test` | **234 文件 / 2076 tests 全过** |
+| 后端 `mvn test` | **1622 tests，0 failures / 0 errors / 0 skipped** |
+| 前端 `npm run test` | **234 文件 / 2078 tests 全过** |
 | 前端 `npm run audit` | 产线依赖 **0 漏洞**；完整审计剩 4 个中危（均为开发/测试链） |
 | 前端 `npm run typecheck` | 通过 |
 | 前端 `npm run lint:check` | 通过 |
@@ -308,3 +308,28 @@
 
 - **锁 TTL 取值**：`articlePublish`/`pagePublish` 50s（每分钟）、`viewSync`/`emailRetry` 540s（每 10 分钟）、`statsSyncToday` 3000s（每小时）、四个每日任务 82800s（23 小时，早于下一次触发到期，所以不会因重启窗口把当天的活儿永久挤掉）。
 - **验证**：`mvn -B clean verify` 通过（**1602 tests**，0 失败；Checkstyle 7 个模块 0 violations）。
+
+## 二十五、设计审查第二档 B/C：会话一致性与 SQL 层约束（2026-12-29 续二十）
+
+| 编号 | 问题 | 修复 | 关键文件 | 测试 |
+| --- | --- | --- | --- | --- |
+| S-13 | 权限快照与库不同源：`SysRoleController.edit` 只刷新**操作者自己**的 `LoginUser`，`dataScope`/`changeStatus`/`authUser/cancel`/`cancelAll`/`selectAll`/`remove` 五处完全不失效会话；而 `TokenService.verifyToken` 每次请求都续期 Redis TTL → 收权对在线用户无效，活跃会话可长期越权读取（对照 `SysUserController:190-195` 用户侧是会踢会话的，同一概念两套做法） | 新增 `SessionRevocationService`（`revokeByRoleIds(operatorUserId, roleIds)` / `revokeByUserIds`，跳过超管与操作者本人）+ `SysUserMapper.selectUserIdsByRoleIds`；6 个角色写入口全部接入 | `SessionRevocationService`、`SysUserMapper(.java/.xml)`、`SysRoleController`、`SessionRevocationServiceTest`、`SysRoleControllerSessionRevocationTest` | +11 |
+| S-14 | 强制改密拦截是**黑名单**且漏了统计面：`JwtAuthenticationTokenFilter` 只拦 `/system/ /monitor/ /tool/ /manage/ /common/`，而管理端统计挂在 `/statistics`、`/system-stats` → 仍用默认口令的 admin 可直读全站 PV/UV、线索与用户统计；且后端返回的 428 前端没有分支，用户只看到「系统未知错误」 | 补齐两个前缀；把判定改成 `public static blocksForcedPasswordChange()` 供测试复用；新增契约测试扫描全部控制器类级路径，要求每条命名空间显式归类为「前台公开 / 后台必须拦 / SPA 回落」，出现第四类直接失败；前端 `errorCode.ts` + `request.ts` 接上 428 跳 `/force-password`（已在改密页时不重复跳转，避免刷新循环） | `JwtAuthenticationTokenFilter`、`PasswordChangeGateContractTest`、`utils/errorCode.ts`、`utils/request.ts`、`request.test.ts`、`errorCode.test.ts` | +6 |
+| S-15 | char 列被当数值比较：`zhi_article.del_flag`、`zhi_category.del_flag`、`sys_dept.status` 实测是 **char**，映射里却写 `del_flag = 0` —— MySQL 隐式转换让谓词用不上索引（软删过滤几乎出现在每条内容查询里），且 `'' = 0`、`'x' = 0` 为真会把脏值行当成「未删除」漏出 | `ArticleMapper.xml`(34 处)、`CategoryMapper.xml`(4 处)、`TagMapper.xml` 的 `ba.*`(3 处)、`SysDeptMapper.xml` 的 `status` 改为带引号；`zhi_tag`/`zhi_page` 等 **tinyint** 列刻意保持数字比较（避免一刀切反向误修）；新增契约测试从 DDL 反推列类型再扫映射，别名级与裸写级分别判定 | `ArticleMapper.xml`、`CategoryMapper.xml`、`TagMapper.xml`、`SysDeptMapper.xml`、`DelFlagComparisonContractTest` | +2 |
+
+### 对设计审查报告的两处结论更正
+
+1. **P1-13「slug 无唯一索引」不成立**：`sql/00_init_database.sql:2081-2099` 早已用函数索引实现「仅约束未删除行、排除空串」的 `uk_article_slug_alive`，dev 库实测该索引存在（我最初按 `information_schema.STATISTICS.COLUMN_NAME` 过滤时漏看了——函数索引的列名是 NULL，必须看 `(expression)` 行）。真实缺口是另外两个：
+   - `handleInsertException` 只判断消息含 `Duplicate entry` 就抛 `DuplicateArticleTitleException("文章标题已存在")`，而 `zhi_article` 上同时有标题与别名两个唯一函数索引 → **并发写重复别名会被误报成标题重复**，用户改标题也没用。已改为按索引名分流。
+   - `selectArticleBySlug` 无 `ORDER BY`：历史库若存在重复 slug（脚本此时只告警不建索引），`limit 1` 会在两篇之间随机命中，同一 SEO 链接每次返回不同内容。已加确定性排序。
+   - 另外把「未填别名」从保留 `''` 改为归一 `NULL`，避免 `''`/`NULL` 混存导致「有没有别名」出现两套判断。
+   - **实测取证**：对现网库以事务探针插入重复别名 → `ERROR 1062 (23000): Duplicate entry 'digital-2026-trends' for key 'zhi_article.uk_article_slug_alive'`（错误文本确实带索引名，分流判据成立）；`ROLLBACK` 后探针计数为 0、文章总数仍为 11，无数据残留。
+2. **P1-12 的类型清单已按实测修正**：`del_flag` 并非全表一致 —— char 的有 `sys_dept/sys_role/sys_user/zhi_article/zhi_category`，tinyint 的有 `zhi_friend_link/zhi_message/zhi_page/zhi_tag`；`status` 同理（`sys_*` 多为 char、`zhi_*` 为 tinyint）。因此本次只改 char 侧，tinyint 侧保持数字比较。另确认现网 `del_flag`/`status` 取值均为单字符、无空串脏值（`GROUP BY` 实测），故严格字符串比较不会让任何存量行「凭空消失」。
+
+### 守卫有效性（双向变异测试）
+
+- `DelFlagComparisonContractTest`：临时把 `ArticleMapper.xml` 一处改回 `del_flag = 0` → 失败并指出 `ArticleMapper.xml: del_flag = 0（本文件涉及的所有表的 del_flag 都是 char 列）`；还原后转绿。首版规则曾因把「没有 del_flag 列的表」（`zhi_article_tag`）也纳入 `allMatch` 而整条跳过，变异测试当时**没有咬住**，据此改为只统计确实拥有该列的表。
+- `PasswordChangeGateContractTest`：临时从过滤器移除 `/statistics`、`/system-stats` 两个前缀 → 失败并列出这两个命名空间；还原后转绿。
+- `RequiredSchemaManifestContractTest`：清单加不存在表 / 删一个已有表条目，两个方向均失败（见 §二十三）。
+
+- **验证**：后端 `mvn -B clean verify` 通过（**1622 tests**，0 失败，Checkstyle 7 模块 0 violations）；前端 234 文件 / 2078 tests 全过。

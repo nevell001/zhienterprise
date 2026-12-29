@@ -36,6 +36,10 @@
 | P1-6 找回密码覆盖超管 / OTP 非原子 | ✅ 已修（哈希存储待做） | 找回仅限 `user_type='01'`、回执统一、`AND used=0` 原子消费；OTP 改哈希需扩列，留给第二档 |
 | P1-17 schema 清单双维护 | ✅ 已修 | `RequiredSchemaManifestContractTest` 进 `mvn verify`，两侧 CI 同口径 |
 | **新增 P1-9**（修 P1-3 时发现） | ✅ 已修 | 环境名与 `application-{profile}.yml` 文件名必须严格相等：profile 写成 `production` 时安全开关按生产收紧、而 `application-prod.yml`（连接池上限、`mapper: debug` 关闭、上传上限、`dev-print-code=false`）根本不加载。现由 `AppEnv.isProductionWithoutProdConfig()` 在生产语义下缺 `prod` 时**阻断启动**（QA 实例实测曾输出 22 行 SQL 绑定参数）；`EmailCodeConfig.devPrintCode` 默认由 `true` 改 `false` |
+| P1-5 权限快照与库不同源 | ✅ 已修（第二档 B） | 新增 `SessionRevocationService`，角色 6 个写入口全部吊销他人会话 |
+| P1-7 强制改密漏统计面 / 428 无前端分支 | ✅ 已修（第二档 B） | 补两个前缀 + 命名空间归类契约测试 + 前端 428 跳改密页 |
+| P1-12 char 列数值比较 | ✅ 已修第一档（第二档 C） | 只改 char 侧（article/category/dept），tinyint 侧保留数字比较；新增 DDL↔Mapper 契约测试 |
+| P1-13 slug 唯一性与确定解析 | ⚠️ 结论更正 | 唯一索引 `uk_article_slug_alive` 其实**早已存在**（函数索引，见下方更正 1）；本次修的是错误归因与解析确定性 |
 | P1-9 设置项读路径无缓存 | ✅ 已修（第二档 A） | 60 秒 read-through + 全部写路径主动失效 + 启动清理 `zhi:setting:*` |
 | P1-10 `@Scheduled` 无跨进程锁 | ✅ 已修（第二档 A） | 新增 `ScheduledTaskLock`，9 个任务接入；Redis 故障时任务侧 fail-open |
 | P1-14 FULLTEXT 永久降级闩锁 | ✅ 已修（第二档 A） | 只认 MySQL 1191，其余照常抛出；改 300 秒窗口自动重试 |
@@ -45,7 +49,9 @@
 **实现修正（两条，避免照抄报告误伤）**
 
 1. **P0-4**：`@ControllerAdvice` + `InitBinder.setDisallowedFields` 只影响**表单/查询参数**绑定，对本项目占绝多数的 `@RequestBody`（Jackson 反序列化）无效；且 `params` 是 RuoYi 日期区间筛选（`params[beginTime]`）的载体、POST 导出也在用，整字段禁用会造成静默功能回归。因此改为在**落库入口**（`SysUserServiceImpl.updateUser/updateUserProfile`）清除服务端专属字段，根治仍靠第二档的 DTO 化。
-2. **P1-2（配置矩阵）**：报告初稿称「Boot 中 yml 优先于 OS env」，实际相反 —— `SERVER_PORT`、`SPRING_SERVLET_MULTIPART_*`、`LOGGING_LEVEL_ROOT` 会**覆盖** `application.yml`。所以它们不是死键而是「隐式覆盖键」，真死键另有 11 个；清理方案已按真实优先级改写。
+2. **P1-13「slug 无唯一索引」不成立**（我最初按 `information_schema.STATISTICS.COLUMN_NAME LIKE '%slug%'` 查询时漏看——函数索引的 `COLUMN_NAME` 是 NULL）。`sql/00_init_database.sql:2081-2099` 已用函数索引实现「仅未删除行、排除空串」的 `uk_article_slug_alive`，现网库实测存在，事务探针插入重复别名得到 `ERROR 1062 ... for key 'zhi_article.uk_article_slug_alive'`。真实缺口是：`handleInsertException` 只看 `Duplicate entry` 就把**别名重复报成「标题已存在」**，以及 `selectArticleBySlug` 无 `ORDER BY`（历史重复库里随机命中）。
+3. **P1-12 的列类型清单已按实测细化**：`del_flag` char 的是 `sys_dept/sys_role/sys_user/zhi_article/zhi_category`，tinyint 的是 `zhi_friend_link/zhi_message/zhi_page/zhi_tag`；`status` 同样混用。因此只应改 char 侧，对 tinyint 列加引号属于反向误修。
+4. **P1-2（配置矩阵）**：报告初稿称「Boot 中 yml 优先于 OS env」，实际相反 —— `SERVER_PORT`、`SPRING_SERVLET_MULTIPART_*`、`LOGGING_LEVEL_ROOT` 会**覆盖** `application.yml`。所以它们不是死键而是「隐式覆盖键」，真死键另有 11 个；清理方案已按真实优先级改写。
 
 ---
 

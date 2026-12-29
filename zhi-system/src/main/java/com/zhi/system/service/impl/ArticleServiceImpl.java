@@ -218,6 +218,9 @@ public class ArticleServiceImpl implements IArticleService
     {
         String slug = article.getSlug();
         if (slug == null || slug.trim().isEmpty()) {
+            // 未填别名统一落 NULL：uk_article_slug_alive 的函数索引虽已排除空串，
+            // 但 '' 与 NULL 混存会让「有没有别名」变成两种判断方式（sitemap、伪静态回退都受影响）
+            article.setSlug(null);
             return;
         }
         slug = slug.trim();
@@ -367,7 +370,17 @@ public class ArticleServiceImpl implements IArticleService
      */
     private void handleInsertException(Exception e)
     {
-        if (e.getMessage() != null && e.getMessage().contains("Duplicate entry")) {
+        String message = e.getMessage();
+        if (message == null) {
+            return;
+        }
+        // 必须按索引名区分：zhi_article 上同时有 uk_article_title_alive 与 uk_article_slug_alive
+        // 两个唯一函数索引，只看 "Duplicate entry" 会把并发写重复**别名**报成「文章标题已存在」，
+        // 用户照着提示改标题也没用。MySQL 的报错文本里带 key '<索引名>'。
+        if (message.contains("uk_article_slug_alive")) {
+            throw new IllegalArgumentException("文章别名已被占用（可能与同时提交冲突），请更换别名后重试");
+        }
+        if (message.contains("Duplicate entry")) {
             throw new DuplicateArticleTitleException("文章标题已存在");
         }
     }
