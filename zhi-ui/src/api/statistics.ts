@@ -6,7 +6,7 @@ import type { DataResult, OperResult, QueryResult } from '@/types'
  */
 export function getStatisticsOverview(): Promise<any> {
   return request({
-    url: '/system-stats/overview',
+    url: '/statistics/overview',
     method: 'get'
   })
 }

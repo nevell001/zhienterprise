@@ -30,6 +30,7 @@ import com.zhi.system.service.ITagService;
 import com.zhi.system.service.ICommentService;
 import com.zhi.system.service.IDailyStatsService;
 import com.zhi.system.service.IVisitLogService;
+import com.zhi.system.service.IStatsOverviewService;
 import com.zhi.system.service.ISysUserService;
 import com.zhi.system.service.ISysLogininforService;
 
@@ -66,6 +67,23 @@ public class StatisticsController extends BaseController
 
     @Autowired
     private IVisitLogService visitLogService;
+
+    @Autowired
+    private IStatsOverviewService statsOverviewService;
+
+    /**
+     * 后台数据概览。
+     *
+     * <p>原先挂在 {@code zhi-admin} 的 {@code /system-stats/overview} 上：与 {@code /statistics}
+     * 同属一个有界上下文却用了第三个前缀，聚合逻辑也自成一套（把分类/标签全表读进内存数行数）。
+     * 现在统一在 {@code /statistics} 下，计数交给 {@link IStatsOverviewService}。</p>
+     */
+    @PreAuthorize("@ss.hasPermi('statistics:overview:list')")
+    @GetMapping("/overview")
+    public AjaxResult overview()
+    {
+        return success(statsOverviewService.adminOverview());
+    }
 
     /**
      * 获取近 N 日全站 PV/UV

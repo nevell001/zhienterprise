@@ -33,6 +33,9 @@ class StatisticsControllerTest {
     private MockMvc mockMvc;
 
     @MockBean
+    private com.zhi.system.service.IStatsOverviewService statsOverviewService;
+
+    @MockBean
     private com.zhi.system.service.IArticleService articleService;
 
     @MockBean

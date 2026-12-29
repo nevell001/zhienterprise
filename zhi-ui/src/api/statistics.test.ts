@@ -21,7 +21,7 @@ describe('Statistics API 测试', () => {
     it('应该调用数据概览统计接口', () => {
       statisticsApi.getStatisticsOverview()
       expect(request).toHaveBeenCalledWith({
-        url: '/system-stats/overview',
+        url: '/statistics/overview',
         method: 'get'
       })
     })

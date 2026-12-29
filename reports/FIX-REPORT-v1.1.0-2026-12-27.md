@@ -8,7 +8,7 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| 后端 `mvn test` | **1639 tests，0 failures / 0 errors / 0 skipped** |
+| 后端 `mvn test` | **1645 tests，0 failures / 0 errors / 0 skipped** |
 | 前端 `npm run test` | **234 文件 / 2079 tests 全过** |
 | 前端 `npm run audit` | 产线依赖 **0 漏洞**；完整审计剩 4 个中危（均为开发/测试链） |
 | 前端 `npm run typecheck` | 通过 |
@@ -399,3 +399,26 @@
 **守卫**：`FrontFriendLinkControllerTest.adminControllerNoLongerExposesPublicEndpoints()` 反射断言管理控制器不再有任何含 `front`/`apply` 的映射或 `@Anonymous`；`securityConfigHasNoHardcodedSystemPermitAll()` 断言 `SecurityConfig` 源码不再出现 `/system/friendLink`。测试统计：服务层 +7、新控制器 +6、旧控制器测试净减 5（迁移走的内容由前者覆盖）。
 
 **验证**：`mvn -B clean verify` 通过（**1639 tests**，0 失败，Checkstyle 7 模块 0 violations）；前端 234 文件 / 2079 tests 全过，format/lint/typecheck/coverage 均通过。
+
+## 二十八、设计审查第二档 F：统计上下文收敛（2026-12-29 续二十三）
+
+**问题**：同一批站点计数分处三处、三套 URL 前缀、两个模块——`/statistics/*`（zhi-system，13 个端点）、`/system-stats/overview`（zhi-admin）、`/api/stats/overview`（zhi-admin 前台，匿名）。其中两份概览共用同一个权限串 `statistics:overview:list`，字段靠 `viewCount` + `totalViews` 双写「兼容旧字段名」，而且**同名不同实现**：后台概览用 `categoryService.selectCategoryList(new Category()).size()` 与 `selectTagList(new Tag()).size()` 把整表读进内存数行数，前台概览用的是对应的 `selectCategoryCount` / `selectTagCount`。前端 `api/statistics.ts` 因此必须同时知道三种前缀。
+
+**改动**：
+
+| 动作 | 说明 |
+| --- | --- |
+| 新增 `StatsOverviewVo` | 类型化概览响应（此前是 `Map<String,Object>` 直出）；`viewCount` 作为兼容 getter 只在此定义一次；类上 `@JsonInclude(NON_NULL)` 保证前台不会出现 `"userCount":null` 这种「键存在但没值」的歧义形状 |
+| 新增 `IStatsOverviewService` + 实现 | 后台/前台共用一份算法，全部走 COUNT 查询；差异只在口径参数（前台：已发布文章 + 已审核评论 + 无账号规模） |
+| `/statistics/overview` | 概览并入既有统计前缀，保留 `statistics:overview:list` 权限 |
+| 删除 `SystemStatsController` | `/system-stats` 命名空间整体消失 |
+| `FrontController.getPublicStatsOverview` | 从 30 行重复聚合改为一次委派 |
+| 前端 | `api/statistics.ts` 的 `/system-stats/overview` → `/statistics/overview`（含两个测试文件同步） |
+
+**测试**：`StatsOverviewServiceImplTest` +4（COUNT 而非全表、后台口径不预设状态、前台仅已发布且绝不调用账号统计、服务返回 null 不炸）；`StatsNamespaceContractTest` +2（`/statistics` 下确有带权限注解的 `GET /overview`；反射断言 `SystemStatsController` 已不存在）；`FrontControllerTest.statsOverviewShouldExposePublicCountersOnly` 改为断言控制器走 `publicOverview()` 且**从不调用** `adminOverview()`（这是安全属性：误调后台口径会把草稿计数与账号规模暴露给匿名请求）。
+
+**过程中踩到并修掉的两处**：
+1. 给 `StatisticsController` 加依赖后，它的 `@WebMvcTest` 切片因缺少对应 `@MockBean` 而整个上下文加载失败（18 条用例连锁报错）——切片测试对控制器构造函数敏感，加依赖必须同步补 mock。
+2. 首版 `StatsNamespaceContractTest` 把断言方向写反（`assertFalse(leftovers.isEmpty())`），且失败消息打印出空列表却断言失败——正是「断言与消息不一致」的自查样本，已改为 `assertTrue` 并移除多余 import。
+
+**验证**：`mvn -B clean verify` 通过（**1645 tests**，0 失败，Checkstyle 7 模块 0 violations）；前端 234 文件 / 2079 tests 全过。

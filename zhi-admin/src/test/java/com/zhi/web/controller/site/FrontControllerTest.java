@@ -61,6 +61,7 @@ class FrontControllerTest
     private ISettingService settingService;
     private ITagService tagService;
     private IVisitLogService visitLogService;
+    private com.zhi.system.service.IStatsOverviewService statsOverviewService;
     private FrontController controller;
     private MockMvc mockMvc;
     private ObjectMapper objectMapper;
@@ -74,6 +75,7 @@ class FrontControllerTest
         settingService = mock(ISettingService.class);
         tagService = mock(ITagService.class);
         visitLogService = mock(IVisitLogService.class);
+        statsOverviewService = mock(com.zhi.system.service.IStatsOverviewService.class);
 
         controller = new FrontController();
         ReflectionTestUtils.setField(controller, "articleService", articleService);
@@ -82,6 +84,7 @@ class FrontControllerTest
         ReflectionTestUtils.setField(controller, "settingService", settingService);
         ReflectionTestUtils.setField(controller, "tagService", tagService);
         ReflectionTestUtils.setField(controller, "visitLogService", visitLogService);
+        ReflectionTestUtils.setField(controller, "statsOverviewService", statsOverviewService);
 
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
         objectMapper = new ObjectMapper();
@@ -139,14 +142,23 @@ class FrontControllerTest
             "资讯仍走 /article/{slug}：" + xml);
     }
 
+    /**
+     * 前台概览必须走「公开口径」，且不得出现账号规模。
+     *
+     * <p>计数口径本身由 {@code StatsOverviewServiceImplTest} 覆盖；这里守的是控制器最容易犯的两件事：
+     * 误调后台口径（会把草稿/未审核计数暴露给匿名请求），以及把 {@code userCount} 序列化出去。
+     * VO 上的 {@code @JsonInclude(NON_NULL)} 保证 null 字段整体缺席，而不是输出 {@code "userCount":null}。</p>
+     */
     @Test
     void statsOverviewShouldExposePublicCountersOnly() throws Exception
     {
-        when(articleService.selectArticleCount(any(Article.class))).thenReturn(12L);
-        when(commentService.selectCommentCount(any(Comment.class))).thenReturn(34L);
-        when(categoryService.selectCategoryCount(any(Category.class))).thenReturn(2L);
-        when(tagService.selectTagCount(any(Tag.class))).thenReturn(1L);
-        when(articleService.selectTotalViewCount()).thenReturn(567L);
+        com.zhi.system.domain.vo.StatsOverviewVo vo = new com.zhi.system.domain.vo.StatsOverviewVo();
+        vo.setArticleCount(12L);
+        vo.setCommentCount(34L);
+        vo.setCategoryCount(2L);
+        vo.setTagCount(1L);
+        vo.setTotalViews(567L);
+        when(statsOverviewService.publicOverview()).thenReturn(vo);
 
         mockMvc.perform(get("/api/stats/overview"))
             .andExpect(status().isOk())
@@ -159,6 +171,10 @@ class FrontControllerTest
             .andExpect(jsonPath("$.data.viewCount").value(567))
             // 公开接口不得泄露注册用户数等后台信息
             .andExpect(jsonPath("$.data.userCount").doesNotExist());
+
+        // 关键：绝不允许走后台口径（那会带出草稿计数与账号规模）
+        verify(statsOverviewService).publicOverview();
+        verify(statsOverviewService, never()).adminOverview();
     }
 
     @Test

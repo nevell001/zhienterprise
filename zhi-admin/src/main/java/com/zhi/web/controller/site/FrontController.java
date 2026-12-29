@@ -43,6 +43,7 @@ import com.zhi.system.service.IArticleService;
 import com.zhi.system.service.ICategoryService;
 import com.zhi.system.service.ICommentService;
 import com.zhi.system.service.ISettingService;
+import com.zhi.system.service.IStatsOverviewService;
 import com.zhi.system.service.ITagService;
 import com.zhi.system.service.IVisitLogService;
 import com.zhi.system.service.ISysConfigService;
@@ -110,42 +111,24 @@ public class FrontController extends BaseController
     private ITagService tagService;
 
     @Autowired
+    private IStatsOverviewService statsOverviewService;
+
+    @Autowired
     private ISysConfigService sysConfigService;
 
     /**
      * 获取前台公开展示的统计概览（匿名可访问）
      *
      * <p>只返回站点内容维度的公开计数（已发布文章/分类/标签/已通过评论/总浏览量），
-     * 不包含注册用户数、系统运行状态等后台敏感信息。
-     * 后台完整统计请使用 {@code /system-stats/overview}（需要 statistics:overview:list 权限）。</p>
+     * 不包含注册用户数、系统运行状态等后台敏感信息；口径与后台概览共用
+     * {@link IStatsOverviewService}，避免两处数字各说各话。
+     * 后台完整统计请使用 {@code /statistics/overview}（需要 statistics:overview:list 权限）。</p>
      */
     @Anonymous
     @GetMapping("/stats/overview")
     public AjaxResult getPublicStatsOverview()
     {
-        Map<String, Object> data = new HashMap<>();
-
-        Article articleQuery = new Article();
-        articleQuery.setStatus(1L); // 只统计已发布文章
-        long articleCount = articleService.selectArticleCount(articleQuery);
-
-        Comment commentQuery = new Comment();
-        commentQuery.setStatus("1"); // 只统计已通过审核的评论
-        long commentCount = commentService.selectCommentCount(commentQuery);
-
-        long categoryCount = categoryService.selectCategoryCount(new Category());
-        long tagCount = tagService.selectTagCount(new Tag());
-        long totalViews = articleService.selectTotalViewCount();
-
-        data.put("articleCount", articleCount);
-        data.put("categoryCount", categoryCount);
-        data.put("tagCount", tagCount);
-        data.put("commentCount", commentCount);
-        data.put("totalViews", totalViews);
-        // 兼容后台概览的字段名
-        data.put("viewCount", totalViews);
-
-        return success(data);
+        return success(statsOverviewService.publicOverview());
     }
 
     /**
