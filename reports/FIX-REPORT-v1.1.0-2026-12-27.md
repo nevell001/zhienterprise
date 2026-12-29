@@ -518,3 +518,13 @@
 **验证**：`SettingControllerTest`（29）通过；`mvn -B clean verify` 通过（**1650 tests**，0 失败，Checkstyle 0 违规）。
 
 **未完成**：用户/角色/菜单等系统管理写接口仍直接绑定实体；真实 HTTP 状态码与第三档改造仍待处理。
+
+## 三十七、设计审查第二档 O：用户新增/修改接口 DTO 化（2026-12-29 续三十二）
+
+**问题**：`POST/PUT /system/user` 以 `@Validated @RequestBody SysUser` 接参，请求体可携带 `userType`、`delFlag`、`loginIp`、`loginDate`、`pwdUpdateDate` 等实体字段；虽然 `SysUserServiceImpl` 已剥离口令与登录痕迹，但字段面仍过宽。
+
+**改动**：新增 `SysUserUpsertBody`（userId/deptId/userName/nickname/email/phonenumber/sex/avatar/password/status/remark/roleIds/postIds），保留原 `@NotBlank`/`@Size`/`@Email` 校验；`SysUserController.add/edit` 改为接收 DTO 后映射为 `SysUser`；`SysUserControllerTokenInvalidationTest` 中直接调用控制器方法的用例改为构造 DTO。
+
+**验证**：`SysUserControllerTokenInvalidationTest`（10）、`SysUserServiceImplTest` 等通过；`mvn -B clean verify` 通过（**1650 tests**，0 失败，Checkstyle 0 违规）。
+
+**未完成**：角色/菜单/部门/岗位/字典/通知公告等系统管理写接口仍绑定实体；真实 HTTP 状态码与第三档改造待处理。

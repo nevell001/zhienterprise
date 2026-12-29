@@ -105,7 +105,7 @@ class SysUserControllerTokenInvalidationTest
         user.setPassword("12345");
         user.setRoleIds(new Long[] { 5L });
 
-        AjaxResult result = controller.add(user);
+        AjaxResult result = controller.add(bodyOf(user));
 
         assertThat(result.isSuccess()).isFalse();
         verify(userService, never()).insertUser(any(SysUser.class));
@@ -161,7 +161,7 @@ class SysUserControllerTokenInvalidationTest
         SysUser user = user(2L, "0");
         user.setRoleIds(new Long[] { 5L, 6L });
 
-        assertThat(controller.edit(user).isSuccess()).isTrue();
+        assertThat(controller.edit(bodyOf(user)).isSuccess()).isTrue();
 
         verify(tokenService).deleteLoginUserByUserId(2L);
     }
@@ -175,7 +175,7 @@ class SysUserControllerTokenInvalidationTest
         SysUser user = user(2L, "0");
         user.setRoleIds(new Long[] { 5L });
 
-        assertThat(controller.edit(user).isSuccess()).isTrue();
+        assertThat(controller.edit(bodyOf(user)).isSuccess()).isTrue();
 
         verify(tokenService, never()).deleteLoginUserByUserId(any());
     }
@@ -188,5 +188,25 @@ class SysUserControllerTokenInvalidationTest
         user.setStatus(status);
         user.setPassword("NewPass1!");
         return user;
+    }
+
+    private com.zhi.web.controller.system.dto.SysUserUpsertBody bodyOf(SysUser user)
+    {
+        com.zhi.web.controller.system.dto.SysUserUpsertBody body =
+            new com.zhi.web.controller.system.dto.SysUserUpsertBody();
+        body.setUserId(user.getUserId());
+        body.setDeptId(user.getDeptId());
+        body.setUserName(user.getUserName());
+        body.setNickName(user.getNickName());
+        body.setEmail(user.getEmail());
+        body.setPhonenumber(user.getPhonenumber());
+        body.setSex(user.getSex());
+        body.setAvatar(user.getAvatar());
+        body.setPassword(user.getPassword());
+        body.setStatus(user.getStatus());
+        body.setRemark(user.getRemark());
+        body.setRoleIds(user.getRoleIds());
+        body.setPostIds(user.getPostIds());
+        return body;
     }
 }

@@ -131,8 +131,9 @@ public class SysUserController extends BaseController
     @PreAuthorize("@ss.hasPermi('system:user:add')")
     @Log(title = "用户管理", businessType = BusinessType.INSERT)
     @PostMapping
-    public AjaxResult add(@Validated @RequestBody SysUser user)
+    public AjaxResult add(@Validated @RequestBody com.zhi.web.controller.system.dto.SysUserUpsertBody body)
     {
+        SysUser user = toUser(body);
         deptService.checkDeptDataScope(user.getDeptId());
         roleService.checkRoleDataScope(user.getRoleIds());
         if (!userService.checkUserNameUnique(user))
@@ -163,8 +164,9 @@ public class SysUserController extends BaseController
     @PreAuthorize("@ss.hasPermi('system:user:edit')")
     @Log(title = "用户管理", businessType = BusinessType.UPDATE)
     @PutMapping
-    public AjaxResult edit(@Validated @RequestBody SysUser user)
+    public AjaxResult edit(@Validated @RequestBody com.zhi.web.controller.system.dto.SysUserUpsertBody body)
     {
+        SysUser user = toUser(body);
         userService.checkUserAllowed(user);
         userService.checkUserDataScope(user.getUserId());
         deptService.checkDeptDataScope(user.getDeptId());
@@ -300,5 +302,25 @@ public class SysUserController extends BaseController
     public AjaxResult deptTree(SysDept dept)
     {
         return success(deptService.selectDeptTreeList(dept));
+    }
+
+    /** 白名单 DTO → SysUser；password 仅在 add 中使用，edit 中会被 service 层再次剥离 */
+    private SysUser toUser(com.zhi.web.controller.system.dto.SysUserUpsertBody body)
+    {
+        SysUser user = new SysUser();
+        user.setUserId(body.getUserId());
+        user.setDeptId(body.getDeptId());
+        user.setUserName(body.getUserName());
+        user.setNickName(body.getNickName());
+        user.setEmail(body.getEmail());
+        user.setPhonenumber(body.getPhonenumber());
+        user.setSex(body.getSex());
+        user.setAvatar(body.getAvatar());
+        user.setPassword(body.getPassword());
+        user.setStatus(body.getStatus());
+        user.setRemark(body.getRemark());
+        user.setRoleIds(body.getRoleIds());
+        user.setPostIds(body.getPostIds());
+        return user;
     }
 }
