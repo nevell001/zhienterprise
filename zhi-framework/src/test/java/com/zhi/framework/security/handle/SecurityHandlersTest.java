@@ -104,10 +104,30 @@ class SecurityHandlersTest
 
         entryPoint.commence(target, response, new InsufficientAuthenticationException("Full authentication is required"));
 
-        assertThat(response.getStatus()).isEqualTo(HttpStatus.SUCCESS);
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(response.getContentType()).contains("application/json");
         assertThat(bodyOf(response).getInteger("code")).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(bodyOf(response).getString("msg")).contains("/system/stats/overview").contains("认证失败");
+    }
+
+    @Test
+    void unknownPathReturnsReal404InsteadOfUnauthenticated() throws Exception
+    {
+        AuthenticationEntryPointImpl entryPoint = new AuthenticationEntryPointImpl();
+        org.springframework.context.ApplicationContext ctx = mock(org.springframework.context.ApplicationContext.class);
+        org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping mapping =
+            mock(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
+        when(ctx.getBean("requestMappingHandlerMapping")).thenReturn(mapping);
+        when(mapping.getHandler(any())).thenReturn(null);
+        ReflectionTestUtils.setField(entryPoint, "applicationContext", ctx);
+
+        MockHttpServletRequest target = new MockHttpServletRequest("GET", "/api/does-not-exist");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        entryPoint.commence(target, response, new InsufficientAuthenticationException("no auth"));
+
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(bodyOf(response).getInteger("code")).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(bodyOf(response).getString("msg")).contains("不存在");
     }
 
     @Test

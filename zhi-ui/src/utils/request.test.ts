@@ -551,6 +551,16 @@ describe('Request 工具函数测试', () => {
       )
     })
 
+    it('真实 HTTP 401 复用站点匿名读取降级逻辑', async () => {
+      const handler = capturedInterceptors.error
+      const error = {
+        message: 'Request failed with status code 401',
+        config: { method: 'get', url: '/api/article/1' },
+        response: { data: { code: 401, msg: '认证失败' }, status: 401 }
+      }
+      await expect(handler!(error)).resolves.toEqual({ code: 200, data: null, msg: '匿名访问' })
+    })
+
     it('403 权限不足优先展示服务端消息', async () => {
       const handler = capturedInterceptors.error
       const error = {

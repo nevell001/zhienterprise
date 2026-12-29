@@ -119,6 +119,42 @@ service.interceptors.request.use(
 /** 判断当前浏览器地址是否为站点前台页面 */
 export const isFrontSitePath = (path: string): boolean => isSitePublicPath(path)
 
+/**
+ * 401 统一处理：HTTP 200 + body.code=401（旧）与真实 HTTP 401（新）共用。
+ * 站点公开路径的匿名读取降级为空结果，写请求仍拒绝；后台页面清状态跳登录。
+ */
+function handleUnauthorizedResponse(res: any) {
+  // 会话已失效：前端只清非敏感登录提示与旧版可读 Cookie，HttpOnly JWT 由服务端过期/退出清理
+  clearAuthHint()
+  // 检查当前访问的路径是否为站点前台页面
+  const currentPath = window.location.pathname
+  const isFrontPath = isFrontSitePath(currentPath)
+
+  // 站点前台的匿名读取：401 是正常的“未登录”，降级为空结果而非跳转登录页
+  if (isFrontPath) {
+    const method = String(res.config?.method || 'get').toLowerCase()
+    const isReadOnly = method === 'get' || method === 'head' || method === 'options'
+    if (isReadOnly) {
+      logger.warn('匿名用户访问站点页面，返回空数据或默认数据')
+      // 对于站点前台页面，返回空数据而不是强制登录
+      return Promise.resolve({ code: 200, data: null, msg: '匿名访问' })
+    }
+    // 写请求不能伪装成功：留言/咨询/评论等提交遇到 401 时若 resolve，页面会误报“提交成功”
+    logger.warn('前台写请求鉴权失败，按失败返回', { url: res.config?.url, method })
+    return Promise.reject(new Error(res.data?.msg || '登录状态已失效，请刷新页面后重试'))
+  }
+
+  // 对于后台管理页面，清除用户状态并重定向到登录页
+  logger.warn('登录状态已过期，清除用户状态并重定向到登录页')
+  const userStore = useUserStore()
+  userStore.token = ''
+  userStore.roles = []
+  userStore.permissions = []
+  // 使用 window.location.replace 避免重复历史记录
+  window.location.replace('/login')
+  return Promise.reject('无效的会话，或者会话已过期，请重新登录。')
+}
+
 // 响应拦截器
 service.interceptors.response.use(
   (res: AxiosResponse) => {
@@ -131,35 +167,7 @@ service.interceptors.response.use(
       return res.data
     }
     if (code === 401) {
-      // 会话已失效：前端只清非敏感登录提示与旧版可读 Cookie，HttpOnly JWT 由服务端过期/退出清理
-      clearAuthHint()
-      // 检查当前访问的路径是否为站点前台页面
-      const currentPath = window.location.pathname
-      const isFrontPath = isFrontSitePath(currentPath)
-
-      // 站点前台的匿名读取：401 是正常的“未登录”，降级为空结果而非跳转登录页
-      if (isFrontPath) {
-        const method = String(res.config?.method || 'get').toLowerCase()
-        const isReadOnly = method === 'get' || method === 'head' || method === 'options'
-        if (isReadOnly) {
-          logger.warn('匿名用户访问站点页面，返回空数据或默认数据')
-          // 对于站点前台页面，返回空数据而不是强制登录
-          return Promise.resolve({ code: 200, data: null, msg: '匿名访问' })
-        }
-        // 写请求不能伪装成功：留言/咨询/评论等提交遇到 401 时若 resolve，页面会误报“提交成功”
-        logger.warn('前台写请求鉴权失败，按失败返回', { url: res.config?.url, method })
-        return Promise.reject(new Error(res.data?.msg || '登录状态已失效，请刷新页面后重试'))
-      }
-
-      // 对于后台管理页面，清除用户状态并重定向到登录页
-      logger.warn('登录状态已过期，清除用户状态并重定向到登录页')
-      const userStore = useUserStore()
-      userStore.token = ''
-      userStore.roles = []
-      userStore.permissions = []
-      // 使用 window.location.replace 避免重复历史记录
-      window.location.replace('/login')
-      return Promise.reject('无效的会话，或者会话已过期，请重新登录。')
+      return handleUnauthorizedResponse(res)
     } else if (code === 428) {
       // 强制改密：后端对仍使用默认口令的会话统一返回 428（含 /statistics 等后台命名空间）。
       // 必须在这里收口跳改密页 —— 否则按 default 提示「系统未知错误」，用户根本不知道要改密码。
@@ -198,6 +206,15 @@ service.interceptors.response.use(
     }
   },
   error => {
+    // 未认证现在返回真实 HTTP 401；复用与 HTTP 200+body.code=401 完全相同的降级/跳转逻辑
+    if (error?.response?.data?.code === 401) {
+      return handleUnauthorizedResponse({
+        data: error.response.data,
+        config: error.config,
+        request: error.request,
+        status: error.response.status
+      })
+    }
     // 后端部分错误已返回真实 HTTP 状态（如 403 权限不足、413 上传超限），
     // 此时 Axios 走 error 分支；优先展示服务端 body.msg，避免只显示「系统接口 413 异常」。
     const serverMsg =

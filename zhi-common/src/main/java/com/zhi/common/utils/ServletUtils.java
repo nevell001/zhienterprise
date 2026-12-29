@@ -151,9 +151,20 @@ public class ServletUtils
      */
     public static void renderString(HttpServletResponse response, String string)
     {
+        renderString(response, 200, string);
+    }
+
+    /**
+     * 以指定 HTTP 状态码渲染 JSON 字符串。
+     *
+     * <p>安全入口曾无论结果都写 200（仅靠 body.code 表达错误），导致网关/CDN/监控
+     * 看到 100% 成功，未知路径也被渲染成「认证失败」。需要真实状态的调用方用这个重载。</p>
+     */
+    public static void renderString(HttpServletResponse response, int status, String string)
+    {
         try
         {
-            response.setStatus(200);
+            response.setStatus(status);
             response.setContentType("application/json");
             response.setCharacterEncoding("utf-8");
             response.getWriter().print(string);

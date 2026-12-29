@@ -8,8 +8,8 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| 后端 `mvn test` | **1653 tests，0 failures / 0 errors / 0 skipped** |
-| 前端 `npm run test` | **235 文件 / 2139 tests 全过** |
+| 后端 `mvn test` | **1654 tests，0 failures / 0 errors / 0 skipped** |
+| 前端 `npm run test` | **235 文件 / 2141 tests 全过** |
 | 前端 `npm run audit` | 产线依赖 **0 漏洞**；完整审计剩 4 个中危（均为开发/测试链） |
 | 前端 `npm run typecheck` | 通过 |
 | 前端 `npm run lint:check` | 通过 |
@@ -580,3 +580,16 @@
 **测试**：`SearchHealthIndicatorTest` +2（降级/正常两种状态，断言 overall 仍 UP）；`mvn -B clean verify` 通过（**1653 tests**，0 失败，Checkstyle 0 违规）。
 
 **未完成**：告警通道（邮件/Webhook）、巨型组件拆分、CI 脚本下沉、compose `project name` 隔离仍未做。
+
+## 四十一、认证入口真实 HTTP 401/404 与前端兼容（2026-12-29 续三十六）
+
+**问题**：`AuthenticationEntryPointImpl` 通过 `ServletUtils.renderString` 把所有未认证请求写成 HTTP 200 + body.code 401；而安全链对未知路径也会触发未认证，于是 `/api/does-not-exist` 被渲染成「认证失败」并返回 HTTP 200，前端只能把站点 401 一律降级成空数据，路径写错时页面静默空白，监控也看不到 4xx。
+
+**改动**：
+- `ServletUtils` 新增 `renderString(response, status, string)` 重载；
+- `AuthenticationEntryPointImpl` 按 `RequestMappingHandlerMapping` 判断是否存在映射：存在 → 真实 HTTP **401** + body.code 401；不存在 → 真实 HTTP **404** + body.code 404「请求的资源不存在」；取不到映射信息时保守按 401；
+- 前端 `request.ts` 抽出 `handleUnauthorizedResponse()`，HTTP 200+code 401 与真实 HTTP 401 共用同一套「前台公开读取降级/前台写拒绝/后台清状态跳登录」逻辑；错误分支识别真实 401 后复用该函数。
+
+**测试**：`SecurityHandlersTest` 改为断言 HTTP 401，并新增未知路径返回 HTTP 404 的用例（mock RequestMappingHandlerMapping）；前端新增「真实 HTTP 401 复用站点匿名读取降级」用例；`mvn -B clean verify` 通过（**1654 tests**，0 失败，Checkstyle 0 违规），前端 **235 文件 / 2141 tests** 全过。
+
+**仍未完成**：`ServiceException`/`RuntimeException` 等业务错误仍返回 HTTP 200 + body.code；统一错误码注册表与其余 4xx/5xx 映射需在兼容层中继续推进。
