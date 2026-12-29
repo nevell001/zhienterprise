@@ -296,6 +296,7 @@ public class FrontController extends BaseController
 
         // 构建返回数据结构，包含文章主体和额外信息（上下篇文章、分类信息等）
         Map<String, Object> result = new HashMap<>();
+        stripInternalFields(article);
         result.put("article", article);
         result.put("extraInfo", extraInfo);
         return success(result);
@@ -314,7 +315,7 @@ public class FrontController extends BaseController
 
         startPage(); // 启用分页
         List<Article> list = articleService.selectArticleList(article);
-        return getDataTable(list);
+        return getDataTable(stripInternalFields(list));
     }
 
     /**
@@ -352,7 +353,7 @@ public class FrontController extends BaseController
             list = articleService.selectArticleList(article);
         }
         
-        return getDataTable(list);
+        return getDataTable(stripInternalFields(list));
     }
 
     /**
@@ -379,7 +380,7 @@ public class FrontController extends BaseController
 
         startPage(); // 启用分页
         List<Article> list = articleService.selectArticleList(article);
-        return getDataTable(list);
+        return getDataTable(stripInternalFields(list));
     }
 
     /**
@@ -391,7 +392,7 @@ public class FrontController extends BaseController
     {
         startPage(); // 启用分页
         List<Article> list = articleService.selectArticlesByTagId(tagId);
-        return getDataTable(list);
+        return getDataTable(stripInternalFields(list));
     }
 
     /**
@@ -407,7 +408,7 @@ public class FrontController extends BaseController
 
         startPage(); // 启用分页
         List<Article> list = articleService.selectHotArticles(article);
-        return getDataTable(list);
+        return getDataTable(stripInternalFields(list));
     }
 
     /**
@@ -446,7 +447,7 @@ public class FrontController extends BaseController
     public AjaxResult getRelatedArticles(@PathVariable("id") Long id)
     {
         List<Article> relatedArticles = articleService.selectRelatedArticles(id);
-        return success(relatedArticles);
+        return success(stripInternalFields(relatedArticles));
     }
 
     /**
@@ -1006,5 +1007,45 @@ public class FrontController extends BaseController
         {
             return null;
         }
+    }
+
+    /**
+     * 清除只供后台使用的字段，再交给公开响应序列化。
+     *
+     * <p>前台列表/详情直接返回持久化实体，曾把 {@code contentMd}（Markdown 编辑器原稿，可能与
+     * 已渲染正文不同）、{@code authorId}/{@code authorName}（后台账号身份）、{@code delFlag}
+     * 与 {@code createBy/updateBy/remark} 等内部审计列暴露给匿名访问者。
+     * 不能靠 {@code @JsonView} 解决：响应外层是 AjaxResult 包装对象，激活视图会把未标注的
+     * {@code code}/{@code rows} 一并过滤掉（实测整包变空），所以这里显式在控制器出口脱敏。
+     * 管理端接口不经过此处，编辑器仍能拿到完整字段。</p>
+     */
+    private Article stripInternalFields(Article article)
+    {
+        if (article == null)
+        {
+            return null;
+        }
+        article.setContentMd(null);
+        article.setAuthorId(null);
+        article.setAuthorName(null);
+        // delFlag 的 getter 在 null 时会默认回 0（只表示未删除，非敏感信息），这里仍显式置空以表明意图
+        article.setDelFlag(null);
+        article.setTagIds(null);
+        article.setCreateBy(null);
+        article.setUpdateBy(null);
+        article.setRemark(null);
+        return article;
+    }
+
+    private List<Article> stripInternalFields(List<Article> articles)
+    {
+        if (articles != null)
+        {
+            for (Article article : articles)
+            {
+                stripInternalFields(article);
+            }
+        }
+        return articles;
     }
 }

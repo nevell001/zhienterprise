@@ -8,7 +8,7 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| 后端 `mvn test` | **1645 tests，0 failures / 0 errors / 0 skipped** |
+| 后端 `mvn test` | **1646 tests，0 failures / 0 errors / 0 skipped** |
 | 前端 `npm run test` | **234 文件 / 2079 tests 全过** |
 | 前端 `npm run audit` | 产线依赖 **0 漏洞**；完整审计剩 4 个中危（均为开发/测试链） |
 | 前端 `npm run typecheck` | 通过 |
@@ -422,3 +422,15 @@
 2. 首版 `StatsNamespaceContractTest` 把断言方向写反（`assertFalse(leftovers.isEmpty())`），且失败消息打印出空列表却断言失败——正是「断言与消息不一致」的自查样本，已改为 `assertTrue` 并移除多余 import。
 
 **验证**：`mvn -B clean verify` 通过（**1645 tests**，0 失败，Checkstyle 7 模块 0 violations）；前端 234 文件 / 2079 tests 全过。
+
+## 二十九、设计审查第二档 G：前台响应脱敏（2026-12-29 续二十四）
+
+**问题**：前台 `/api/article/{key}` 直接返回持久化 `Article` 实体（实测 41 个字段），匿名访问者可读到 `contentMd`（Markdown 编辑器原稿，可能与已渲染正文不一致）、`authorId`/`authorName`（后台账号身份）、`tagIds`、`createBy`/`updateBy`/`remark` 等内部字段。列表/搜索/热门/相关/分类/标签接口同样返回该实体（列表查询虽不投影正文，但身份与审计字段仍在）。
+
+**改动**：在 `FrontController` 出口统一调用 `stripInternalFields` 清除 `contentMd`、`authorId`、`authorName`、`tagIds`、`createBy`、`updateBy`、`remark`（`delFlag` 的 getter 在 null 时默认回 0，它只表示未删除，不属于敏感信息）。管理端接口不经过此处，编辑器仍能拿到完整字段，`ArticleServiceImpl` 等写路径不受影响。
+
+**一次失败尝试（已回退，记录供后来者避免重踩）**：先用 Jackson `@JsonView(Public)` 做通用视图脱敏，结果 4 条既有前台测试与新增契约测试同时失败——Spring MVC 把视图作用到外层 `AjaxResult` 包装对象，未标注视图的 `code`/`rows` 被一并过滤，整个响应变成空对象；类级 `@JsonView` 在 Spring MVC 下也不被采纳。结论：对「包装对象 + 内嵌实体」的响应，不能用 `@JsonView` 做字段级收口，应在控制器出口显式脱敏或用专门 DTO。该实验已 `git checkout` 回退，未进入提交。
+
+**测试**：`FrontControllerTest` 新增 `articleDetailShouldHideInternalFields`：断言 `content` 等公开字段仍在，同时 `contentMd`/`authorId`/`authorName`/`remark`/`tagIds` 已从响应 JSON 消失；原有 27 条前台测试全部保持通过（含草稿不记 PV、评论邮箱不外泄等）。
+
+**验证**：`mvn -B clean verify` 通过（**1646 tests**，0 失败，Checkstyle 7 模块 0 violations）；前端 234 文件 / 2079 tests 全过（本批无前端改动）。

@@ -595,6 +595,38 @@ class FrontControllerTest
         verify(visitLogService).recordVisit(eq("article"), eq(7L), eq("/solutions/7"), anyString(), any());
     }
 
+    /**
+     * 前台详情不得泄露内部字段。
+     *
+     * <p>匿名响应曾包含 {@code contentMd}（编辑器原稿，可能与已渲染正文不同）、
+     * {@code authorId}/{@code authorName}（后台账号身份）、{@code delFlag} 与审计列。
+     * 这里同时断言公开字段仍在，防止将来「整个字段表一起清空」式误修。</p>
+     */
+    @Test
+    void articleDetailShouldHideInternalFields() throws Exception
+    {
+        Article article = publishedArticle(7L);
+        article.setContent("<p>已渲染正文</p>");
+        article.setContentMd("# 编辑器原稿");
+        article.setAuthorId(9L);
+        article.setAuthorName("内部运营账号");
+        article.setCreateBy("admin");
+        article.setRemark("内部备注");
+        article.setTagIds(java.util.List.of(3L));
+        when(articleService.selectArticleById(7L)).thenReturn(article);
+        when(settingService.selectSettingValueByKey("view_count_enabled")).thenReturn("false");
+
+        mockMvc.perform(get("/api/article/7"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.code").value(200))
+            .andExpect(jsonPath("$.data.article.content").value("<p>已渲染正文</p>"))
+            .andExpect(jsonPath("$.data.article.contentMd").doesNotExist())
+            .andExpect(jsonPath("$.data.article.authorId").doesNotExist())
+            .andExpect(jsonPath("$.data.article.authorName").doesNotExist())
+            .andExpect(jsonPath("$.data.article.remark").doesNotExist())
+            .andExpect(jsonPath("$.data.article.tagIds").doesNotExist());
+    }
+
     /** 非法/伪造 path 不得写入统计明细，回退为文章规范路径 */
     @Test
     void articleDetailShouldFallbackForInvalidPagePath() throws Exception
