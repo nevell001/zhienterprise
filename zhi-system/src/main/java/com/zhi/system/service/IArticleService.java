@@ -292,4 +292,10 @@ public interface IArticleService
      * 清理所有文章的过期/超量修订历史（每日任务调用），返回删除的版本数量
      */
     public int pruneAllRevisionHistories();
+
+    /**
+     * FULLTEXT 全文检索当前是否处于降级窗口（索引缺失后临时改用 LIKE）。
+     * 供 Actuator health 暴露，便于运维发现索引缺失或数据库异常。
+     */
+    boolean isFullTextDegraded();
 }

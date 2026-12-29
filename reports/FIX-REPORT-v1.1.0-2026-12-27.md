@@ -8,7 +8,7 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| 后端 `mvn test` | **1651 tests，0 failures / 0 errors / 0 skipped** |
+| 后端 `mvn test` | **1653 tests，0 failures / 0 errors / 0 skipped** |
 | 前端 `npm run test` | **235 文件 / 2139 tests 全过** |
 | 前端 `npm run audit` | 产线依赖 **0 漏洞**；完整审计剩 4 个中危（均为开发/测试链） |
 | 前端 `npm run typecheck` | 通过 |
@@ -570,3 +570,13 @@
 **验证**：`mvn -B clean verify` 通过（**1651 tests**，0 失败，Checkstyle 0 违规）；开发库执行新版 `sql/00_init_database.sql` 成功，`zhi_schema_version` 记录为 `1.1.0`（重复执行幂等）；`release-assets.test.ts` 33 条通过。
 
 **说明**：这只是版本记录与 SQL 同步策略的第一步，尚未实现按版本跳过补丁、自动回滚或迁移历史审计；第三档的巨型组件拆分、CI 脚本下沉、可观测性告警、compose `project name` 隔离仍未完成。
+
+## 四十、第三档起步二：全文检索降级可观测（2026-12-29 续三十五）
+
+**问题**：FULLTEXT 缺失时搜索降级为 LIKE（300 秒重试窗口），但状态只出现在一行 WARN 日志里，运维无从得知索引缺失或数据库异常。
+
+**改动**：`IArticleService` 新增 `isFullTextDegraded()`，`ArticleServiceImpl` 暴露降级窗口状态；新增 `SearchHealthIndicator`（Actuator `searchHealth`），在 `/manage/actuator/health` 的 details 中输出 `fulltextDegraded` 与提示（索引名 `ft_article_title_content`）。状态保持 UP（降级非故障），避免触发容器健康检查失败导致重启循环。
+
+**测试**：`SearchHealthIndicatorTest` +2（降级/正常两种状态，断言 overall 仍 UP）；`mvn -B clean verify` 通过（**1653 tests**，0 失败，Checkstyle 0 违规）。
+
+**未完成**：告警通道（邮件/Webhook）、巨型组件拆分、CI 脚本下沉、compose `project name` 隔离仍未做。

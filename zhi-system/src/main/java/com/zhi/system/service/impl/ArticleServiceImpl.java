@@ -919,6 +919,12 @@ public class ArticleServiceImpl implements IArticleService
         return System.currentTimeMillis() < fullTextDisabledUntil;
     }
 
+    @Override
+    public boolean isFullTextDegraded()
+    {
+        return isFullTextSuppressed();
+    }
+
     /**
      * 异常链里是否为 MySQL 1191（ER_FULLTEXT_NOT_FOUND：查询的列上没有全文索引）
      */
