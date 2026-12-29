@@ -508,3 +508,13 @@
 **验证**：`MessageControllerTest`（6）通过；`mvn -B clean verify` 通过（**1650 tests**，0 失败，Checkstyle 0 违规）。本批无新增用例（现有用例已覆盖三条接口的请求/响应契约）。
 
 **未完成**：设置、用户、角色等写接口仍直接绑定实体，真实 HTTP 状态码仍待处理。
+
+## 三十六、设计审查第二档 N：站点设置写接口 DTO 化（2026-12-29 续三十一）
+
+**问题**：`SettingController` 的 add/edit/updateByKey/updateByKeyPost/updateCustomJs 均以 `@RequestBody Setting` 接参；`Setting` 上存在一个 `delFlag` 幻影字段（zhi_setting 表并无该列），且客户端可提交实体上的其它字段。
+
+**改动**：新增 `SettingUpsertBody`（id/settingKey/settingValue/description），五个写接口改为接收 DTO 后映射为 `Setting`；`custom-js` 专用权限及 sys_config 镜像、邮件键拦截等逻辑不变。`SettingControllerTest.updateCustomJsEndpointRequiresDedicatedPermission` 的反射签名同步改为新 DTO 类型。
+
+**验证**：`SettingControllerTest`（29）通过；`mvn -B clean verify` 通过（**1650 tests**，0 失败，Checkstyle 0 违规）。
+
+**未完成**：用户/角色/菜单等系统管理写接口仍直接绑定实体；真实 HTTP 状态码与第三档改造仍待处理。

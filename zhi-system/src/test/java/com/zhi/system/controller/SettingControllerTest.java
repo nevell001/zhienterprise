@@ -594,7 +594,7 @@ class SettingControllerTest {
     @Test
     void updateCustomJsEndpointRequiresDedicatedPermission() throws Exception {
         java.lang.reflect.Method m = SettingController.class.getMethod(
-            "updateCustomJs", com.zhi.system.domain.Setting.class);
+            "updateCustomJs", com.zhi.system.controller.dto.SettingUpsertBody.class);
         org.springframework.security.access.prepost.PreAuthorize pa =
             m.getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class);
         org.junit.jupiter.api.Assertions.assertNotNull(pa, "统计代码专用入口必须带权限校验");

@@ -138,9 +138,9 @@ public class SettingController extends BaseController
     @SiteCacheEvict(value = CacheConstants.SETTINGS_ALL)
     @Log(title = "站点设置", businessType = BusinessType.INSERT)
     @PostMapping
-    public AjaxResult add(@RequestBody Setting setting)
+    public AjaxResult add(@RequestBody com.zhi.system.controller.dto.SettingUpsertBody body)
     {
-        return toAjax(settingService.insertSetting(setting));
+        return toAjax(settingService.insertSetting(toSetting(body)));
     }
 
     /**
@@ -150,9 +150,9 @@ public class SettingController extends BaseController
     @SiteCacheEvict(value = CacheConstants.SETTINGS_ALL)
     @Log(title = "站点设置", businessType = BusinessType.UPDATE)
     @PutMapping
-    public AjaxResult edit(@RequestBody Setting setting)
+    public AjaxResult edit(@RequestBody com.zhi.system.controller.dto.SettingUpsertBody body)
     {
-        return toAjax(settingService.updateSetting(setting));
+        return toAjax(settingService.updateSetting(toSetting(body)));
     }
 
     /**
@@ -170,9 +170,9 @@ public class SettingController extends BaseController
     @SiteCacheEvict(value = CacheConstants.SETTINGS_ALL)
     @Log(title = "站点设置", businessType = BusinessType.UPDATE)
     @PutMapping("/updateByKey")
-    public AjaxResult updateByKey(@RequestBody Setting setting)
+    public AjaxResult updateByKey(@RequestBody com.zhi.system.controller.dto.SettingUpsertBody body)
     {
-        return applySettingUpdateByKey(setting);
+        return applySettingUpdateByKey(toSetting(body));
     }
 
     /**
@@ -183,9 +183,20 @@ public class SettingController extends BaseController
     @SiteCacheEvict(value = CacheConstants.SETTINGS_ALL)
     @Log(title = "站点设置", businessType = BusinessType.UPDATE)
     @PostMapping("/updateByKey")
-    public AjaxResult updateByKeyPost(@RequestBody Setting setting)
+    public AjaxResult updateByKeyPost(@RequestBody com.zhi.system.controller.dto.SettingUpsertBody body)
     {
-        return applySettingUpdateByKey(setting);
+        return applySettingUpdateByKey(toSetting(body));
+    }
+
+    /** 白名单 DTO → Setting 实体：delFlag 不接受客户端传入 */
+    private Setting toSetting(com.zhi.system.controller.dto.SettingUpsertBody body)
+    {
+        Setting setting = new Setting();
+        setting.setId(body.getId());
+        setting.setSettingKey(body.getSettingKey());
+        setting.setSettingValue(body.getSettingValue());
+        setting.setDescription(body.getDescription());
+        return setting;
     }
 
     /**
@@ -322,9 +333,9 @@ public class SettingController extends BaseController
     @SiteCacheEvict(value = CacheConstants.SETTINGS_ALL)
     @PostMapping("/custom-js")
     @Transactional(rollbackFor = Exception.class)
-    public AjaxResult updateCustomJs(@RequestBody Setting setting)
+    public AjaxResult updateCustomJs(@RequestBody com.zhi.system.controller.dto.SettingUpsertBody body)
     {
-        String settingValue = setting.getSettingValue();
+        String settingValue = body.getSettingValue();
         int result = settingService.updateSettingValueByKey(CUSTOM_JS_KEY, settingValue);
         if (result <= 0)
         {
