@@ -8,7 +8,7 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| 后端 `mvn test` | **1588 tests，0 failures / 0 errors / 0 skipped** |
+| 后端 `mvn test` | **1602 tests，0 failures / 0 errors / 0 skipped** |
 | 前端 `npm run test` | **234 文件 / 2076 tests 全过** |
 | 前端 `npm run audit` | 产线依赖 **0 漏洞**；完整审计剩 4 个中危（均为开发/测试链） |
 | 前端 `npm run typecheck` | 通过 |
@@ -294,3 +294,17 @@
   - **S-2 的 bind 语义用本地 Docker 实测**：目录 bind 在宿主换目录后，运行中的容器仍读到旧内容；单文件 bind 被 `mv` 覆盖后容器内该路径直接「不存在」；`stop`+`start` 后才按新路径解析。
   - **S-8 的守卫做了双向变异测试**：清单多加表/列 → 报「写在清单里但脚本不创建」「既不是建表列也没有 ADD COLUMN」；删掉一个表条目 → 报「会被脚本创建但不在清单中」；还原后转绿。
   - **S-6/S-9 用一次性库真实启动验证**：`SPRING_PROFILES_ACTIVE=production` → 日志「按生产语义处理」后紧跟阻断原因，容器退出码 1；`SPRING_PROFILES_ACTIVE=prod` → 6 秒内健康 UP，日志中 SQL 参数输出 **0 行**（证明 `application-prod.yml` 生效），`/manage/actuator/env`、`/v3/api-docs` 返回 `code:401`；dev 实例仍正常显示「按开发语义处理」并健康 UP。QA 容器与临时库已清理。
+
+## 二十四、设计审查第二档 A：性能与并发副作用（2026-12-29 续十九）
+
+> 对应 `reports/DESIGN-REVIEW-v1.1.0-2026-12-29.md` 的 P1-9 / P1-10 / P1-11（部分）/ P1-14。
+> 本批仍是零数据迁移：只改读取路径、缓存键与调度互斥，不改接口契约。
+
+| 编号 | 问题 | 修复 | 关键文件 | 测试 |
+| --- | --- | --- | --- | --- |
+| S-10 | **设置项读路径完全没有缓存**：`selectSettingValueByKey` 直连 mapper（33 个调用点），而站点开关读取散布在最热前台路径 —— 一次文章详情至少 1 次、一次评论提交至少 2 次额外点查；与之并存的是 `sys_config` 有 Redis read-through，两套抽象行为不一致 | 加 60 秒 read-through（键 `zhi:setting:<key>`，新增常量 `CacheConstants.SETTING_VALUE_PREFIX`）；`insert/update/updateByKey/delete/deleteByIds` 全部主动失效（删除前先按 id 取回键名，否则旧值会活到 TTL）；空串视为合法值照常缓存、键不存在不写占位；启动清理补 `zhi:setting:*`（仍不碰整个 `zhi:*`，避免清掉浏览量缓冲与限流键） | `SettingServiceImpl`、`CacheConstants`、`CacheCleanupInitializer`、`SettingServiceImplTest` | +7 |
+| S-11 | **FULLTEXT 降级是永久闩锁且捕获过宽**：catch `UncategorizedSQLException` 就 `fullTextDisabled = true`，全仓无任何复位写入点，注释写了「错误码 1191」但代码没校验 —— 一次连接抖动/主备切换就能让整个 JVM 从此只用 `content like '%kw%'` 的 longtext 全表扫描，只留一行 WARN，重启才自愈 | 只认 MySQL 1191（沿异常链判定错误码或消息含 `FULLTEXT index`），其余错误照常抛出、不再伪装成搜索降级；闩锁改为 300 秒窗口（`fullTextDisabledUntil`），到期自动重试全文搜索；窗口状态以 `isFullTextSuppressed()` 暴露给后续健康指示接入 | `ArticleServiceImpl`、`ArticleServiceImplTest` | +3（该分支此前零覆盖） |
+| S-12 | **9 个 `@Scheduled` 任务没有跨进程锁**：`RuoYiApplication` 用 `@EnableScheduling`，而 `sys_job` 只种了 3 条演示任务、业务任务一个都没登记（后台看不到也停不掉）。Quartz 走数据库 JobStore 自带集群锁，`@Scheduled` 没有 —— 横向扩容即同周期各跑一次：`ArticleViewSyncTask` 的 scan→get→add→delete 非原子序列会让浏览量直接翻倍 | 新增 `ScheduledTaskLock`（键 `zhi:task:<任务名>`，TTL 略小于调度周期、**刻意不主动释放**：执行完就删会让同周期其它实例重跑，等于没加锁）；9 个方法逐个接入 `if (!taskLock.acquire(...)) return;`；`UnifiedCacheManager` 新增 `tryLock()` 返回三态（true/false/null），Redis 故障时任务侧选择 fail-open —— 缓存抖动不该让浏览量同步与定时发布整天不跑，这与频控侧「保守拒绝」的取向刻意相反 | `ScheduledTaskLock`、`UnifiedCacheManager`、7 个 `web/task/*.java`、`ScheduledTaskLockTest`、`ArticleViewSyncTaskTest` | +4 |
+
+- **锁 TTL 取值**：`articlePublish`/`pagePublish` 50s（每分钟）、`viewSync`/`emailRetry` 540s（每 10 分钟）、`statsSyncToday` 3000s（每小时）、四个每日任务 82800s（23 小时，早于下一次触发到期，所以不会因重启窗口把当天的活儿永久挤掉）。
+- **验证**：`mvn -B clean verify` 通过（**1602 tests**，0 失败；Checkstyle 7 个模块 0 violations）。

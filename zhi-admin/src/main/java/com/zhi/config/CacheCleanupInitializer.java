@@ -41,6 +41,10 @@ public class CacheCleanupInitializer implements ApplicationRunner
                 unifiedCacheManager.deleteByPattern("sitecache:*");
                 unifiedCacheManager.delete(com.zhi.common.constant.CacheConstants.SETTINGS_ALL);
                 unifiedCacheManager.delete(com.zhi.common.constant.CacheConstants.FRIEND_LINK_LIST);
+                // 只清「站点设置」这一支：zhi:setting:* 是按键读取的开关缓存，重启后数据库才是权威；
+                // 仍然不能清整个 zhi:*，那会连带清掉浏览量缓冲、去重与限流/冷却键
+                unifiedCacheManager.deleteByPattern(
+                    com.zhi.common.constant.CacheConstants.SETTING_VALUE_PREFIX + "*");
                 clearedCount++;
                 log.info("✓ 已清除内容/设置/友链缓存 (sitecache:* 等)");
             } catch (Exception e) {

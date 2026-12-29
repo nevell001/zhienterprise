@@ -38,6 +38,9 @@ class ArticleViewSyncTaskTest
     @Mock
     private ScheduledTaskMetrics taskMetrics;
 
+    @Mock
+    private ScheduledTaskLock taskLock;
+
     @InjectMocks
     private ArticleViewSyncTask task;
 
@@ -47,7 +50,21 @@ class ArticleViewSyncTaskTest
     void setUp()
     {
         lenient().when(redisCache.scanKeys("zhi:article:view:*")).thenReturn(List.of(KEY));
-        when(taskMetrics.start()).thenReturn(0L);
+        // 默认按「本实例抢到本周期锁」执行，锁本身的行为在 ScheduledTaskLockTest 里单独测
+        lenient().when(taskLock.acquire(eq("viewSync"), anyLong())).thenReturn(true);
+        lenient().when(taskMetrics.start()).thenReturn(0L);
+    }
+
+    /** 多实例部署下只有一个实例真正执行：没抢到锁就不能碰浏览量。 */
+    @Test
+    void skipsEntirelyWhenAnotherInstanceHoldsTheCycleLock()
+    {
+        when(taskLock.acquire(eq("viewSync"), anyLong())).thenReturn(false);
+
+        task.syncArticleViewCount();
+
+        verify(redisCache, never()).scanKeys("zhi:article:view:*");
+        verify(articleMapper, never()).addIncrementViewCount(anyLong(), anyLong());
     }
 
     @Test

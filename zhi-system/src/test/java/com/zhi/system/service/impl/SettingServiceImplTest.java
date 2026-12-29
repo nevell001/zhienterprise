@@ -18,7 +18,9 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 /**
@@ -32,6 +34,9 @@ class SettingServiceImplTest {
 
     @Mock
     private SettingMapper settingMapper;
+
+    @Mock
+    private com.zhi.common.cache.UnifiedCacheManager unifiedCacheManager;
 
     @InjectMocks
     private SettingServiceImpl settingService;
@@ -341,5 +346,99 @@ class SettingServiceImplTest {
         assertEquals("我的博客", name);
         assertEquals("博客描述", desc);
         assertEquals("作者", author);
+    }
+
+    // ===== 按键读取缓存与写失效（设计审查 P1-9） =====
+
+    /** 站点开关读在最热的前台路径上，必须走 read-through，否则每个请求都多 1~2 次点查。 */
+    @Test
+    void selectSettingValueByKeyShouldCacheReadThrough() {
+        when(unifiedCacheManager.get("zhi:setting:comment_enabled", String.class)).thenReturn(null);
+        when(settingMapper.selectSettingValueByKey("comment_enabled")).thenReturn("false");
+
+        assertEquals("false", settingService.selectSettingValueByKey("comment_enabled"));
+
+        verify(settingMapper).selectSettingValueByKey("comment_enabled");
+        verify(unifiedCacheManager).set(eq("zhi:setting:comment_enabled"), eq("false"),
+                eq(60L), eq(java.util.concurrent.TimeUnit.SECONDS));
+    }
+
+    /** 命中缓存时不得再打数据库。 */
+    @Test
+    void selectSettingValueByKeyShouldSkipDatabaseOnCacheHit() {
+        when(unifiedCacheManager.get("zhi:setting:blog_name", String.class)).thenReturn("缓存中的名字");
+
+        assertEquals("缓存中的名字", settingService.selectSettingValueByKey("blog_name"));
+
+        verify(settingMapper, never()).selectSettingValueByKey(anyString());
+        verify(unifiedCacheManager, never()).set(anyString(), any(), anyLong(), any());
+    }
+
+    /** 空串是合法设置值（例如未配置 Logo），要能缓存；键不存在则不写占位。 */
+    @Test
+    void emptyValueIsCachedButMissingKeyIsNot() {
+        when(unifiedCacheManager.get("zhi:setting:site_logo", String.class)).thenReturn(null);
+        when(settingMapper.selectSettingValueByKey("site_logo")).thenReturn("");
+        assertEquals("", settingService.selectSettingValueByKey("site_logo"));
+        verify(unifiedCacheManager).set(eq("zhi:setting:site_logo"), eq(""), eq(60L),
+                eq(java.util.concurrent.TimeUnit.SECONDS));
+
+        when(unifiedCacheManager.get("zhi:setting:ghost_key", String.class)).thenReturn(null);
+        when(settingMapper.selectSettingValueByKey("ghost_key")).thenReturn(null);
+        assertNull(settingService.selectSettingValueByKey("ghost_key"));
+        verify(unifiedCacheManager, never()).set(eq("zhi:setting:ghost_key"), any(), anyLong(), any());
+    }
+
+    /** 写入必须同时清掉按键缓存，否则「后台改了开关、服务端仍按旧值判断」。 */
+    @Test
+    void writesShouldEvictValueCache() {
+        when(settingMapper.updateSettingValueByKey("comment_enabled", "true")).thenReturn(1);
+
+        assertEquals(1, settingService.updateSettingValueByKey("comment_enabled", "true"));
+
+        verify(unifiedCacheManager).delete("zhi:setting:comment_enabled");
+    }
+
+    @Test
+    void insertAndUpdateShouldEvictValueCache() {
+        when(settingMapper.insertSetting(any(Setting.class))).thenReturn(1);
+        when(settingMapper.updateSetting(any(Setting.class))).thenReturn(1);
+        try (MockedStatic<SecurityUtils> mocked = mockStatic(SecurityUtils.class)) {
+            mocked.when(SecurityUtils::getUsername).thenReturn("admin");
+
+            settingService.insertSetting(testSetting);
+            settingService.updateSetting(testSetting);
+        }
+
+        verify(unifiedCacheManager, times(2)).delete("zhi:setting:blog_name");
+    }
+
+    /** 删除时缓存里仍留着旧值：必须在删除前取到键名才能清干净。 */
+    @Test
+    void deleteShouldEvictKeysResolvedBeforeRemoval() {
+        Setting first = new Setting();
+        first.setId(1L);
+        first.setSettingKey("blog_name");
+        Setting second = new Setting();
+        second.setId(2L);
+        second.setSettingKey("comment_enabled");
+        when(settingMapper.selectSettingById(1L)).thenReturn(first);
+        when(settingMapper.selectSettingById(2L)).thenReturn(second);
+        when(settingMapper.deleteSettingByIds(new Long[] { 1L, 2L })).thenReturn(2);
+
+        assertEquals(2, settingService.deleteSettingByIds(new Long[] { 1L, 2L }));
+
+        verify(unifiedCacheManager).delete("zhi:setting:blog_name");
+        verify(unifiedCacheManager).delete("zhi:setting:comment_enabled");
+    }
+
+    @Test
+    void deleteByIdShouldEvictResolvedKey() {
+        when(settingMapper.selectSettingById(1L)).thenReturn(testSetting);
+        when(settingMapper.deleteSettingById(1L)).thenReturn(1);
+
+        assertEquals(1, settingService.deleteSettingById(1L));
+
+        verify(unifiedCacheManager).delete("zhi:setting:blog_name");
     }
 }

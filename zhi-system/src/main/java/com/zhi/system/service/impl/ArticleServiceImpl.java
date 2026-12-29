@@ -857,15 +857,23 @@ public class ArticleServiceImpl implements IArticleService
     @SiteCacheable(key = "sitecache:search:#keyword:#article", ttl = 10, timeUnit = TimeUnit.MINUTES)
     public List<Article> searchArticles(String keyword, Article article) {
         List<Article> articleList;
-        boolean useFullText = keyword != null && !keyword.trim().isEmpty() && isMysqlDatabase() && !fullTextDisabled;
+        boolean useFullText = keyword != null && !keyword.trim().isEmpty() && isMysqlDatabase()
+                && !isFullTextSuppressed();
         if (useFullText) {
             try {
                 articleList = articleMapper.searchArticlesFullText(keyword, article);
             } catch (org.springframework.jdbc.UncategorizedSQLException ex) {
-                // FULLTEXT 索引缺失时降级到 LIKE 搜索（错误码 1191）
-                logger.warn("FULLTEXT 搜索失败，降级到 LIKE 搜索。如需启用全文搜索，请运行 sql/00_init_database.sql 初始化索引。原因: {}",
-                        ex.getMessage());
-                fullTextDisabled = true;
+                // 只有「真的没有 FULLTEXT 索引」（MySQL 1191）才允许降级到 LIKE。
+                // 连接抖动、主备切换、锁等待超时同样会被翻译成 UncategorizedSQLException，
+                // 一并吞掉就等于把数据库故障伪装成「搜索变慢了一点」。
+                if (!isMissingFullTextIndex(ex))
+                {
+                    throw ex;
+                }
+                fullTextDisabledUntil = System.currentTimeMillis() + FULLTEXT_RETRY_SECONDS * 1000L;
+                logger.warn("FULLTEXT 索引缺失，降级到 LIKE 搜索，{} 秒内不再尝试全文搜索；"
+                        + "请执行 sql/00_init_database.sql 补齐 ft_article_title_content 索引。原因: {}",
+                        FULLTEXT_RETRY_SECONDS, ex.getMessage());
                 articleList = articleMapper.searchArticles(keyword, article);
             }
             // FULLTEXT 返回空结果时也降级到 LIKE（FULLTEXT 可能因停用词/min_token_size 漏掉结果）
@@ -881,9 +889,43 @@ public class ArticleServiceImpl implements IArticleService
     }
 
     /**
-     * FULLTEXT 索引是否已禁用（运行时检测到索引缺失后自动降级）
+     * FULLTEXT 索引缺失时的降级重试间隔（秒）。
+     *
+     * <p>旧实现是一次失败就 {@code fullTextDisabled = true} 且全仓无任何复位写入点：
+     * 一次连接抖动就能让整个 JVM 永久改用 {@code content like '%kw%'} 的 longtext 全表扫描，
+     * 只留一行 WARN、没有指标、只能靠重启自愈 —— 降级本身从此掩盖「索引其实存在/不存在」。</p>
      */
-    private volatile boolean fullTextDisabled = false;
+    private static final long FULLTEXT_RETRY_SECONDS = 300L;
+
+    /** 降级到期时间戳；当前时间早于它表示仍在降级窗口内 */
+    private volatile long fullTextDisabledUntil = 0L;
+
+    /** 是否处于「暂不尝试 FULLTEXT」的窗口内（包级可见，便于测试与后续接入健康指示） */
+    boolean isFullTextSuppressed()
+    {
+        return System.currentTimeMillis() < fullTextDisabledUntil;
+    }
+
+    /**
+     * 异常链里是否为 MySQL 1191（ER_FULLTEXT_NOT_FOUND：查询的列上没有全文索引）
+     */
+    private boolean isMissingFullTextIndex(Throwable error)
+    {
+        for (Throwable current = error; current != null; current = current.getCause())
+        {
+            if (current instanceof java.sql.SQLException sql
+                    && (sql.getErrorCode() == 1191
+                        || (sql.getMessage() != null && sql.getMessage().contains("FULLTEXT index"))))
+            {
+                return true;
+            }
+            if (current == current.getCause())
+            {
+                break;
+            }
+        }
+        return false;
+    }
 
     private boolean isMysqlDatabase() {
         if (mysqlDatabase != null) {

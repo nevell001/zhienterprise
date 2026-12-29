@@ -23,9 +23,19 @@ public class ScheduledPagePublishTask
     @Autowired
     private ScheduledTaskMetrics taskMetrics;
 
+    @Autowired
+    private ScheduledTaskLock taskLock;
+
     @Scheduled(cron = "0 * * * * ?")
     public void publishDuePages()
     {
+        // 跨实例互斥：@Scheduled 没有集群锁，多实例同周期会各跑一次
+        // （浏览量重复累加、定时内容重复发布）。TTL 略小于调度周期且到期自动释放，
+        // 抢不到锁的实例直接跳过本周期。
+        if (!taskLock.acquire("pagePublish", 50L))
+        {
+            return;
+        }
         long start = taskMetrics.start();
         try
         {

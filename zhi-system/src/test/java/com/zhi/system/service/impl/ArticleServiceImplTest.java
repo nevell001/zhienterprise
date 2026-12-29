@@ -21,6 +21,8 @@ import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.jdbc.UncategorizedSQLException;
 
 import com.zhi.common.utils.SecurityUtils;
 import com.zhi.common.core.domain.model.LoginUser;
@@ -1480,5 +1482,69 @@ class ArticleServiceImplTest {
         // 验证结果
         assertEquals(6, result.size());
         verify(articleMapper).selectHotArticles(any(Article.class));
+    }
+
+    // ===== FULLTEXT 降级窗口（设计审查 P1-14） =====
+
+    private void mysqlBacked() {
+        ReflectionTestUtils.setField(articleService, "mysqlDatabase", Boolean.TRUE);
+    }
+
+    private static UncategorizedSQLException sqlError(int code, String message) {
+        return new UncategorizedSQLException("searchArticlesFullText", "select ...",
+            new java.sql.SQLException(message, "HY000", code));
+    }
+
+    /** 真的缺索引（MySQL 1191）才降级到 LIKE，并进入临时抑制窗口。 */
+    @Test
+    void searchShouldDegradeToLikeOnlyWhenFullTextIndexIsMissing() {
+        mysqlBacked();
+        when(articleMapper.searchArticlesFullText(anyString(), any(Article.class)))
+            .thenThrow(sqlError(1191, "Can't FIND matching FULLTEXT index column list"));
+        when(articleMapper.searchArticles(anyString(), any(Article.class)))
+            .thenReturn(Arrays.asList(testArticle));
+
+        List<Article> result = articleService.searchArticles("测试", new Article());
+
+        assertEquals(1, result.size());
+        verify(articleMapper).searchArticles(anyString(), any(Article.class));
+        assertTrue(articleService.isFullTextSuppressed(), "缺索引后应进入降级窗口");
+    }
+
+    /**
+     * 连接抖动/锁等待这类错误必须照常抛出。
+     *
+     * <p>旧实现吞掉一切 UncategorizedSQLException 并永久置位 fullTextDisabled，
+     * 于是数据库故障会被伪装成「搜索改走 LIKE」，此后整个 JVM 只能靠重启才恢复全文搜索。</p>
+     */
+    @Test
+    void searchShouldPropagateUnrelatedSqlErrorsInsteadOfDegrading() {
+        mysqlBacked();
+        when(articleMapper.searchArticlesFullText(anyString(), any(Article.class)))
+            .thenThrow(sqlError(1213, "Deadlock found when trying to get lock"));
+
+        assertThrows(UncategorizedSQLException.class,
+            () -> articleService.searchArticles("测试", new Article()));
+
+        assertFalse(articleService.isFullTextSuppressed(), "非 1191 错误不应触发降级");
+        verify(articleMapper, never()).searchArticles(anyString(), any(Article.class));
+    }
+
+    /** 降级是临时状态：窗口过后重新尝试全文搜索。 */
+    @Test
+    void fullTextDegradeShouldExpireAndRetry() {
+        mysqlBacked();
+        ReflectionTestUtils.setField(articleService, "fullTextDisabledUntil",
+            System.currentTimeMillis() - 1000L);
+        assertFalse(articleService.isFullTextSuppressed());
+
+        when(articleMapper.searchArticlesFullText(anyString(), any(Article.class)))
+            .thenReturn(Arrays.asList(testArticle));
+
+        List<Article> result = articleService.searchArticles("测试", new Article());
+
+        assertEquals(1, result.size());
+        verify(articleMapper).searchArticlesFullText(anyString(), any(Article.class));
+        verify(articleMapper, never()).searchArticles(anyString(), any(Article.class));
     }
 }

@@ -69,6 +69,25 @@ public class UnifiedCacheManager {
         }
     }
 
+    /**
+     * 抢占式锁：Redis {@code SET NX EX}。
+     *
+     * <p>与 {@link #setIfAbsent(String, Object, long, TimeUnit)} 的区别只在故障语义：频控场景
+     * 里 Redis 不可用要**保守拒绝**（宁可少放行），而定时任务/冷却这类「拿不到结论」的场景里
+     * 一律返回 false 会让所有实例都跳过执行 —— 单实例部署下一次 Redis 抖动就能让浏览量同步、
+     * 定时发布整天不跑。这里返回 {@code null} 表示「无法判断」，由调用方按自身场景选降级方向。</p>
+     *
+     * @return true 抢到锁；false 锁已被他人持有；null Redis 不可用，无法判断
+     */
+    public Boolean tryLock(String key, Object value, long ttl, TimeUnit timeUnit) {
+        try {
+            return redisTemplate.opsForValue().setIfAbsent(key, value, ttl, timeUnit);
+        } catch (Exception e) {
+            log.error("Failed to tryLock cache: key={}", key, e);
+            return null;
+        }
+    }
+
     /** 只有当前值等于 expectedValue 时才续期，避免误续期已经易主的锁 */
     private static final DefaultRedisScript<Long> COMPARE_AND_EXPIRE_SCRIPT = new DefaultRedisScript<>(
         "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('expire', KEYS[1], ARGV[2]) else return 0 end",

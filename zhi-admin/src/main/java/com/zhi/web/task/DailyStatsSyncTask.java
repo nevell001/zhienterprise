@@ -30,12 +30,22 @@ public class DailyStatsSyncTask
     @Autowired
     private ScheduledTaskMetrics taskMetrics;
 
+    @Autowired
+    private ScheduledTaskLock taskLock;
+
     /**
      * 每小时整点后 20 分：汇总当日
      */
     @Scheduled(cron = "0 20 * * * ?")
     public void syncToday()
     {
+        // 跨实例互斥：@Scheduled 没有集群锁，多实例同周期会各跑一次
+        // （浏览量重复累加、定时内容重复发布）。TTL 略小于调度周期且到期自动释放，
+        // 抢不到锁的实例直接跳过本周期。
+        if (!taskLock.acquire("statsSyncToday", 3000L))
+        {
+            return;
+        }
         long start = taskMetrics.start();
         String today = ModernDateUtils.formatNow("yyyyMMdd");
         try
@@ -60,6 +70,13 @@ public class DailyStatsSyncTask
     @Scheduled(cron = "0 35 0 * * ?")
     public void finalizeYesterday()
     {
+        // 跨实例互斥：@Scheduled 没有集群锁，多实例同周期会各跑一次
+        // （浏览量重复累加、定时内容重复发布）。TTL 略小于调度周期且到期自动释放，
+        // 抢不到锁的实例直接跳过本周期。
+        if (!taskLock.acquire("statsFinalizeYesterday", 82800L))
+        {
+            return;
+        }
         long start = taskMetrics.start();
         Date yesterdayDate = ModernDateUtils.toDate(ModernDateUtils.getNowDateTime().minusDays(1));
         String yesterday = ModernDateUtils.format(yesterdayDate, "yyyyMMdd");
@@ -86,6 +103,13 @@ public class DailyStatsSyncTask
     @Scheduled(cron = "0 10 1 * * ?")
     public void cleanVisitLogs()
     {
+        // 跨实例互斥：@Scheduled 没有集群锁，多实例同周期会各跑一次
+        // （浏览量重复累加、定时内容重复发布）。TTL 略小于调度周期且到期自动释放，
+        // 抢不到锁的实例直接跳过本周期。
+        if (!taskLock.acquire("visitLogClean", 82800L))
+        {
+            return;
+        }
         long start = taskMetrics.start();
         try
         {

@@ -51,4 +51,14 @@ public class CacheConstants
      * 博客公开设置聚合缓存键（前台 /common/site/setting 使用，任何设置写入都必须清除）
      */
     public static final String SETTINGS_ALL = "zhi:settings:all";
+
+    /**
+     * 单个设置按键读取的缓存前缀（{@code zhi:setting:<key>}）。
+     *
+     * <p>与 {@link #SETTINGS_ALL} 的分工：后者服务前台聚合接口 {@code /common/site/setting}，
+     * 前者服务服务端内部的「按开关决定行为」读取（评论是否开启、是否需要审核、友链/搜索/
+     * 咨询表单是否展示……）。这类读取散布在最热的前台路径上，必须有缓存；
+     * 任何设置写入都要同时清除这两类键。</p>
+     */
+    public static final String SETTING_VALUE_PREFIX = "zhi:setting:";
 }

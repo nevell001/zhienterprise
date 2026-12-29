@@ -36,6 +36,10 @@
 | P1-6 找回密码覆盖超管 / OTP 非原子 | ✅ 已修（哈希存储待做） | 找回仅限 `user_type='01'`、回执统一、`AND used=0` 原子消费；OTP 改哈希需扩列，留给第二档 |
 | P1-17 schema 清单双维护 | ✅ 已修 | `RequiredSchemaManifestContractTest` 进 `mvn verify`，两侧 CI 同口径 |
 | **新增 P1-9**（修 P1-3 时发现） | ✅ 已修 | 环境名与 `application-{profile}.yml` 文件名必须严格相等：profile 写成 `production` 时安全开关按生产收紧、而 `application-prod.yml`（连接池上限、`mapper: debug` 关闭、上传上限、`dev-print-code=false`）根本不加载。现由 `AppEnv.isProductionWithoutProdConfig()` 在生产语义下缺 `prod` 时**阻断启动**（QA 实例实测曾输出 22 行 SQL 绑定参数）；`EmailCodeConfig.devPrintCode` 默认由 `true` 改 `false` |
+| P1-9 设置项读路径无缓存 | ✅ 已修（第二档 A） | 60 秒 read-through + 全部写路径主动失效 + 启动清理 `zhi:setting:*` |
+| P1-10 `@Scheduled` 无跨进程锁 | ✅ 已修（第二档 A） | 新增 `ScheduledTaskLock`，9 个任务接入；Redis 故障时任务侧 fail-open |
+| P1-14 FULLTEXT 永久降级闩锁 | ✅ 已修（第二档 A） | 只认 MySQL 1191，其余照常抛出；改 300 秒窗口自动重试 |
+| P1-11 缓存失效面（部分） | ⏳ 部分 | 空值缓存 / TTL 抖动 / 单飞回源与文章侧前缀收窄尚未做 |
 | 其余 P0-6 / P1 与 P2 | ⏳ 未开始 | 按第二、三档推进 |
 
 **实现修正（两条，避免照抄报告误伤）**
