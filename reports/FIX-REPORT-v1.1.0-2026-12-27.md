@@ -8,8 +8,8 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| 后端 `mvn test` | **1624 tests，0 failures / 0 errors / 0 skipped** |
-| 前端 `npm run test` | **234 文件 / 2078 tests 全过** |
+| 后端 `mvn test` | **1639 tests，0 failures / 0 errors / 0 skipped** |
+| 前端 `npm run test` | **234 文件 / 2079 tests 全过** |
 | 前端 `npm run audit` | 产线依赖 **0 漏洞**；完整审计剩 4 个中危（均为开发/测试链） |
 | 前端 `npm run typecheck` | 通过 |
 | 前端 `npm run lint:check` | 通过 |
@@ -364,3 +364,38 @@
 **变异验证**：往 `.env.example` 追加 `FAKE_UNUSED_KEY=1` → 测试失败并指名该键；还原后转绿。
 
 **验证**：`mvn -B clean verify` 通过（**1624 tests**，0 失败，Checkstyle 7 模块 0 violations）；四份 compose 用 `.env.example` 执行 `config -q` 全部通过；`bash -n scripts/*.sh` 通过；前端 format/lint/typecheck 通过。
+
+## 二十七、设计审查第二档 E：缓存雪崩防护与公开接口边界（2026-12-29 续二十二）
+
+### S-17 缓存层三重防护（对应 P1-11、P2-12）
+
+`@SiteCacheable` 的切面此前只有「非 null 才缓存」一条规则，导致三个可预测的放大效应。全部在 `CacheAspect` 内修掉：
+
+| 缺陷 | 后果 | 修复 |
+| --- | --- | --- |
+| 只缓存非 null 结果 | 遍历不存在的标签/分类 ID 可稳定让每次请求打穿到数据库 | null 也写占位（哨兵 `__sitecache:null__`，TTL 取 `min(60s, 配置 TTL/4)`），命中占位直接返回 null 不再回源 |
+| TTL 无抖动 | 一次发布清掉 search(10min)/hot(60min)/tag/category 整批缓存，这些键会在同一刻集中过期形成二次雪崩 | 写入前加 ±10% 抖动。**且必须先换算成秒再抖动**：首版对「10（分钟）」做 ±10% 取整只有 9/10/11 三档，实测 40 次采样几乎全是 600 秒，等于没抖 |
+| 无单飞（thundering herd） | 缓存被整批清掉后的第一波并发全部同时回源 | `SETNX` 单飞锁 + 非 leader 最多等 200ms 复用结果；等不到就自己回源，绝不让请求挂死。为此 `UnifiedCacheManager` 增加三态 `tryLock()`（Redis 不可用时返回 null → 按「可以回源」处理） |
+| 键片段用 `String.hashCode` | 32 位多项式哈希，碰撞**可构造**：`"Aa"` 与 `"BB"` 同哈希，拼上相同前后缀后长度也相同 → 两个不同查询命中同一个缓存键、互相返回对方的结果 | 改用 SHA-256 截断 16 位十六进制（64 位空间）+ 保留长度；新增基于该碰撞对的回归测试 |
+
+**未采纳的一条建议**：报告原文还把「文章写路径 `@SiteCacheEvict(keyPattern = "sitecache:*")` 全命名空间清空」列为待收窄项。实测不成立——`sitecache:tag:cloud` 的文章数与 `sitecache:category:*` 的计数是按已发布文章实时聚合的（`TagMapper.xml:72` 的 `COUNT(DISTINCT CASE WHEN ba.status=1 …)`），发布/下架确实会改变这些值，收窄前缀会留下脏计数。因此本项保留全清，改为用上面的单飞 + 抖动 + 空值占位消除「全清 → 集中回源」的实际代价。
+
+**运行验证**（dev 实例，新镜像）：连续 3 次请求不存在的标签 ID → Redis 出现 `sitecache:tag:999999`，值为 `"__sitecache:null__"`，TTL=50s；其后 5 次请求期间 `zhi_tag` 的 SQL 日志为 **0 行**。搜索键格式变为 `sitecache:search:<关键词>:s<sha256-16>L<len>:p1:s10`。
+
+### S-18 公开接口命名空间收敛（对应 P1-8、P1-9 部分）
+
+**问题**：友链的两个公开端点长在 `zhi-system` 的管理控制器上（`/system/friendLink/front/list`、`/system/friendLink/apply`），为此 `SecurityConfig` 硬编码了 `/system/friendLink/front/**` 通配 permitAll。后果是：以后任何人往这个管理控制器里加一个 `/front/xxx`，它会**自动公开**，且不出现在 `@Anonymous` 审查清单里；而放行清单存在两份（注解扫描 + 硬编码），必然分叉。
+
+**改动**：
+
+- 业务规则下沉到 `FriendLinkServiceImpl.applyFromFront()`（必填与长度、开放申请开关、图形验证码、待审核状态、主键清空），控制器只剩委派。
+- 新增 `FrontFriendLinkController`（`/api/friendlink/list`、`/api/friendlink/apply`），放行只靠 `@Anonymous`。
+- 删除管理控制器上的两个公开方法与随之无用的 `ISettingService`/`ICaptchaService` 依赖；删除 `SecurityConfig` 里的两条硬编码 ant 模式。
+- 前端 `api/site/friendLink.ts` 与对应测试同步迁移（前后端同一 PR，release 打包时天然配对）。
+- 文档 `AGENTS.md`、`CLAUDE.md` 的端点约定改写为「公开一律 `/api/**` + `@Anonymous`，禁止在 SecurityConfig 硬编码 `/system/**`」。
+
+**顺带修掉一个真实缺陷**：`FriendLinkServiceImpl.insertFriendLink()` 会用 `SecurityUtils.getUsername()` 覆写 `create_by`，而该方法在匿名请求下抛 `ServiceException(401)`。旧控制器把申请交给它，等于**开启了友链申请开关后游客仍然提交不了**。dev 库该开关是 `false`，所以一直没暴露。现在 `applyFromFront` 直接落 mapper 并显式写 `create_by='游客申请'`；新增对照测试 `adminInsertPathRequiresLoginContext` 记录「为什么必须绕开」，以及 `anonymousApplyIsStoredForReviewWithoutTouchingLoginContext` 断言匿名路径可写库。同时校验：客户端传入的 `id` 被忽略、`description`/`logo` 超长截断、坏请求在校验阶段就拒绝（不白烧验证码额度）。
+
+**守卫**：`FrontFriendLinkControllerTest.adminControllerNoLongerExposesPublicEndpoints()` 反射断言管理控制器不再有任何含 `front`/`apply` 的映射或 `@Anonymous`；`securityConfigHasNoHardcodedSystemPermitAll()` 断言 `SecurityConfig` 源码不再出现 `/system/friendLink`。测试统计：服务层 +7、新控制器 +6、旧控制器测试净减 5（迁移走的内容由前者覆盖）。
+
+**验证**：`mvn -B clean verify` 通过（**1639 tests**，0 失败，Checkstyle 7 模块 0 violations）；前端 234 文件 / 2079 tests 全过，format/lint/typecheck/coverage 均通过。

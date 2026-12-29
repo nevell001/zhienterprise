@@ -32,6 +32,28 @@ public class CacheAspect
     /** 键片段超过该长度就压缩成哈希，避免长正文进 Redis 键 */
     private static final int MAX_KEY_FRAGMENT_LENGTH = 64;
 
+    /**
+     * 空结果占位值。
+     *
+     * <p>只缓存非 null 结果意味着「查不存在的 id/slug」永远不会命中缓存：扫描器遍历不存在的内容
+     * 就能稳定把每次请求都打成一次数据库查询。这里用一个几乎不可能与真实值撞车的哨兵把 null
+     * 也缓存一小会儿。注意空集合是**非 null** 值，本来就按完整 TTL 缓存，不走这条路径。</p>
+     */
+    private static final String NULL_SENTINEL = "__sitecache:null__";
+
+    /** 空结果占位的最长存活时间（秒）—— 宁可短，避免新建内容后长时间查不到 */
+    private static final long NULL_TTL_MAX_SECONDS = 60L;
+
+    /** 单飞锁存活时间（秒）：持锁者崩溃时靠它自动释放 */
+    private static final long FETCH_LOCK_SECONDS = 5L;
+
+    /** 非回源者等待结果的最长时间与轮询间隔（毫秒）；等不到就自己查，绝不无限等 */
+    private static final long FETCH_WAIT_MILLIS = 200L;
+    private static final long FETCH_POLL_MILLIS = 20L;
+
+    /** TTL 抖动比例：同一批被清的键若 TTL 完全相同，会在同一秒集中过期形成二次雪崩 */
+    private static final double TTL_JITTER_RATIO = 0.1D;
+
     @Autowired
     private SiteCacheManager siteCacheManager;
 
@@ -47,6 +69,10 @@ public class CacheAspect
             // 尝试从缓存获取
             Object cachedValue = siteCacheManager.get(cacheKey, Object.class);
             if (cachedValue != null) {
+                if (NULL_SENTINEL.equals(cachedValue)) {
+                    log.debug("✅ CacheAspect: 命中空结果占位，key = {}", cacheKey);
+                    return null;
+                }
                 log.debug("✅ CacheAspect: 缓存命中，key = {}", cacheKey);
                 return cachedValue;
             }
@@ -57,22 +83,95 @@ public class CacheAspect
 
         log.debug("❌ CacheAspect: 缓存未命中，key = {}", cacheKey);
 
-        // 缓存未命中，执行原方法；业务异常原样上抛，不重试
-        Object result = joinPoint.proceed();
+        // 单飞：缓存被整批清掉后的第一波并发只放一个请求回源，其余短暂等待复用结果，
+        // 避免「发布一次 → 搜索/热门/标签云同时穿透到 MySQL」
+        String lockKey = cacheKey + ":fetch";
+        String token = java.util.UUID.randomUUID().toString();
+        boolean leader = siteCacheManager.tryAcquireFetch(lockKey, token, FETCH_LOCK_SECONDS, TimeUnit.SECONDS);
+        if (!leader) {
+            Object followed = waitForCacheValue(cacheKey);
+            if (followed != NOT_FOUND) {
+                return NULL_SENTINEL.equals(followed) ? null : followed;
+            }
+            // 等不到（持锁者失败或超时）就自己回源，正确性优先于省一次查询
+        }
 
-        // 将结果存入缓存（写缓存失败不影响业务结果）
-        if (result != null) {
+        try {
+            // 缓存未命中，执行原方法；业务异常原样上抛，不重试
+            Object result = joinPoint.proceed();
+
+            // 将结果存入缓存（写缓存失败不影响业务结果）
             try {
                 long ttl = siteCacheable.ttl();
                 TimeUnit timeUnit = siteCacheable.timeUnit();
-                siteCacheManager.set(cacheKey, result, ttl, timeUnit);
-                log.debug("CacheAspect: 已缓存结果，key = {}, TTL = {} {}", cacheKey, ttl, timeUnit);
+                if (result != null) {
+                    // 先换算成秒再加抖动：10 分钟 ±10% 按分钟取整只有 9/10/11 三档，
+                    // 绝大多数键仍会落在同一个 600 秒上，集中过期并没有被打破
+                    long jitteredSeconds = withJitter(timeUnit.toSeconds(ttl));
+                    siteCacheManager.set(cacheKey, result, jitteredSeconds, TimeUnit.SECONDS);
+                    log.debug("CacheAspect: 已缓存结果，key = {}, TTL = {}s（含抖动）", cacheKey, jitteredSeconds);
+                } else {
+                    // null 也占位，但窗口更短
+                    long nullTtl = Math.min(NULL_TTL_MAX_SECONDS,
+                        Math.max(5L, timeUnit.toSeconds(ttl) / 4));
+                    siteCacheManager.set(cacheKey, NULL_SENTINEL, nullTtl, TimeUnit.SECONDS);
+                    log.debug("CacheAspect: 缓存空结果占位，key = {}, TTL = {}s", cacheKey, nullTtl);
+                }
             } catch (Exception e) {
                 log.error("Cache write failed, key = {}", cacheKey, e);
             }
-        }
 
-        return result;
+            return result;
+        } finally {
+            if (leader) {
+                try {
+                    siteCacheManager.releaseFetch(lockKey, token);
+                } catch (Exception e) {
+                    log.error("Cache fetch lock release failed, key = {}", lockKey, e);
+                }
+            }
+        }
+    }
+
+    /** 缓存里确实没有值时的标记（不能用 null 表示，null 本身是被缓存的一种结果） */
+    private static final Object NOT_FOUND = new Object();
+
+    /**
+     * 非回源请求短暂等待 leader 写入结果。
+     *
+     * <p>上限 200ms，等不到就返回未命中由调用方自行回源：宁可多打一次数据库，
+     * 也不能因为持锁线程异常/超时把请求挂死。</p>
+     */
+    private Object waitForCacheValue(String cacheKey) {
+        long waited = 0L;
+        while (waited < FETCH_WAIT_MILLIS) {
+            try {
+                Thread.sleep(FETCH_POLL_MILLIS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return NOT_FOUND;
+            }
+            waited += FETCH_POLL_MILLIS;
+            try {
+                Object value = siteCacheManager.get(cacheKey, Object.class);
+                if (value != null) {
+                    return value;
+                }
+            } catch (Exception e) {
+                log.error("Cache poll failed, key = {}", cacheKey, e);
+                return NOT_FOUND;
+            }
+        }
+        return NOT_FOUND;
+    }
+
+    /** TTL 加 ±10% 抖动，避免同批缓存集中过期 */
+    private long withJitter(long ttlSeconds) {
+        if (ttlSeconds <= 2) {
+            return Math.max(1L, ttlSeconds);
+        }
+        double factor = 1D + (java.util.concurrent.ThreadLocalRandom.current().nextDouble() * 2 - 1) * TTL_JITTER_RATIO;
+        return Math.max(1L, Math.round(ttlSeconds * factor));
     }
 
     /**
@@ -131,6 +230,11 @@ public class CacheAspect
     /**
      * 键片段：字符串化参数，过长（例如 Article.toString() 含正文）时只保留哈希与长度，
      * 避免 Redis 键被撑到几十 KB，同时保持"参数不同 → 键不同"。
+     *
+     * <p>压缩时必须用内容哈希，不能用 {@code String.hashCode()}：那是 32 位多项式哈希，
+     * 碰撞是**可构造**的（{@code "Aa"} 与 {@code "BB"} 哈希值相同），再拼上长度也一样，
+     * 两个不同的查询参数就会命中同一个缓存键、互相返回对方的结果。
+     * 这里改用 SHA-256 截断 16 位十六进制（64 位空间），并保留长度做二次区分。</p>
      */
     private String keyFragment(Object value) {
         if (value == null) {
@@ -140,7 +244,24 @@ public class CacheAspect
         if (text.length() <= MAX_KEY_FRAGMENT_LENGTH) {
             return text;
         }
-        return "h" + Integer.toHexString(text.hashCode()) + "L" + text.length();
+        return "s" + sha256HexPrefix(text) + "L" + text.length();
+    }
+
+    /** SHA-256 前 16 个十六进制字符；JVM 必然支持 SHA-256，异常时退回不压缩以保证正确性 */
+    private String sha256HexPrefix(String text) {
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(16);
+            for (int i = 0; i < 8; i++) {
+                sb.append(Character.forDigit((digest[i] >> 4) & 0xF, 16));
+                sb.append(Character.forDigit(digest[i] & 0xF, 16));
+            }
+            return sb.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            log.error("SHA-256 不可用，缓存键退回使用完整参数串", e);
+            return text;
+        }
     }
 
     /**

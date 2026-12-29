@@ -62,4 +62,24 @@ public class SiteCacheManager {
     public void deleteByPattern(String pattern) {
         unifiedCacheManager.deleteByPattern(pattern);
     }
+
+    /**
+     * 抢占「回源单飞锁」。
+     *
+     * <p>缓存被清掉的一瞬间，并发请求会同时穿透到数据库（一次文章发布清掉搜索/热门/标签云，
+     * 下一波流量全部落库）。只允许一个请求回源、其余等待复用其结果，可以把这个尖峰削平。</p>
+     *
+     * @return true 表示本请求负责回源；Redis 无法判断时也返回 true（宁可多查一次，不能让请求卡住）
+     */
+    public boolean tryAcquireFetch(String lockKey, Object token, long ttl, TimeUnit timeUnit) {
+        Boolean acquired = unifiedCacheManager.tryLock(lockKey, token, ttl, timeUnit);
+        return acquired == null || acquired;
+    }
+
+    /**
+     * 释放单飞锁：只有持锁者本人能删，避免误删别人刚抢到的锁
+     */
+    public void releaseFetch(String lockKey, Object token) {
+        unifiedCacheManager.compareAndDelete(lockKey, token == null ? null : token.toString());
+    }
 }

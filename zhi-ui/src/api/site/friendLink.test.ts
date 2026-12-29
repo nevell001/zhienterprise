@@ -148,7 +148,7 @@ describe('Friend Link API 测试', () => {
       expect(typeof getFrontFriendLinkList).toBe('function')
     })
 
-    it('应该调用 GET /system/friendLink/front/list', async () => {
+    it('应该调用 GET /api/friendlink/list', async () => {
       const friendLinks: FriendLink[] = [
         {
           id: 1,
@@ -165,7 +165,7 @@ describe('Friend Link API 测试', () => {
       const result = await getFrontFriendLinkList()
 
       expect(mockRequest).toHaveBeenCalledWith({
-        url: '/system/friendLink/front/list',
+        url: '/api/friendlink/list',
         method: 'get',
         headers: { isToken: false }
       })
@@ -179,7 +179,7 @@ describe('Friend Link API 测试', () => {
       expect(typeof applyFriendLink).toBe('function')
     })
 
-    it('应该调用 POST /system/friendLink/apply 并携带 code 与 uuid', async () => {
+    it('应该调用 POST /api/friendlink/apply 并携带 code 与 uuid', async () => {
       mockRequest.mockResolvedValue({ code: 200 })
 
       const payload: FriendLinkApplyForm = {
@@ -193,7 +193,7 @@ describe('Friend Link API 测试', () => {
       await applyFriendLink(payload)
 
       expect(mockRequest).toHaveBeenCalledWith({
-        url: '/system/friendLink/apply',
+        url: '/api/friendlink/apply',
         method: 'post',
         data: payload,
         headers: { isToken: false }
@@ -210,7 +210,7 @@ describe('Friend Link API 测试', () => {
       await applyFriendLink(payload)
 
       expect(mockRequest).toHaveBeenCalledWith({
-        url: '/system/friendLink/apply',
+        url: '/api/friendlink/apply',
         method: 'post',
         data: payload,
         headers: { isToken: false }

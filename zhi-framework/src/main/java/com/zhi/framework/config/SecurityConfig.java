@@ -194,9 +194,10 @@ public class SecurityConfig
                 // 以确保写操作（如修改设置、清除缓存）需要认证
                 requests.requestMatchers(
                         org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/index"),
-                        org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/about"),
-                        org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/system/friendLink/front/**"),
-                        org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/system/friendLink/apply")
+                        org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/about")
+                        // 友链前台接口已迁到 /api/friendlink/**，放行只靠方法上的 @Anonymous
+                        // （PermitAllUrlProperties 扫描注册）。这里不再硬编码 /system/** 的
+                        // 通配 permitAll：旧写法会让该管理控制器以后新增的任何 /front/xxx 自动公开。
                 ).permitAll()
                     // 除上面外的所有请求全部需要鉴权认证
                     .anyRequest().authenticated();

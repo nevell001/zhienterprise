@@ -59,7 +59,7 @@ export function delFriendLink(id: number): Promise<any> {
  */
 export function getFrontFriendLinkList(): Promise<FriendLink[] & { data?: FriendLink[] }> {
   return request({
-    url: '/system/friendLink/front/list',
+    url: '/api/friendlink/list',
     method: 'get',
     headers: { isToken: false }
   })
@@ -88,7 +88,7 @@ export interface FriendLinkApplyForm {
  */
 export function applyFriendLink(data: FriendLinkApplyForm): Promise<any> {
   return request({
-    url: '/system/friendLink/apply',
+    url: '/api/friendlink/apply',
     method: 'post',
     data: data,
     headers: { isToken: false }

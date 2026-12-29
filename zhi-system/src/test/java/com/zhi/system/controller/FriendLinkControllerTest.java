@@ -77,32 +77,6 @@ class FriendLinkControllerTest {
     }
 
     /**
-     * 测试获取前台友情链接列表接口
-     */
-    @Test
-    void testGetFrontFriendLinkList() throws Exception {
-        // 模拟数据
-        List<com.zhi.system.domain.FriendLink> linkList = new ArrayList<>();
-        com.zhi.system.domain.FriendLink link = new com.zhi.system.domain.FriendLink();
-        link.setId(1L);
-        link.setName("测试友情链接");
-        link.setUrl("https://example.com");
-        link.setStatus("0"); // 启用状态
-        linkList.add(link);
-
-        when(friendLinkService.selectFrontFriendLinkList()).thenReturn(linkList);
-
-        // 执行测试
-        mockMvc.perform(get("/system/friendLink/front/list")
-                .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(200))
-                .andExpect(jsonPath("$.data[0].name").value("测试友情链接"));
-
-        verify(friendLinkService).selectFrontFriendLinkList();
-    }
-
-    /**
      * 测试获取友情链接详情接口
      */
     @Test
@@ -281,91 +255,6 @@ class FriendLinkControllerTest {
                 .andExpect(jsonPath("$.code").value(500));
 
         verify(friendLinkService).deleteFriendLinkByIds(any(Long[].class));
-    }
-
-    /**
-     * 测试前台申请友情链接
-     */
-    @Test
-    void testApplyFriendLink() throws Exception {
-        when(friendLinkService.insertFriendLink(any(com.zhi.system.domain.FriendLink.class)))
-            .thenReturn(1);
-
-        Map<String, Object> params = new HashMap<>();
-        params.put("name", "申请站点");
-        params.put("url", "https://blog.example.com");
-        params.put("description", "一个示例站点");
-        params.put("email", "owner@example.com");
-
-        mockMvc.perform(post("/system/friendLink/apply")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(params)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(200));
-
-        verify(friendLinkService).insertFriendLink(any(com.zhi.system.domain.FriendLink.class));
-    }
-
-    /**
-     * 测试前台申请友情链接 - 申请入口关闭时拒绝提交
-     */
-    @Test
-    void testApplyFriendLink_RejectedWhenApplyDisabled() throws Exception {
-        when(settingService.selectSettingValueByKey("friend_link_apply_enabled")).thenReturn("false");
-
-        Map<String, Object> params = new HashMap<>();
-        params.put("name", "申请站点");
-        params.put("url", "https://blog.example.com");
-
-        mockMvc.perform(post("/system/friendLink/apply")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(params)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(500))
-                .andExpect(jsonPath("$.msg").value("本站暂未开放友链申请"));
-
-        verify(friendLinkService, never()).insertFriendLink(any(com.zhi.system.domain.FriendLink.class));
-    }
-
-    /**
-     * 测试前台申请友情链接 - 启用验证码时把 code/uuid 交给验证码服务校验
-     */
-    @Test
-    void testApplyFriendLink_ValidatesCaptcha() throws Exception {
-        when(friendLinkService.insertFriendLink(any(com.zhi.system.domain.FriendLink.class)))
-            .thenReturn(1);
-
-        Map<String, Object> params = new HashMap<>();
-        params.put("name", "申请站点");
-        params.put("url", "https://blog.example.com");
-        params.put("code", "1234");
-        params.put("uuid", "uuid-abc");
-
-        mockMvc.perform(post("/system/friendLink/apply")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(params)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(200));
-
-        verify(captchaService).validate("1234", "uuid-abc");
-    }
-
-    /**
-     * 测试前台申请友情链接 - 缺少名称与地址
-     */
-    @Test
-    void testApplyFriendLink_InvalidParams() throws Exception {
-        Map<String, Object> params = new HashMap<>();
-        params.put("name", "");
-        params.put("url", "");
-
-        mockMvc.perform(post("/system/friendLink/apply")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(params)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(500));
-
-        verify(friendLinkService, never()).insertFriendLink(any(com.zhi.system.domain.FriendLink.class));
     }
 
     /**

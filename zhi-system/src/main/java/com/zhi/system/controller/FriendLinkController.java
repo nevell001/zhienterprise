@@ -13,19 +13,13 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import com.zhi.common.annotation.Log;
-import com.zhi.common.annotation.Anonymous;
-import com.zhi.common.annotation.RateLimiter;
 import com.zhi.common.core.controller.BaseController;
 import com.zhi.common.core.domain.AjaxResult;
 import com.zhi.common.enums.BusinessType;
-import com.zhi.common.enums.LimitType;
 import com.zhi.common.cache.annotation.SiteCacheEvict;
 import com.zhi.common.constant.CacheConstants;
 import com.zhi.system.domain.FriendLink;
 import com.zhi.system.service.IFriendLinkService;
-import com.zhi.system.service.ISettingService;
-import com.zhi.system.service.ICaptchaService;
-import com.zhi.common.utils.SiteSwitchUtils;
 import com.zhi.common.utils.poi.ExcelUtil;
 import com.zhi.common.core.page.TableDataInfo;
 
@@ -42,12 +36,6 @@ public class FriendLinkController extends BaseController
     @Autowired
     private IFriendLinkService friendLinkService;
 
-    @Autowired
-    private ISettingService settingService;
-
-    @Autowired
-    private ICaptchaService captchaService;
-
     /**
      * 查询友情链接列表
      */
@@ -58,84 +46,6 @@ public class FriendLinkController extends BaseController
         startPage();
         List<FriendLink> list = friendLinkService.selectFriendLinkList(friendLink);
         return getDataTable(list);
-    }
-
-    /**
-     * 查询前台展示的友情链接列表（friend_link_enabled 关闭时返回空，前端整块隐藏）
-     */
-    @Anonymous
-    @GetMapping("/front/list")
-    public AjaxResult frontList()
-    {
-        String friendLinkEnabled = settingService.selectSettingValueByKey("friend_link_enabled");
-        if (SiteSwitchUtils.isOff(friendLinkEnabled))
-        {
-            return success(new java.util.ArrayList<>());
-        }
-        List<FriendLink> list = friendLinkService.selectFrontFriendLinkList();
-        return success(list);
-    }
-
-    /**
-     * 前台申请友情链接（提交后进入待审核状态 status=2）
-     */
-    @Anonymous
-    @RateLimiter(key = "zhi:friendLink:apply:", time = 60, count = 5, limitType = LimitType.IP)
-    @PostMapping("/apply")
-    public AjaxResult apply(@RequestBody FriendLink friendLink)
-    {
-        String name = friendLink.getName();
-        String url = friendLink.getUrl();
-        if (name == null || name.trim().isEmpty())
-        {
-            return error("网站名称不能为空");
-        }
-        if (name.trim().length() > 64)
-        {
-            return error("网站名称不能超过64个字符");
-        }
-        if (url == null || url.trim().isEmpty())
-        {
-            return error("网站地址不能为空");
-        }
-        if (url.trim().length() > 255)
-        {
-            return error("网站地址不能超过255个字符");
-        }
-        if (friendLink.getEmail() != null && friendLink.getEmail().length() > 100)
-        {
-            return error("邮箱长度不能超过100个字符");
-        }
-
-        friendLink.setId(null);
-        friendLink.setName(name.trim());
-        friendLink.setUrl(url.trim());
-        if (friendLink.getDescription() != null && friendLink.getDescription().length() > 255)
-        {
-            friendLink.setDescription(friendLink.getDescription().substring(0, 255));
-        }
-        if (friendLink.getLogo() != null && friendLink.getLogo().length() > 255)
-        {
-            friendLink.setLogo(friendLink.getLogo().substring(0, 255));
-        }
-        // 前台是否开放友链申请（后台开关，默认开放）
-        String applyEnabled = settingService.selectSettingValueByKey("friend_link_apply_enabled");
-        if (SiteSwitchUtils.isOff(applyEnabled))
-        {
-            return error("本站暂未开放友链申请");
-        }
-
-        // 图形验证码：仅在验证码启用时校验（与登录/注册同一开关）
-        captchaService.validate(friendLink.getCode(), friendLink.getUuid());
-
-        friendLink.setStatus("2"); // 待审核
-        friendLink.setDelFlag("0");
-        if (friendLink.getSort() == null)
-        {
-            friendLink.setSort(0);
-        }
-        friendLink.setCreateBy("游客申请");
-        return toAjax(friendLinkService.insertFriendLink(friendLink));
     }
 
     /**

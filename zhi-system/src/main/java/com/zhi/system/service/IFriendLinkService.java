@@ -43,6 +43,19 @@ public interface IFriendLinkService
     public int insertFriendLink(FriendLink friendLink);
 
     /**
+     * 受理前台游客的友链申请。
+     *
+     * <p>「谁能申请、申请要满足什么」是业务不变式，属于服务层；此前写在 {@code /system/friendLink}
+     * 管理控制器的方法上，导致公开接口只能长在管理命名空间里，并需要在 {@code SecurityConfig}
+     * 额外硬编码 permitAll。</p>
+     *
+     * @param friendLink 申请内容（含 code/uuid 验证码字段）
+     * @return 影响行数
+     * @throws com.zhi.common.exception.ServiceException 校验不通过或站点未开放申请时，携带用户可读文案
+     */
+    public int applyFromFront(FriendLink friendLink);
+
+    /**
      * 修改友情链接
      * 
      * @param friendLink 友情链接

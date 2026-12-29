@@ -122,7 +122,7 @@ mysql -u root -p zhienterprise < sql/00_init_database.sql
 **Public vs Admin API Pattern**:
 - `/api/**` endpoints: Public-facing, use `@Anonymous` annotation for unauthenticated access
 - `/system/**` endpoints: Admin backend, require JWT + `@PreAuthorize("@ss.hasPermi(...)")`
-- Some entities have both: e.g., friend links use `/system/friendLink/*` (admin) and `/system/friendLink/front/list` (public)
+- Some entities have both: admin CRUD under `/system/**`, public reads/writes under `/api/**` — e.g. friend links use `/system/friendLink/*` (admin) and `/api/friendlink/list|apply` (public). Public endpoints must live under `/api/**` and be allowed only via `@Anonymous` (scanned by `PermitAllUrlProperties`); never hard-code `/system/**` patterns in `SecurityConfig`.
 
 **Notification System** (`zhi_notification` table):
 - Triggered by: comment submission, comment audit (approve/reject)
@@ -135,8 +135,8 @@ mysql -u root -p zhienterprise < sql/00_init_database.sql
 
 **Article Search**:
 - Primary: FULLTEXT search using `MATCH(title, content) AGAINST(...)` requiring `ft_article_title_content` index
-- Fallback: `ArticleServiceImpl` catches `UncategorizedSQLException` and falls back to LIKE search, sets `fullTextDisabled` flag for the session
-- This means search works even if migrations aren't applied (with degraded performance)
+- Fallback: `ArticleServiceImpl` falls back to LIKE search **only** on MySQL error 1191 (missing FULLTEXT index). Any other `UncategorizedSQLException` (connection blip, deadlock, failover) propagates instead of being swallowed
+- The fallback is a **time-boxed 300s window** (`fullTextDisabledUntil`), not a permanent per-session latch: after it expires FULLTEXT is retried, so a transient error cannot silently degrade search to a longtext full-table scan until restart
 
 **Comment Status Values**:
 - `0` = 待审核 (pending review)
@@ -179,10 +179,13 @@ Automatic validation at startup via `SecurityConfigValidator`:
 - `DRUID_PASSWORD`: Must be non-empty
 - `REDIS_PASSWORD`: Must be non-empty
 - `DB_PASSWORD`: Must be set and not a weak password
+- `DB_ROOT_PASSWORD`: Must be set (MySQL container init + healthcheck; backup/restore/upgrade scripts require it)
+- Values that still look like the template (`your_*`, `changeme`, `placeholder`, …) count as **unset** — `.env.example` ships these slots blank so that `cp .env.example .env` can never pass production validation
 
 **Environment Behavior**:
 - **Dev**: Shows warnings for missing configs, allows startup
 - **Prod**: Blocks startup if any required security config is missing
+- `AppEnv.isProduction()` is the single source of truth for the "is this production" decision (SecurityConfig, CsrfOriginFilter, ResourcesConfig, SecurityConfigValidator); unknown profile names are treated as production (fail-closed), and running with production semantics but no `application-prod.yml` (e.g. `SPRING_PROFILES_ACTIVE=production`) blocks startup
 
 Disable validation in dev only: `export SECURITY_VALIDATION_ENABLED=false`
 
