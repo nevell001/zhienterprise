@@ -8,7 +8,7 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| 后端 `mvn test` | **1654 tests，0 failures / 0 errors / 0 skipped** |
+| 后端 `mvn test` | **1659 tests，0 failures / 0 errors / 0 skipped** |
 | 前端 `npm run test` | **235 文件 / 2141 tests 全过** |
 | 前端 `npm run audit` | 产线依赖 **0 漏洞**；完整审计剩 4 个中危（均为开发/测试链） |
 | 前端 `npm run typecheck` | 通过 |
@@ -620,3 +620,17 @@
 **测试**：`FrontFriendLinkControllerTest` 的业务拒绝断言从 HTTP 200 更新为 HTTP 400（body.code 仍 500）；`mvn -B clean verify` 通过（**1654 tests**，0 失败，Checkstyle 0 违规）。
 
 **未完成**：控制器直接返回 `AjaxResult.error` 的业务错误（HTTP 200）尚未统一；错误码注册表尚未建立；第三档 setting 页签脚本拆分、完整版本化迁移、CI 脚本下沉、告警通道、compose `project name` 隔离仍待处理。
+
+## 四十四、第二档收尾：包装体错误码映射真实 HTTP 状态（2026-12-29 续三十九）
+
+**问题**：大量控制器以 `return AjaxResult.error(...)` / `TableDataInfo(code=500)` 表达失败，不经过全局异常处理器，因此仍返回 HTTP 200；网关/APM 仍把错误当成功。
+
+**改动**：新增 `HttpStatusResponseAdvice implements ResponseBodyAdvice`：
+- 成功响应（200）不动；已由异常处理器/安全入口设置为 4xx/5xx 的响应不覆盖；
+- `AjaxResult` / `TableDataInfo` 的 body.code 为 4xx/5xx → 使用对应真实 HTTP 状态；
+- 非标准业务码 601/602 → HTTP 400；
+- body.code 保持不变兼容旧前端；前端 Axios 错误分支已优先展示 `error.response.data.msg`，并尊重 `silent`（不弹兜底 toast）。
+
+**测试**：新增 `HttpStatusResponseAdviceTest` 5 条（错误码→HTTP、非标准码→400、成功→200、TableDataInfo→500、已有错误状态不覆盖）；全量 `mvn -B clean verify` 通过（**1659 tests**，0 失败，Checkstyle 0 违规）；前端 235 文件 / 2141 tests 全过。
+
+**说明**：登录/认证入口仍保留 401/404（见 §四十一），异常处理器 400/403/405/413/500 与包装体错误码映射已补齐；错误码注册表尚未抽象为枚举，仍是分散常量。

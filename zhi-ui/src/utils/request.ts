@@ -222,7 +222,9 @@ service.interceptors.response.use(
         ? error.response.data.msg
         : undefined
     if (typeof serverMsg === 'string' && serverMsg.trim()) {
-      ElMessage({ message: serverMsg, type: 'error', duration: 5 * 1000 })
+      if (!(error.config as any)?.silent) {
+        ElMessage({ message: serverMsg, type: 'error', duration: 5 * 1000 })
+      }
       return Promise.reject(error)
     }
     let { message } = error
