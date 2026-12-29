@@ -117,7 +117,7 @@ class FrontFriendLinkControllerTest {
         mockMvc.perform(post("/api/friendlink/apply")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(Map.of("name", "x", "url", "https://a.com"))))
-            .andExpect(status().isOk())
+            .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.code").value(500))
             .andExpect(jsonPath("$.msg").value("本站暂未开放友链申请"));
     }

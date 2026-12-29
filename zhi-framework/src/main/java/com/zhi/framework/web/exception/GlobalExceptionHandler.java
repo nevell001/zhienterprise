@@ -13,6 +13,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import com.zhi.common.constant.HttpStatus;
 import com.zhi.common.core.domain.AjaxResult;
 import com.zhi.common.core.text.Convert;
@@ -62,7 +64,14 @@ public class GlobalExceptionHandler
     {
         log.error(e.getMessage(), e);
         Integer code = e.getCode();
-        return StringUtils.isNotNull(code) ? AjaxResult.error(code, e.getMessage()) : AjaxResult.error(e.getMessage());
+        if (StringUtils.isNotNull(code))
+        {
+            setHttpStatus(code >= 400 && code <= 599 ? code : 400);
+            return AjaxResult.error(code, e.getMessage());
+        }
+        // 无自定义 code 的 ServiceException 是业务规则拒绝，HTTP 用 400 表达；body.code 保持 500 兼容旧前端
+        setHttpStatus(400);
+        return AjaxResult.error(e.getMessage());
     }
 
     /**
@@ -89,6 +98,7 @@ public class GlobalExceptionHandler
             value = EscapeUtil.clean(value);
         }
         log.error("请求参数类型不匹配'{}',发生系统异常.", requestURI, e);
+        setHttpStatus(400);
         Class<?> requiredType = e.getRequiredType();
         String typeName = requiredType != null ? requiredType.getName() : "未知类型";
         return AjaxResult.error(String.format("请求参数类型不匹配，参数[%s]要求类型为：'%s'，但输入值为：'%s'", e.getName(), typeName, value));
@@ -126,6 +136,7 @@ public class GlobalExceptionHandler
     {
         String requestURI = request.getRequestURI();
         log.error("请求地址'{}',发生未知异常.", requestURI, e);
+        setHttpStatus(500);
         return AjaxResult.error("系统繁忙，请稍后重试");
     }
 
@@ -139,6 +150,7 @@ public class GlobalExceptionHandler
     {
         String requestURI = request.getRequestURI();
         log.error("请求地址'{}',发生系统异常.", requestURI, e);
+        setHttpStatus(500);
         return AjaxResult.error("系统繁忙，请稍后重试");
     }
 
@@ -150,6 +162,7 @@ public class GlobalExceptionHandler
     {
         log.error(e.getMessage(), e);
         String message = e.getAllErrors().get(0).getDefaultMessage();
+        setHttpStatus(400);
         return AjaxResult.error(message);
     }
 
@@ -162,6 +175,7 @@ public class GlobalExceptionHandler
         log.error(e.getMessage(), e);
         FieldError fieldError = e.getBindingResult().getFieldError();
         String message = fieldError != null ? fieldError.getDefaultMessage() : "参数验证失败";
+        setHttpStatus(400);
         return AjaxResult.error(message);
     }
 
@@ -171,6 +185,7 @@ public class GlobalExceptionHandler
     @ExceptionHandler(DemoModeException.class)
     public AjaxResult handleDemoModeException(DemoModeException e)
     {
+        setHttpStatus(403);
         return AjaxResult.error("演示模式，不允许操作");
     }
 
@@ -183,6 +198,29 @@ public class GlobalExceptionHandler
         String requestURI = request.getRequestURI();
         log.error("请求地址'{}'未找到，发生404异常.", requestURI, e);
         // 只回一句可读文案：请求地址已在日志里，不把 URI 和异常细节回显给前端
+        setHttpStatus(404);
         return AjaxResult.error(HttpStatus.NOT_FOUND, "请求的页面或资源不存在");
+    }
+
+    /**
+     * 将异常对应的 HTTP 状态写入当前响应（直接单元测试没有响应上下文时静默跳过）。
+     *
+     * <p>此前除 403/413 外所有异常都通过 HTTP 200 + body.code 返回，网关/APM 只看到成功；
+     * body.code 继续保持原值以兼容既有前端，HTTP 状态码则表达真实语义。</p>
+     */
+    private void setHttpStatus(int status)
+    {
+        try
+        {
+            if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes
+                && attributes.getResponse() != null)
+            {
+                attributes.getResponse().setStatus(status);
+            }
+        }
+        catch (Exception ignored)
+        {
+            // 响应已提交或无上下文时忽略，不影响异常响应体
+        }
     }
 }

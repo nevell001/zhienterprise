@@ -603,3 +603,20 @@
 **验证**：前端 `format:check`、`lint:check`、`typecheck`、`test:coverage`（235 文件 / 2141 tests）、`build:prod` 全部通过；`design-source-contract` 与 `design-layout` 29 条契约测试通过。
 
 **说明**：这是组件拆分的第一步（样式外迁 + 契约测试同步），尚未把 2848 行文章发布页与 2449 行设置页的脚本/模板按功能区拆成子组件。第三档仍剩：setting 页签拆分、完整版本化迁移（按版本跳过补丁/回滚审计）、CI 脚本下沉、告警通道、compose `project name` 隔离。
+
+## 四十三、第二档：业务异常真实 HTTP 状态码（2026-12-29 续三十八）
+
+**问题**：除 403/413/401/404 外，`GlobalExceptionHandler` 的其余异常一律通过 HTTP 200 + body.code 返回，网关/APM 看不到 4xx/5xx；`ServiceException` 无自定义 code 时也按 500 body code 返回。
+
+**改动**：`GlobalExceptionHandler` 增加 `setHttpStatus()`（通过 `RequestContextHolder` 写当前响应，直接单元测试无上下文时静默跳过）：
+- `ServiceException` 有自定义 code 且为 4xx/5xx → 使用该 HTTP 状态；非标准 code（如 601）→ HTTP 400；无 code → **HTTP 400**（body.code 仍为 500 兼容旧前端）；
+- `RuntimeException` / `Exception` → HTTP **500**（body.code 仍为 500）；
+- `BindException` / `MethodArgumentNotValidException` / `MethodArgumentTypeMismatchException` / `MissingPathVariableException` → HTTP **400**；
+- `HttpRequestMethodNotSupportedException` → **405**；`DemoModeException` → **403**；`NoHandlerFoundException` → **404**；`AccessDeniedException` 维持 ResponseEntity 403，`MaxUploadSizeExceededException` 维持 413。
+- 控制器直接 `return AjaxResult.error(...)`（未抛异常）的响应仍为 HTTP 200 + body.code（大量既有接口与测试依赖该形状，前端已有统一错误分支可后续逐步迁移）。
+
+**前端**：上批已加入的 Axios error 分支优先展示 `error.response.data.msg`，本次无需额外前端代码即可显示上述 4xx/5xx 的可读文案。
+
+**测试**：`FrontFriendLinkControllerTest` 的业务拒绝断言从 HTTP 200 更新为 HTTP 400（body.code 仍 500）；`mvn -B clean verify` 通过（**1654 tests**，0 失败，Checkstyle 0 违规）。
+
+**未完成**：控制器直接返回 `AjaxResult.error` 的业务错误（HTTP 200）尚未统一；错误码注册表尚未建立；第三档 setting 页签脚本拆分、完整版本化迁移、CI 脚本下沉、告警通道、compose `project name` 隔离仍待处理。
