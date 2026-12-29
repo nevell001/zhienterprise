@@ -80,6 +80,18 @@ public class UserConstants
     public static final int PASSWORD_MAX_LENGTH = 20;
 
     /**
+     * 用户类型（sys_user.user_type）。
+     *
+     * <p>此前这个值只以 {@code "00"}/{@code "01"} 字面量散落在 Java 与 SQL 里，而它是安全边界：
+     * 匿名找回密码等前台流程必须只对注册用户开放，不能覆盖后台账号。</p>
+     */
+    /** 后台用户（含超管） */
+    public static final String USER_TYPE_ADMIN = "00";
+
+    /** 前台注册用户 */
+    public static final String USER_TYPE_SITE = "01";
+
+    /**
      * 初始化管理员口令占位值。
      *
      * <p>种子数据不再写入任何可用的默认口令；首次启动时由 {@code INIT_ADMIN_PASSWORD}

@@ -319,7 +319,28 @@ crontab -l -u deploy                            # 备份任务存在
 - 监控栈（Prometheus/Grafana）已从项目移除，仅保留 Actuator 的 health/info/metrics（生产只暴露这三项），攻击面与内存占用更小；
 - `docker-compose.prod.yml` 的 `zhi-admin` 使用 `env_file: .env`，密钥不写进编排文件；
 - 生产 `application-prod.yml` 显式 `email-code.dev-print-code: false`（不在日志里打印验证码）；
-- `SecurityConfigValidator` 在生产缺 `R_TOKEN_SECRET`/`DRUID_PASSWORD`/`REDIS_PASSWORD`/`DB_PASSWORD` 时**阻止启动**；
+- `SecurityConfigValidator` 在生产缺 `R_TOKEN_SECRET`/`DRUID_PASSWORD`/`REDIS_PASSWORD`/`DB_PASSWORD`/`DB_ROOT_PASSWORD` 时**阻止启动**；
+  并且把 `your_*` / `changeme` / `placeholder` 这类模板占位串按「未配置」处理 ——
+  `.env.example` 的密钥位现在**一律留空**，`cp .env.example .env` 起生产会被直接拦下，
+  不再出现「照抄公开模板却通过安全校验」的假信号；
+- 「是否生产」由 `AppEnv.isProduction()` 单点判定（`SecurityConfig` / `CsrfOriginFilter` /
+  `ResourcesConfig` / `SecurityConfigValidator` 共用），且**无法识别的环境名按生产处理**（fail-closed）：
+  以前 `SPRING_PROFILES_ACTIVE=production` 会让密钥按生产收紧、同时把 CSRF 同源校验整段跳过、
+  Swagger 与 `/manage/actuator/env|configprops|metrics/**` 匿名放行，且不报任何错；
+- 匿名「找回密码」只覆盖前台注册用户（`user_type='01'`）：后台账号（含超管）改密必须走已登录改密
+  或超管在「用户管理 → 重置密码」。找回只有「知道邮箱 + 收到 6 位验证码」一个因子，
+  能重置管理员等于把超级管理员交出去；发送与失败回执统一，不再回「该邮箱未注册」，
+  避免变成管理员账号探测接口。验证码消费改为 `UPDATE ... WHERE id=? AND used=0` 按受影响行数判定，
+  堵住并发重放；
+- `/common/download`、`/common/download/resource` 需要 `zhi:media:list` 并限流：此前两者只要求「已登录」，
+  而自助注册的零权限站点用户同样满足该条件，可读取导出目录里的后台导出件；
+- `ControllerPermissionPolicyTest` 的白名单**只接受 `Class#method`**（整类放行 `Class#` 会被
+  `allowlistEntriesAreMethodLevel` 判失败），否则该类以后新增的映射方法会自动通过权限兜底测试；
+- `SysUserServiceImpl.updateUser/updateUserProfile` 强制忽略调用方传入的 `password`/`login_ip`/
+  `login_date`/`pwd_update_date`：`updateUser` 的 SQL 对 `password` 是动态列，透传等于把明文写库
+  （该账号此后登录不上），改密唯一入口是 `resetUserPwd`（会 BCrypt）；
+- 前台评论的归属与 `create_time` 由服务端按会话覆写，匿名请求携带 `userId` 不再生效
+  （与留言接口同口径）：否则垃圾评论可挂到任意真实账号名下，并按 `user_id` 关联出该账号的头像/昵称；
 - 上传白名单移除 `html`/`htm`（防止上传即执行），并对 `/profile/` 加 `X-Content-Type-Options: nosniff`；
 - 客户端 IP 只信任可信代理链，nginx 覆写 `X-Forwarded-For`（限流/去重不被伪造头绕过）；
 - 前台暴露接口收敛了 `email` 字段（友链/评论列表走专用投影）；

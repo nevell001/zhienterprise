@@ -66,26 +66,56 @@ class ControllerPermissionPolicyTest
         "AdminRouterController#spaAdminRouter", // 后台 SPA 路由回落
 
         // ── 设计为「任何登录用户可用」的自助接口（服务端按当前 userId 过滤）──
-        "SysProfileController#",                // 个人中心：资料/头像/改密
-        "LikeController#",                  // 点赞状态与切换
-        "NotificationController#",          // 站内通知
+        // 粒度必须是 Class#method：整类放行会让该类以后新增的任何映射方法自动通过本测试。
+        "SysProfileController#profile",         // 个人中心：查看自己资料
+        "SysProfileController#updateProfile",   // 个人中心：改自己资料
+        "SysProfileController#updatePwd",       // 个人中心：改自己口令（校验旧口令）
+        "SysProfileController#avatar",          // 个人中心：改自己头像
+        "LikeController#toggleCommentLike",     // 点赞切换（服务端取当前 userId）
+        "LikeController#getLikedCommentIds",    // 点赞状态回显（服务端取当前 userId）
+        "NotificationController#list",          // 站内通知：只查自己的收件箱
+        "NotificationController#unreadCount",
+        "NotificationController#markAsRead",
+        "NotificationController#markAllAsRead",
+        "NotificationController#deleteNotifications",
         "ArticleController#getMyArticles",  // 我的文章
         "FrontController#updateMyComment",  // 改自己评论：登录即可，服务端按当前 userId 校验归属
         "FrontController#deleteMyComment",  // 删自己评论：登录即可，服务端按当前 userId 校验归属
 
         // ── RuoYi 约定的「登录即可读」的下拉/树数据 ─────────────────────────
         "SysLoginController#getRouters",        // 当前用户可访问菜单
-        "SysDictDataController#dictType",       // 字典数据
-
-        // ── 上传/下载：登录即可，另有 @RateLimiter 限流 ─────────────────────
-        "CommonController#"                     // 上传、下载、头像、封面等
+        "SysDictDataController#dictType"        // 字典数据
     ));
 
-    /** 白名单条目以 # 结尾表示整类放行 */
+    /**
+     * 白名单只接受 {@code Class#method} 精确条目。
+     *
+     * <p>这里曾经是 {@code "CommonController#"} 整类放行，覆盖 7 个上传端点与 2 个下载端点：
+     * 下载端点能读取导出目录/上传目录下的文件，而「已登录」对自助注册的零权限 {@code site_user}
+     * 同样成立，于是任何注册用户都能凭 JWT 拉走后台导出件；更糟的是今后往该类加任何映射方法都会
+     * 自动通过本测试，兜底网对最敏感的类失效。上传端点本来就带 {@code @PreAuthorize}，
+     * 不需要白名单；两个下载端点已改为要求 {@code zhi:media:list} 并加限流。</p>
+     */
     private static boolean allowlisted(Class<?> controller, Method method)
     {
-        return AUTHENTICATED_ONLY_ALLOWLIST.contains(controller.getSimpleName() + "#" + method.getName())
-            || AUTHENTICATED_ONLY_ALLOWLIST.contains(controller.getSimpleName() + "#");
+        return AUTHENTICATED_ONLY_ALLOWLIST.contains(controller.getSimpleName() + "#" + method.getName());
+    }
+
+    @Test
+    @DisplayName("白名单必须精确到方法，禁止整类放行")
+    void allowlistEntriesAreMethodLevel()
+    {
+        List<String> wholeClass = new ArrayList<>();
+        for (String entry : AUTHENTICATED_ONLY_ALLOWLIST)
+        {
+            if (entry.endsWith("#"))
+            {
+                wholeClass.add(entry);
+            }
+        }
+
+        assertTrue(wholeClass.isEmpty(),
+            "以下白名单条目是整类放行，会让该类新增的映射方法自动通过权限测试：" + wholeClass);
     }
 
     @Test

@@ -84,7 +84,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </update>
 
     <update id="markCodeAsUsed">
-        update zhi_email_code set used = 1, use_time = #{useTime} where id = #{id}
+        <!-- 必须带 used = 0：否则两个并发请求都能通过 verifyCode（读到的还是 used=0 的那行），
+             同一个一次性验证码可被重复消费。以受影响行数判定是否真正抢到这一次消费。 -->
+        update zhi_email_code set used = 1, use_time = #{useTime} where id = #{id} and used = 0
     </update>
 
     <delete id="deleteEmailCodeById" parameterType="Long">

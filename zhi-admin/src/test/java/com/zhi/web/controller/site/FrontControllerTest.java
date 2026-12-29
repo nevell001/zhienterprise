@@ -31,6 +31,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -256,6 +257,61 @@ class FrontControllerTest
         verify(commentService).insertComment(captor.capture());
         assertEquals("新注册用户", captor.getValue().getNickname());
         assertEquals(100L, captor.getValue().getUserId());
+    }
+
+    /**
+     * 匿名提交必须丢弃客户端传来的 userId。
+     *
+     * <p>旧逻辑只在字段为空时补登录用户，于是 {@code POST /api/comment} 带上
+     * {@code "userId":1} 就能把评论挂到管理员名下：前台评论列表按 user_id 关联 sys_user
+     * 取头像/昵称，垃圾内容会顶着真实账号的身份出现；而「修改/删除本人评论」也以该字段
+     * 判归属，被冒充的账号反而能改删这条内容。留言接口早已按认证态覆写，评论这里是漏项。</p>
+     */
+    @Test
+    void addCommentShouldDiscardClientSuppliedUserIdWhenAnonymous() throws Exception
+    {
+        Comment comment = validComment();
+        comment.setUserId(1L);
+        when(commentService.insertComment(any(Comment.class))).thenReturn(1);
+
+        perform(comment)
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.code").value(200));
+
+        ArgumentCaptor<Comment> captor = ArgumentCaptor.forClass(Comment.class);
+        verify(commentService).insertComment(captor.capture());
+        assertNull(captor.getValue().getUserId(), "匿名评论的归属必须为空，不能由客户端指定");
+    }
+
+    /** 登录态同理按会话覆盖归属；create_time 也归服务端，伪造时间会打乱楼层排序与审核。 */
+    @Test
+    void addCommentShouldOwnUserIdAndTimestampServerSide() throws Exception
+    {
+        Comment comment = validComment();
+        comment.setUserId(999L);
+        comment.setCreateTime(new java.util.Date(0L));
+        when(commentService.insertComment(any(Comment.class))).thenReturn(1);
+
+        SysUser account = new SysUser();
+        account.setNickName("登录用户");
+        LoginUser loginUser = new LoginUser(100L, null, account, null);
+        SecurityContextHolder.getContext().setAuthentication(
+            new UsernamePasswordAuthenticationToken(loginUser, null, List.of()));
+        try
+        {
+            perform(comment)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200));
+        }
+        finally
+        {
+            SecurityContextHolder.clearContext();
+        }
+
+        ArgumentCaptor<Comment> captor = ArgumentCaptor.forClass(Comment.class);
+        verify(commentService).insertComment(captor.capture());
+        assertEquals(100L, captor.getValue().getUserId(), "归属应取会话用户，而非请求体");
+        assertNull(captor.getValue().getCreateTime(), "create_time 应由服务端/数据库决定");
     }
 
     private ResultActions perform(Comment comment)

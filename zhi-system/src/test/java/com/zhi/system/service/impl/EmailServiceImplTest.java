@@ -73,6 +73,8 @@ class EmailServiceImplTest {
         when(valueOperations.get(anyString())).thenReturn(null);
         when(emailCodeMapper.selectLatestUnusedCode("test@example.com", IEmailService.CODE_TYPE_REGISTER))
             .thenReturn(validCode);
+        // 消费成功 = UPDATE ... WHERE used = 0 影响 1 行
+        when(emailCodeMapper.markCodeAsUsed(eq(1L), any(Date.class))).thenReturn(1);
 
         boolean result = emailService.verifyCode("test@example.com", "123456", IEmailService.CODE_TYPE_REGISTER);
 
@@ -109,11 +111,32 @@ class EmailServiceImplTest {
         valid.setExpireTime(new java.util.Date(ModernDateUtils.now().getTime() + 5 * 60_000L));
         when(emailCodeMapper.selectLatestUnusedCode("test@example.com", IEmailService.CODE_TYPE_REGISTER))
             .thenReturn(valid);
+        when(emailCodeMapper.markCodeAsUsed(eq(1L), any(Date.class))).thenReturn(1);
 
         boolean result = emailService.verifyCode("test@example.com", "123456", IEmailService.CODE_TYPE_REGISTER);
 
         assertTrue(result, "锁定期间正确验证码必须放行，否则可被用来锁死他人账号");
         verify(emailCodeMapper).markCodeAsUsed(eq(1L), any(Date.class));
+    }
+
+    /**
+     * 一次性验证码必须原子消费。
+     *
+     * <p>{@code markCodeAsUsed} 的 SQL 若不带 {@code AND used = 0}，两个并发请求读到的都是
+     * {@code used=0} 的同一行、双双通过校验，同一个邮箱验证码就能被重放。
+     * 因此以受影响行数（0 行 = 别人已消费）作为唯一判据。</p>
+     */
+    @Test
+    void verifyCodeShouldRejectWhenAnotherRequestConsumedTheCodeFirst() {
+        when(valueOperations.get(anyString())).thenReturn(null);
+        when(emailCodeMapper.selectLatestUnusedCode("test@example.com", IEmailService.CODE_TYPE_RESET))
+            .thenReturn(validCode);
+        when(emailCodeMapper.markCodeAsUsed(eq(1L), any(Date.class))).thenReturn(0);
+
+        boolean result = emailService.verifyCode("test@example.com", "123456", IEmailService.CODE_TYPE_RESET);
+
+        assertFalse(result, "抢不到消费权（影响 0 行）必须判定失败");
+        verify(redisTemplate, never()).delete(anyString());
     }
 
     /**

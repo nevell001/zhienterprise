@@ -1,6 +1,7 @@
 package com.zhi.web.controller.site;
 
 import java.util.Map;
+import com.zhi.common.constant.UserConstants;
 import com.zhi.common.annotation.Anonymous;
 import com.zhi.common.annotation.RateLimiter;
 import com.zhi.common.core.controller.BaseController;
@@ -34,6 +35,16 @@ import jakarta.servlet.http.HttpServletRequest;
 @RequestMapping("/api/auth")
 public class AuthController extends BaseController
 {
+    /**
+     * 匿名重置流程的统一回执。
+     *
+     * <p>既不能说「该邮箱未注册」，也不能说「后台账号不支持找回」—— 两者都是账号枚举 oracle，
+     * 让外部脚本可以拿邮箱列表探测哪些地址在本系统里注册过、谁是管理员。</p>
+     */
+    private static final String RESET_SENT_HINT = "若该邮箱存在可自助重置的账号，验证码已发送，请查收";
+
+    private static final String RESET_FAILED_HINT = "重置失败：验证码无效或已过期";
+
     @Autowired
     private SiteUserService siteUserService;
 
@@ -123,11 +134,22 @@ public class AuthController extends BaseController
 
         String ipAddress = IpUtils.getIpAddr(request);
 
+        // 后台账号（含超管）不接受匿名邮箱重置：这条链路只有「知道邮箱 + 收验证码」一个因子，
+        // 一旦被利用就是直接拿到超级管理员，且没有任何二次确认或通知。
+        // 注意此处仍返回同一句回执 —— 回「后台账号不能找回」等于告诉调用方这个邮箱是管理员。
+        SysUser target = userMapper.checkEmailUnique(email);
+        if (target != null && !UserConstants.USER_TYPE_SITE.equals(target.getUserType()))
+        {
+            logger.warn("忽略后台账号的匿名找回密码请求：userId={}, userType={}",
+                    target.getUserId(), target.getUserType());
+            return AjaxResult.success(RESET_SENT_HINT);
+        }
+
         boolean success = emailService.sendResetCode(email, ipAddress);
 
         if (success)
         {
-            return AjaxResult.success("验证码发送成功，请查收邮箱");
+            return AjaxResult.success(RESET_SENT_HINT);
         }
         else
         {
@@ -184,7 +206,17 @@ public class AuthController extends BaseController
 
             if (existUser == null)
             {
-                return AjaxResult.error("该邮箱未注册");
+                return AjaxResult.error(RESET_FAILED_HINT);
+            }
+
+            // 后台账号必须走已登录改密 / 超管重置 / 运维直连数据库，不接受匿名邮箱重置。
+            // 回执与「验证码无效」一致，避免变成管理员账号探测接口。
+            if (!UserConstants.USER_TYPE_SITE.equals(existUser.getUserType()))
+            {
+                logger.warn("拒绝通过匿名流程重置后台账号口令：userId={}, userType={}；"
+                        + "请由已登录用户自行改密，或由超级管理员在「用户管理 → 重置密码」操作",
+                        existUser.getUserId(), existUser.getUserType());
+                return AjaxResult.error(RESET_FAILED_HINT);
             }
 
             // 重置密码

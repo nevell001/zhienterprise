@@ -160,10 +160,10 @@ public class ResourcesConfig implements WebMvcConfigurer
     }
 
     /**
-     * 是否生产环境（与 SecurityConfigValidator 同口径）
+     * 是否生产环境（与 SecurityConfig / SecurityConfigValidator / CsrfOriginFilter 同口径）
      */
     private boolean isProduction()
     {
-        return activeProfile != null && activeProfile.toLowerCase().contains("prod");
+        return AppEnv.isProduction(activeProfile);
     }
 }

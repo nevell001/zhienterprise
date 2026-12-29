@@ -607,14 +607,20 @@ public class FrontController extends BaseController
             return error("评论功能已关闭");
         }
 
-        // 先按登录账号补全 userId 与昵称，再校验：登录态的评论表单不采集昵称，
-        // 校验放在补全之前会把登录用户的评论一律拒成"昵称不能为空"
+        // 先按登录账号补全归属与昵称，再校验：登录态的评论表单不采集昵称，
+        // 校验放在补全之前会把登录用户的评论一律拒成"昵称不能为空"。
+        //
+        // 归属只认服务端会话，客户端传来的 userId 一律覆盖（与 FrontMessageController 同口径）：
+        // 旧写法只在 userId 为空时补，匿名请求带个 userId 就能把评论挂到任意账号名下 ——
+        // 前台列表按 user_id 关联 sys_user 取头像/昵称，等于让垃圾评论顶着真实客户身份出现；
+        // 且 updateMyComment/deleteMyComment 也以该字段判归属，被冒充的账号还能改删这条内容。
+        // create_time 同样归服务端：伪造时间会打乱楼层排序与审核判断。
+        boolean authenticated = false;
         try {
             Authentication auth = SecurityContextHolder.getContext().getAuthentication();
             if (auth != null && auth.isAuthenticated() && auth.getPrincipal() instanceof LoginUser loginUser) {
-                if (comment.getUserId() == null) {
-                    comment.setUserId(loginUser.getUserId());
-                }
+                authenticated = true;
+                comment.setUserId(loginUser.getUserId());
                 if (comment.getNickname() == null || comment.getNickname().isEmpty()) {
                     comment.setNickname(loginUser.getUser().getNickName());
                 }
@@ -622,6 +628,11 @@ public class FrontController extends BaseController
         } catch (Exception ignored) {
             // 匿名用户，无需填充
         }
+        if (!authenticated)
+        {
+            comment.setUserId(null);
+        }
+        comment.setCreateTime(null);
 
         // 服务端校验，防止绕过前端限制
         String nickname = comment.getNickname();

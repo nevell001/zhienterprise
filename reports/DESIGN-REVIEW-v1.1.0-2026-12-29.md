@@ -21,6 +21,29 @@
 
 ---
 
+## 一之二、修复进度（2026-12-29 更新）
+
+第一档（零迁移、可独立回滚）已全部完成，详见 `reports/FIX-REPORT-v1.1.0-2026-12-27.md` §二十三：
+
+| 条目 | 状态 | 落地方式 |
+| --- | --- | --- |
+| P0-1 模板占位密钥过生产校验 | ✅ 已修 | 模板密钥位留空 + 校验器识别占位串 + `DB_ROOT_PASSWORD` 纳入生产必检 |
+| P0-2 发布后容器仍是旧产物 | ✅ 已修 | 部署脚本 `--force-recreate zhi-admin zhi-ui` + 容器内产物可见性 + `app.version` 比对 |
+| P0-3 匿名评论伪造归属 | ✅ 已修 | 归属/`create_time` 按服务端会话覆写（与留言接口同口径） |
+| P0-4 越权写身份/审计列 | ✅ 已修（实现方式修正） | 改在落库入口清除字段；报告原建议的 `@InitBinder` 对 `@RequestBody` 无效，见下方修正说明 |
+| P0-5 下载接口只需登录 + 整类白名单 | ✅ 已修 | 下载要求 `zhi:media:list`；白名单强制 `Class#method` |
+| P1-3 `prod` 判定四种写法 | ✅ 已修 | 新增 `AppEnv.isProduction()`，未知环境名 fail-closed 按生产处理 |
+| P1-6 找回密码覆盖超管 / OTP 非原子 | ✅ 已修（哈希存储待做） | 找回仅限 `user_type='01'`、回执统一、`AND used=0` 原子消费；OTP 改哈希需扩列，留给第二档 |
+| P1-17 schema 清单双维护 | ✅ 已修 | `RequiredSchemaManifestContractTest` 进 `mvn verify`，两侧 CI 同口径 |
+| 其余 P0-6 / P1 与 P2 | ⏳ 未开始 | 按第二、三档推进 |
+
+**实现修正（两条，避免照抄报告误伤）**
+
+1. **P0-4**：`@ControllerAdvice` + `InitBinder.setDisallowedFields` 只影响**表单/查询参数**绑定，对本项目占绝多数的 `@RequestBody`（Jackson 反序列化）无效；且 `params` 是 RuoYi 日期区间筛选（`params[beginTime]`）的载体、POST 导出也在用，整字段禁用会造成静默功能回归。因此改为在**落库入口**（`SysUserServiceImpl.updateUser/updateUserProfile`）清除服务端专属字段，根治仍靠第二档的 DTO 化。
+2. **P1-2（配置矩阵）**：报告初稿称「Boot 中 yml 优先于 OS env」，实际相反 —— `SERVER_PORT`、`SPRING_SERVLET_MULTIPART_*`、`LOGGING_LEVEL_ROOT` 会**覆盖** `application.yml`。所以它们不是死键而是「隐式覆盖键」，真死键另有 11 个；清理方案已按真实优先级改写。
+
+---
+
 ## 二、P0（正确性 / 安全，建议本迭代内修完）
 
 ### P0-1 生产校验放得过宽的模板密钥

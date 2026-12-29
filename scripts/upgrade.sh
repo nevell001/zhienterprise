@@ -88,5 +88,12 @@ log "重启 zhi-admin ..."
 compose up -d zhi-admin
 wait_for_health || die "升级后健康检查未通过，请查看 zhi-admin 日志；必要时按 docs/BACKUP_RESTORE.md 回滚"
 
+# 前端目录是 bind 挂载：替换 deploy/frontend-dist 后，运行中的 nginx 仍指向被换走的旧 inode，
+# 不重建就会继续输出旧版本（表现为「升级完成但页面没变」）。--no-deps 避免连带重启 mysql/redis。
+if compose config --services 2>/dev/null | grep -qx zhi-ui; then
+  log "重建 zhi-ui 以加载新前端产物 ..."
+  compose up -d --no-deps --force-recreate zhi-ui
+fi
+
 UPGRADE_OK=1
 log "升级完成。若后台权限未立即生效，请重新登录（权限缓存在 Redis，登录时重建）"

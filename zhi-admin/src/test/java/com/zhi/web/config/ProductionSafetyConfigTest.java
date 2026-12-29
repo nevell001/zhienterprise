@@ -127,4 +127,34 @@ class ProductionSafetyConfigTest {
         assertTrue(loopbackOnly,
             "zhi-admin 端口应绑定 127.0.0.1:8080，否则可绕过 nginx 直连后端，限流与审计全部失效：实际 " + ports);
     }
+
+    /**
+     * 模板密钥位必须留空。
+     *
+     * <p>只要模板里写着 {@code your_strong_password_here} 这类示例串，
+     * {@code cp .env.example .env} 起生产就会得到「安全配置校验通过」的假信号：
+     * 这些值长度达标、不在弱口令表里，而 JWT 密钥是公开在仓库中的。留空后生产会直接阻断，
+     * 运维必须显式生成真实密钥。</p>
+     */
+    @Test
+    @DisplayName("模板密钥位留空，避免照抄模板等于通过生产安全校验")
+    void envTemplateSecretSlotsAreBlank() throws IOException {
+        Map<String, String> entries = new java.util.HashMap<>();
+        for (String line : Files.readAllLines(repoFile(".env.example"))) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+                continue;
+            }
+            int eq = trimmed.indexOf('=');
+            if (eq > 0) {
+                entries.put(trimmed.substring(0, eq).trim(), trimmed.substring(eq + 1).trim());
+            }
+        }
+
+        for (String key : new String[] { "DB_PASSWORD", "DB_ROOT_PASSWORD", "REDIS_PASSWORD", "R_TOKEN_SECRET",
+                "DRUID_PASSWORD", "MAIL_PASSWORD", "INIT_ADMIN_PASSWORD" }) {
+            assertTrue(entries.containsKey(key), ".env.example 缺少密钥位 " + key + "（应保留键名并留空）");
+            assertEquals("", entries.get(key), ".env.example 的 " + key + " 必须是空值，不能放可直接通过校验的示例串");
+        }
+    }
 }

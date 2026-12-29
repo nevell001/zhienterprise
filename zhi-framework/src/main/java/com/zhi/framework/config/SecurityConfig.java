@@ -152,8 +152,8 @@ public class SecurityConfig
                         org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/manage/actuator/info")
                 ).permitAll();
 
-                // 开发环境允许访问Swagger和Actuator敏感端点
-                if (!"prod".equals(activeProfile)) {
+                // 开发环境允许访问Swagger和Actuator敏感端点（环境名统一走 AppEnv，未知环境按生产处理）
+                if (!AppEnv.isProduction(activeProfile)) {
                     requests.requestMatchers(
                             org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/swagger-ui.html"),
                             org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/swagger-ui/**"),
@@ -172,7 +172,7 @@ public class SecurityConfig
                 // 生产环境 Actuator 指标/管理端点：仅超管或显式拥有监控权限的后台账号可读。
                 // anyRequest().authenticated() 会把自助注册站点用户的 JWT 也放进来，
                 // 而 health/info 已在上面显式 permitAll。
-                if ("prod".equals(activeProfile)) {
+                if (AppEnv.isProduction(activeProfile)) {
                     requests.requestMatchers(
                             org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher("/manage/actuator/**")
                     ).access((authentication, context) -> {

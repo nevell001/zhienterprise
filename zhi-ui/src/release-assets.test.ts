@@ -41,6 +41,10 @@ cmd="\${1:-}"; shift || true
 case "$cmd" in
   version) exit 0 ;;
   ps) echo fake-mysql-cid ;;
+  config)
+    # upgrade.sh 用它判断编排里是否存在 zhi-ui：前端目录是 bind 挂载，不重建就仍是旧版本
+    if [ "\${1:-}" = "--services" ]; then printf 'mysql\nredis\nzhi-admin\nzhi-ui\n'; fi
+    ;;
   exec)
     while [ "$#" -gt 0 ]; do
       case "$1" in
@@ -280,6 +284,51 @@ describe('Release 产物自动部署脚本', () => {
     expect(calls).toContain('compose')
     expect(calls).toContain('stop zhi-admin')
     expect(calls).toContain('up -d zhi-admin')
+    // bind 挂载按 inode 绑定：替换 jar/前端目录后必须重建容器，否则进程仍是旧产物
+    expect(calls).toContain('up -d --no-deps --force-recreate zhi-admin zhi-ui')
+    // 重建后要确认容器内真的看得到新产物（前端旧目录被 mv 走的静默失败）
+    expect(calls).toContain('exec -T zhi-admin test -r /app/zhi-admin.jar')
+    expect(calls).toContain('exec -T zhi-ui test -r /usr/share/nginx/html/index.html')
+  })
+
+  it('deploy-assets.zip 缺 upgrade.sh 时在替换产物前失败', () => {
+    const box = sandbox()
+    const incoming = prepareIncoming(box)
+    const assets = join(box.dir, 'incoming-src', 'assets')
+    rmSync(join(assets, 'scripts', 'upgrade.sh'))
+    rmSync(join(incoming, 'deploy-assets.zip'))
+    zipDir(assets, join(incoming, 'deploy-assets.zip'))
+
+    const result = runScript('deploy-release.sh', [incoming, '--yes', '--no-backup'], box)
+
+    expect(result.status).not.toBe(0)
+    expect(readFileSync(join(box.dir, 'deploy/zhi-admin.jar'), 'utf-8')).toBe('old jar')
+    expect(readFileSync(join(box.dir, 'deploy/frontend-dist/index.html'), 'utf-8')).toBe(
+      'old frontend'
+    )
+    expect(existsSync(join(box.dir, 'upgrade-called.txt'))).toBe(false)
+    expect(readFileSync(box.calls, 'utf-8')).not.toContain('force-recreate')
+  })
+
+  it('部署脚本会重建前端容器并校验容器内产物', () => {
+    const source = read('scripts/deploy-release.sh')
+
+    expect(source).toContain('up -d --no-deps --force-recreate zhi-admin zhi-ui')
+    expect(source).toContain('wait_for_health')
+    expect(source).toContain('/usr/share/nginx/html/index.html')
+  })
+
+  it('升级脚本在换过前端目录后重建 zhi-ui', () => {
+    const box = sandbox()
+    mkdirSync(join(box.dir, 'deploy/sql'), { recursive: true })
+    writeFileSync(join(box.dir, 'deploy/sql/00_init_database.sql'), 'SELECT 1;\n')
+
+    const result = runScript('upgrade.sh', ['--yes', '--no-backup'], box)
+
+    expect(result.status, result.stderr).toBe(0)
+    const calls = readFileSync(box.calls, 'utf-8')
+    expect(calls).toContain('config --services')
+    expect(calls).toContain('up -d --no-deps --force-recreate zhi-ui')
   })
 
   it('frontend-dist.zip 缺少 index.html 时在备份/替换前失败', () => {

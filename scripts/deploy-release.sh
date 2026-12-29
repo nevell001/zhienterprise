@@ -14,6 +14,11 @@
 # 不更新 nginx/compose 配置（这些可能被服务器定制过，例如切换 HTTPS）；
 # 发布新配置时请按 docs/DEPLOYMENT_RELEASE.md 人工核对。数据库升级由新发布包中的
 # scripts/upgrade.sh 完成；失败时保留备份并按 docs/BACKUP_RESTORE.md 回滚。
+#
+# 产物替换后必须重建容器：Docker 的 bind 挂载在容器创建时就绑定了宿主路径当时的 inode，
+# 用 mv 换掉 jar / 前端目录后，运行中的容器仍指向被挪走的旧 inode（单文件甚至会直接变成
+# 「不存在」）。upgrade.sh 只重启 zhi-admin、从不碰 zhi-ui —— 表现是数据库已升级、后端已是
+# 新版，前台却继续输出旧构建，而所有健康检查都是绿的（静默发布失败）。
 
 set -euo pipefail
 
@@ -24,7 +29,7 @@ SKIP_BACKUP=0
 INCOMING=""
 
 usage() {
-  sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 while [ $# -gt 0 ]; do
@@ -111,6 +116,41 @@ cp -a "$STAGE/sql/." "$APP_DIR/deploy/sql/"
 log "执行数据库升级并重启后端（使用新发布包中的 upgrade.sh）..."
 APP_DIR="$APP_DIR" SQL_DIR="$STAGE/sql" COMPOSE_FILE="$COMPOSE_FILE" \
   bash "$STAGE/scripts/upgrade.sh" --yes --no-backup
+
+# ---------------------------------------------------------------------------
+# 让新产物真正生效
+#
+# upgrade.sh 只 stop/up zhi-admin，而：
+#   · zhi-admin.jar 是单文件 bind —— mv 换掉后运行中的容器里该路径直接「不存在」；
+#   · deploy/frontend-dist 是目录 bind —— 运行中的 nginx 会继续服务被 mv 走的旧目录。
+# 因此必须按路径重建容器（重建才会重新解析宿主路径），zhi-ui 也在其中。
+# 用 --no-deps 避免连带重建 mysql/redis（会白丢一次数据库冷启动）。
+log "重建 zhi-admin / zhi-ui 以加载新产物 ..."
+compose up -d --no-deps --force-recreate zhi-admin zhi-ui >/dev/null
+
+wait_for_health || die "重建后端后健康检查未通过，请按 docs/BACKUP_RESTORE.md 回滚"
+
+# 容器内必须能读到新产物：读不到说明挂载没换过来（例如误用了同名目录）
+compose exec -T zhi-admin test -r /app/zhi-admin.jar \
+  || die "zhi-admin 容器内读不到 /app/zhi-admin.jar，部署未生效"
+compose exec -T zhi-ui test -r /usr/share/nginx/html/index.html \
+  || die "zhi-ui 容器内读不到 /usr/share/nginx/html/index.html，前端未生效"
+
+# 版本一致性：jar 里的 application.yml 与运行实例上报的 app.version 必须一致。
+# 这一步专门用来抓「部署完但进程还是旧包」的静默失败。
+if [ "${SKIP_VERSION_CHECK:-0}" != "1" ]; then
+  expected_version="$(unzip -p "$APP_DIR/deploy/zhi-admin.jar" BOOT-INF/classes/application.yml 2>/dev/null \
+    | sed -n 's/^[[:space:]]*version:[[:space:]]*\([0-9][0-9.]*\)[[:space:]]*$/\1/p' | head -1)"
+  served_version="$(compose exec -T zhi-admin curl -fsS http://localhost:8080/manage/actuator/info 2>/dev/null \
+    | tr -d ' \n' | sed -n 's/.*"version":"\([0-9][0-9.]*\)".*/\1/p' | head -1)"
+  if [ -z "$expected_version" ] || [ -z "$served_version" ]; then
+    warn "跳过版本一致性校验（jar 内版本=${expected_version:-未知}，运行实例上报=${served_version:-未知}）"
+  elif [ "$expected_version" != "$served_version" ]; then
+    die "运行实例仍是旧版本：期望 $expected_version，实际 $served_version"
+  else
+    log "版本一致性校验通过：$served_version"
+  fi
+fi
 
 # 脚本也跟随发布更新；先把旧目录挪开，避免覆盖当前正在执行的脚本文件
 rm -rf "$APP_DIR/scripts.prev"

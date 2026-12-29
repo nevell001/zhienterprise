@@ -294,6 +294,8 @@ public class SysUserServiceImpl implements ISysUserService
     public int updateUser(SysUser user)
     {
         Long userId = user.getUserId();
+        // 口令与登录痕迹不接受调用方传入，见 stripServerOwnedFields
+        stripServerOwnedFields(user);
         // 删除用户与角色关联
         userRoleMapper.deleteUserRoleByUserId(userId);
         // 新增用户与角色管理
@@ -340,7 +342,34 @@ public class SysUserServiceImpl implements ISysUserService
     @Override
     public int updateUserProfile(SysUser user)
     {
+        // 个人中心同样不接受客户端指定的口令/登录痕迹
+        stripServerOwnedFields(user);
         return userMapper.updateUser(user);
+    }
+
+    /**
+     * 清除只应由服务端掌握的字段：口令与登录痕迹。
+     *
+     * <p>{@code updateUser} 的 SQL 对 {@code password} 做的是
+     * {@code <if test="password != null and password != ''">} 动态列，而写接口直接反序列化
+     * 整个 {@code SysUser} 实体 —— 于是「修改用户」或「个人中心保存」的请求体里塞一个
+     * {@code password} 就会原样落库。存的又必须是 BCrypt 串才能登录，结果是把该账号写成
+     * 永远登不上（自锁 DoS）；{@code login_ip} / {@code login_date} / {@code pwd_update_date}
+     * 同理，属于服务端事实，接受客户端传值会污染登录审计与「口令过期」判断。</p>
+     *
+     * <p>改密的唯一入口是 {@link #resetUserPwd(Long, String)} 与个人中心
+     * {@code /system/user/profile/updatePwd}，两者都会先 {@code SecurityUtils.encryptPassword}。</p>
+     */
+    private void stripServerOwnedFields(SysUser user)
+    {
+        if (user == null)
+        {
+            return;
+        }
+        user.setPassword(null);
+        user.setLoginIp(null);
+        user.setLoginDate(null);
+        user.setPwdUpdateDate(null);
     }
 
     /**

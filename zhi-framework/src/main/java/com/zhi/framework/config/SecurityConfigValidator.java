@@ -1,5 +1,7 @@
 package com.zhi.framework.config;
 
+import java.util.regex.Pattern;
+
 import com.zhi.common.exception.SecurityConfigValidationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,6 +26,18 @@ public class SecurityConfigValidator
      */
     private static final String GENERATE_CMD_64 = "   生成命令：openssl rand -base64 64";
     private static final String GENERATE_CMD_32 = "   生成命令：openssl rand -base64 32";
+
+    /**
+     * 模板占位串特征。
+     *
+     * <p>{@code .env.example} 的密钥位现已留空，但存量部署里仍可能残留
+     * {@code your_*} / {@code changeme} 这类从模板抄来的值。它们长度够长、不在弱口令表里，
+     * 旧逻辑会判定「已设置」并放行启动 —— 等于把公开的模板密钥当成生产密钥用。这里统一识别为
+     * 「未配置」，生产直接阻断。</p>
+     */
+    private static final Pattern PLACEHOLDER_PATTERN = Pattern
+        .compile("(?i)^(your[_-]|change[_-]?me|replace[_-]?with|placeholder|example[_-]|todo[_-]?set"
+            + "|secret[_-]?here|xxx+)");
 
     /**
      * JWT密钥
@@ -60,6 +74,16 @@ public class SecurityConfigValidator
     private String dbPassword;
 
     /**
+     * MySQL root 密码
+     *
+     * <p>应用自身不用它，但 {@code docker-compose.base.yml} 用它初始化 MySQL 并做健康检查、
+     * {@code scripts/common.sh} 备份/恢复/升级都依赖它。此前完全不在校验范围内：留空时
+     * MySQL 容器会被建成 root 空口令，脚本层才报「缺少 DB_ROOT_PASSWORD」，属于事后的运维故障。</p>
+     */
+    @Value("${DB_ROOT_PASSWORD:}")
+    private String mysqlRootPassword;
+
+    /**
      * 当前激活的配置环境
      */
     @Value("${spring.profiles.active:dev}")
@@ -85,13 +109,14 @@ public class SecurityConfigValidator
 
         boolean isProduction = isProductionEnvironment();
         log.info("🔒 开始验证安全配置...");
-        log.info("📍 当前环境: {}", activeProfile);
+        log.info("📍 当前环境: {}（按{}语义处理）", activeProfile, isProduction ? "生产" : "开发");
 
         boolean hasErrors = false;
         hasErrors |= validateTokenSecret(isProduction);
         hasErrors |= validateDruidPassword(isProduction);
         hasErrors |= validateRedisPassword(isProduction);
         hasErrors |= validateDatabasePassword(isProduction);
+        hasErrors |= validateMysqlRootPassword(isProduction);
 
         log.info("🔒 安全配置验证完成");
 
@@ -108,18 +133,18 @@ public class SecurityConfigValidator
      */
     private boolean validateTokenSecret(boolean isProduction)
     {
-        if (tokenSecret == null || tokenSecret.trim().isEmpty() || "#{null}".equals(tokenSecret))
+        if (isMissingOrPlaceholder(tokenSecret))
         {
             if (isProduction)
             {
-                log.error("❌ 安全错误：JWT密钥未设置！");
+                log.error("❌ 安全错误：JWT密钥未设置或仍是模板占位值！");
                 log.error("   解决方法：设置环境变量 R_TOKEN_SECRET");
                 log.error(GENERATE_CMD_64);
                 return true;
             }
             else
             {
-                log.warn("⚠️  JWT密钥未设置（开发环境）");
+                log.warn("⚠️  JWT密钥未设置或仍是模板占位值（开发环境）");
                 log.warn("   建议设置环境变量 R_TOKEN_SECRET");
                 log.warn(GENERATE_CMD_64);
                 return false;
@@ -142,18 +167,18 @@ public class SecurityConfigValidator
      */
     private boolean validateDruidPassword(boolean isProduction)
     {
-        if (druidPassword == null || druidPassword.trim().isEmpty())
+        if (isMissingOrPlaceholder(druidPassword))
         {
             if (isProduction)
             {
-                log.error("❌ 安全错误：Druid监控密码未设置！");
+                log.error("❌ 安全错误：Druid监控密码未设置或仍是模板占位值！");
                 log.error("   解决方法：设置环境变量 DRUID_PASSWORD");
                 log.error(GENERATE_CMD_32);
                 return true;
             }
             else
             {
-                log.warn("⚠️  Druid监控密码未设置（开发环境）");
+                log.warn("⚠️  Druid监控密码未设置或仍是模板占位值（开发环境）");
                 log.warn("   建议设置环境变量 DRUID_PASSWORD");
                 log.warn(GENERATE_CMD_32);
                 return false;
@@ -171,18 +196,18 @@ public class SecurityConfigValidator
      */
     private boolean validateRedisPassword(boolean isProduction)
     {
-        if (redisPassword == null || redisPassword.trim().isEmpty())
+        if (isMissingOrPlaceholder(redisPassword))
         {
             if (isProduction)
             {
-                log.error("❌ 安全错误：Redis密码未设置！");
+                log.error("❌ 安全错误：Redis密码未设置或仍是模板占位值！");
                 log.error("   解决方法：设置环境变量 REDIS_PASSWORD");
                 log.error(GENERATE_CMD_32);
                 return true;
             }
             else
             {
-                log.warn("⚠️  Redis密码未设置（开发环境）");
+                log.warn("⚠️  Redis密码未设置或仍是模板占位值（开发环境）");
                 log.warn("   建议设置环境变量 REDIS_PASSWORD");
                 log.warn(GENERATE_CMD_32);
                 return false;
@@ -200,9 +225,9 @@ public class SecurityConfigValidator
      */
     private boolean validateDatabasePassword(boolean isProduction)
     {
-        if (dbPassword == null || dbPassword.trim().isEmpty())
+        if (isMissingOrPlaceholder(dbPassword))
         {
-            log.error("❌ 数据库密码未设置！");
+            log.error("❌ 数据库密码未设置或仍是模板占位值！");
             log.error("   解决方法：设置环境变量 DB_PASSWORD");
             return true;
         }
@@ -225,7 +250,60 @@ public class SecurityConfigValidator
      */
     private boolean isProductionEnvironment()
     {
-        return "prod".equalsIgnoreCase(activeProfile) || "production".equalsIgnoreCase(activeProfile);
+        // 交给 AppEnv：prod / production 之外的无法识别环境名也按生产语义收紧
+        return AppEnv.isProduction(activeProfile);
+    }
+
+    /**
+     * 验证 MySQL root 密码（生产必填）
+     */
+    private boolean validateMysqlRootPassword(boolean isProduction)
+    {
+        if (isMissingOrPlaceholder(mysqlRootPassword))
+        {
+            if (isProduction)
+            {
+                log.error("❌ 安全错误：MySQL root密码未设置或仍是模板占位值！");
+                log.error("   该值用于 MySQL 容器初始化与健康检查，留空会把 root 建成空口令，");
+                log.error("   并使备份/恢复/升级脚本失败（scripts/common.sh 要求它存在）。");
+                log.error("   解决方法：设置环境变量 DB_ROOT_PASSWORD");
+                log.error(GENERATE_CMD_32);
+                return true;
+            }
+            else
+            {
+                log.warn("⚠️  MySQL root密码未设置或仍是模板占位值（开发环境）");
+                log.warn("   建议设置环境变量 DB_ROOT_PASSWORD");
+                log.warn(GENERATE_CMD_32);
+                return false;
+            }
+        }
+        else
+        {
+            log.info("✅ MySQL root密码：已设置");
+            return false;
+        }
+    }
+
+    /**
+     * 未设置、全空白、未解析的占位符或模板示例值，一律按「未配置」处理
+     */
+    private boolean isMissingOrPlaceholder(String value)
+    {
+        if (value == null)
+        {
+            return true;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() || "#{null}".equals(trimmed) || isPlaceholderSecret(trimmed);
+    }
+
+    /**
+     * 是否为照抄 {@code .env.example} 留下的占位密钥
+     */
+    private boolean isPlaceholderSecret(String value)
+    {
+        return value != null && PLACEHOLDER_PATTERN.matcher(value).find();
     }
 
     /**
@@ -234,6 +312,12 @@ public class SecurityConfigValidator
     private boolean isInsecurePassword(String password)
     {
         if (password == null || password.isEmpty())
+        {
+            return true;
+        }
+
+        // 模板占位串长度往往达标但完全公开，必须先于长度判定拦掉
+        if (isPlaceholderSecret(password))
         {
             return true;
         }

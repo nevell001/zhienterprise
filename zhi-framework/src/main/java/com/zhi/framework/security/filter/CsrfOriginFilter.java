@@ -3,6 +3,7 @@ package com.zhi.framework.security.filter;
 import java.io.IOException;
 import java.net.URI;
 
+import com.zhi.framework.config.AppEnv;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -34,7 +35,10 @@ public class CsrfOriginFilter extends OncePerRequestFilter
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException
     {
-        if (!"prod".equals(activeProfile) || isSafeMethod(request.getMethod())
+        // 与 SecurityConfig / SecurityConfigValidator 共用同一个环境判定：
+        // 曾经这里是 "prod".equals()，而校验器认 production，于是 profile 写成 production 时
+        // 密钥按生产收紧、CSRF 同源校验却被整段跳过。
+        if (!AppEnv.isProduction(activeProfile) || isSafeMethod(request.getMethod())
                 || !isCrossOrigin(request))
         {
             chain.doFilter(request, response);

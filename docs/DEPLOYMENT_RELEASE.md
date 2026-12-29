@@ -63,6 +63,10 @@ docker-compose.base.yml     # 公共基础设施片段（mysql/redis），必须
 
 编辑 `.env`（从 `.env.example` 复制），至少设置：
 
+> 模板里的 🔴 密钥位**一律留空**：生产 profile 下缺值、或仍是 `your_*` / `changeme` /
+> `placeholder` 这类占位串，都会被 `SecurityConfigValidator` 直接阻断启动。
+> 也就是说 `cp .env.example .env` 之后必须逐个填真实值，照抄模板不再等于「通过安全校验」。
+
 - `DB_PASSWORD` / `DB_ROOT_PASSWORD` / `DRUID_PASSWORD` / `REDIS_PASSWORD`（强密码）
 - `R_TOKEN_SECRET`（>= 64 字符随机串，生产模式缺失会阻止启动）
 - `INIT_ADMIN_PASSWORD`（首次部署必填）：8–20 位，同时包含字母和数字，不能是公开弱口令；仅用于初始化仍处于锁定状态的 `admin` 口令，初始化成功后请从 `.env` 移除。已有管理员口令的数据库无需设置。
@@ -138,7 +142,14 @@ MySQL/Redis 数据卷和 `uploadPath/` 会保留。升级失败、需要回滚�
 ./scripts/deploy-release.sh incoming --yes
 ```
 
-脚本会先校验三个产物，再备份数据库与上传目录（`--no-backup` 可跳过，不建议），原子替换 jar 与 `deploy/frontend-dist`（旧前端保留在 `frontend-dist.prev`），用新包覆盖 `deploy/sql`，调用发布包内的 `upgrade.sh` 执行幂等 SQL 升级并等待后端健康检查，最后更新 `scripts`。**不会自动覆盖 nginx/compose 配置**，如新版本有配置变更需按本指南人工核对。
+脚本会先校验三个产物，再备份数据库与上传目录（`--no-backup` 可跳过，不建议），原子替换 jar 与 `deploy/frontend-dist`（旧前端保留在 `frontend-dist.prev`），用新包覆盖 `deploy/sql`，调用发布包内的 `upgrade.sh` 执行幂等 SQL 升级并等待后端健康检查；随后 `--force-recreate` 重建 `zhi-admin` 与 `zhi-ui`，等健康检查通过后校验「容器内确实读得到 `/app/zhi-admin.jar` 与 `/usr/share/nginx/html/index.html`」，并比对 jar 内版本与运行实例上报的 `app.version`，最后更新 `scripts`。**不会自动覆盖 nginx/compose 配置**，如新版本有配置变更需按本指南人工核对。
+
+> 为什么必须重建容器：`deploy/zhi-admin.jar` 与 `deploy/frontend-dist` 都是 bind 挂载，
+> 而 bind 在容器创建时就绑定了宿主路径当时的 inode。用 `mv` 原子替换后，运行中的容器仍指向
+> 被挪走的旧 inode —— 目录挂载会继续输出**旧前端**，单文件挂载甚至会变成「文件不存在」。
+> 不重建的表现是：数据库已升级、健康检查全绿、前台却还是上一版，属于静默发布失败。
+> 只手工替换过前端产物时，补一句
+> `docker compose -f docker-compose.release.yml up -d --no-deps --force-recreate zhi-ui`。
 
 ## 注意
 

@@ -34,6 +34,7 @@ class SecurityConfigValidatorTest
         ReflectionTestUtils.setField(validator, "druidPassword", druidPassword);
         ReflectionTestUtils.setField(validator, "redisPassword", redisPassword);
         ReflectionTestUtils.setField(validator, "dbPassword", dbPassword);
+        ReflectionTestUtils.setField(validator, "mysqlRootPassword", "root-secret-strong");
         ReflectionTestUtils.setField(validator, "validationEnabled", true);
         return validator;
     }
@@ -161,5 +162,80 @@ class SecurityConfigValidatorTest
                 .withMessageNotContaining(dbPassword)
                 .withMessageNotContaining("druid-secret")
                 .withMessageNotContaining("redis-secret");
+    }
+
+    /**
+     * 照抄模板得到的「长但不安全」密钥必须被当作未配置。
+     *
+     * <p>旧逻辑只查 5 个常见弱口令 + 长度 &lt; 8，而 {@code .env.example} 的占位串长达 25~96 字符，
+     * 于是 {@code cp .env.example .env} 起 prod 会得到「安全校验通过」的假信号 ——
+     * JWT 密钥公开在仓库里等于任何人都能自签超管令牌。</p>
+     */
+    @Test
+    void templatePlaceholderSecretsBlockProduction()
+    {
+        for (String placeholder : new String[] { "your_strong_password_here",
+                "your_very_long_and_secure_random_token_secret_key_at_least_64_characters_long_please_change_this",
+                "ChangeMe123456", "REPLACE_WITH_YOUR_VALUE", "placeholder-secret-value-0001" })
+        {
+            // 作为数据库密码：长度达标，旧逻辑会放行
+            assertThatExceptionOfType(SecurityConfigValidationException.class).as("dbPassword=%s", placeholder)
+                    .isThrownBy(validator("prod", STRONG_SECRET, "druid-secret", "redis-secret", placeholder)
+                            ::validateSecurityConfiguration);
+            // 作为 JWT 密钥：长度达标（>=64 时走长度分支），也必须按未配置拦下
+            assertThatExceptionOfType(SecurityConfigValidationException.class).as("token=%s", placeholder)
+                    .isThrownBy(validator("prod", placeholder, "druid-secret", "redis-secret",
+                            "db-secret-strong")::validateSecurityConfiguration);
+        }
+    }
+
+    @Test
+    void templatePlaceholdersOnlyWarnInDevelopment()
+    {
+        assertThatCode(validator("dev", "your_very_long_and_secure_random_token_secret_key_at_least_64_characters",
+                "your_strong_druid_password_here", "your_strong_password_here", "your_strong_password_here")
+                ::validateSecurityConfiguration).doesNotThrowAnyException();
+    }
+
+    /** DB_ROOT_PASSWORD 过去完全不在校验范围内，留空会把 MySQL root 建成空口令。 */
+    @Test
+    void missingMysqlRootPasswordBlocksProductionOnly()
+    {
+        SecurityConfigValidator production = productionDefaults();
+        ReflectionTestUtils.setField(production, "mysqlRootPassword", "");
+        assertThatExceptionOfType(SecurityConfigValidationException.class)
+                .isThrownBy(production::validateSecurityConfiguration);
+
+        SecurityConfigValidator placeholder = productionDefaults();
+        ReflectionTestUtils.setField(placeholder, "mysqlRootPassword", "your_strong_root_password_here");
+        assertThatExceptionOfType(SecurityConfigValidationException.class)
+                .isThrownBy(placeholder::validateSecurityConfiguration);
+
+        SecurityConfigValidator development = validator("dev", STRONG_SECRET, "druid-secret", "redis-secret",
+                "db-secret-strong");
+        ReflectionTestUtils.setField(development, "mysqlRootPassword", "");
+        assertThatCode(development::validateSecurityConfiguration).doesNotThrowAnyException();
+    }
+
+    /** 回归护栏：真实强度值不得被占位识别误伤（含以 x 开头但不等于 xxx 的随机串）。 */
+    @Test
+    void realRandomSecretsAreNotMistakenForPlaceholders()
+    {
+        for (String secret : new String[] { "xu8QzLp2Vm7Yt0Rk4Nw1Bh6Sd3Fg9Ja5Ce7Ti2Ko4Ml8Qp1Zx6Vb9Nm3Jh7Sd4Fg2",
+                "xKy7-mQ2pL8vN4tR6wZ1Bh5Sd3Fg9Ja0Ce7Ti2Ko4Ml8Qp1Zx6Vb9Nm3Jh7Sd4Fg2Kp" })
+        {
+            assertThatCode(validator("prod", secret, "druid-secret", "redis-secret", "db-secret-strong")
+                    ::validateSecurityConfiguration).as("secret=%s", secret).doesNotThrowAnyException();
+        }
+    }
+
+    /** 环境串写全拼 production 时同样要生效（历史上 profile 判定有四种写法）。 */
+    @Test
+    void productionSpellingVariantsAreAllEnforced()
+    {
+        assertThatExceptionOfType(SecurityConfigValidationException.class).isThrownBy(
+                validator("production", "", "", "", "")::validateSecurityConfiguration);
+        assertThatExceptionOfType(SecurityConfigValidationException.class).isThrownBy(
+                validator("PROD", "", "", "", "")::validateSecurityConfiguration);
     }
 }

@@ -8,8 +8,8 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| 后端 `mvn test` | **1562 tests，0 failures / 0 errors / 0 skipped** |
-| 前端 `npm run test` | **234 文件 / 2073 tests 全过** |
+| 后端 `mvn test` | **1586 tests，0 failures / 0 errors / 0 skipped** |
+| 前端 `npm run test` | **234 文件 / 2076 tests 全过** |
 | 前端 `npm run audit` | 产线依赖 **0 漏洞**；完整审计剩 4 个中危（均为开发/测试链） |
 | 前端 `npm run typecheck` | 通过 |
 | 前端 `npm run lint:check` | 通过 |
@@ -267,3 +267,24 @@
 - **验证**：开发库迁移前备份 `sys_menu`，执行前后菜单总行数均为 157；目标 8 行状态正确（名称已改、低频/工程菜单 visible=1）。临时全新库用新镜像启动并登录后请求 `/getRouters`：38 条路由中评论管理和用户统计不存在，通知公告/定时任务/服务/缓存/Actuator 均为 `hidden=true`，内容总览/导航管理名称正确；将 `comment_enabled` 设为 true 后再次请求，评论管理恢复而用户统计仍因注册关闭隐藏，无需重启。临时库与容器已清理。
 - **测试**：后端新增 4 条（`SysMenuServiceImplTest` 3 条功能开关用例、`GenControllerProfileTest` 1 条）；前端 `menu-components.test.ts` 新增 3 条名称/默认隐藏/存量迁移契约测试，并同步 `siteNav.test.ts` 的 SQL 注释锚点。
 - **全量验证**：`mvn -B clean verify` 通过（1562 tests，Checkstyle 0 violations，JaCoCo 门槛通过）；前端 format、lint、typecheck、`test:coverage`（234 文件 / 2073 tests）全部通过，build 通过；开发后端已更新到新镜像且健康检查 UP。
+
+## 二十三、设计审查第一档修复（2026-12-29 续十八）
+
+> 来源：`reports/DESIGN-REVIEW-v1.1.0-2026-12-29.md`。本批只做「零迁移、可独立回滚」的第一档，
+> 未改动数据库结构与既有数据。
+
+| 编号 | 问题 | 修复 | 关键文件 | 测试 |
+| --- | --- | --- | --- | --- |
+| S-1 | 照抄 `.env.example` 起生产会通过安全校验（占位密钥长度达标、不在弱口令表内），且 `DB_ROOT_PASSWORD` 完全不在校验范围 | 模板 🔴 密钥位一律留空；`SecurityConfigValidator` 新增占位串识别（`your_*`/`changeme`/`placeholder`… 按「未配置」处理）并把 `DB_ROOT_PASSWORD` 纳入生产必检；日志打印最终按哪套语义处理 | `.env.example`、`SecurityConfigValidator`、`SecurityConfigValidatorTest`、`ProductionSafetyConfigTest` | +6 |
+| S-2 | 发布产物替换后容器不加载新版：bind 挂载按 inode 绑定，`mv` 换掉 `deploy/frontend-dist` 后运行中的 nginx 仍输出旧前端；单文件 bind 被 `mv` 覆盖后容器内路径直接「不存在」 | `deploy-release.sh` 在 upgrade 之后 `compose up -d --no-deps --force-recreate zhi-admin zhi-ui`，再校验容器内读得到 jar 与 `index.html`，并比对 jar 内版本与实例上报的 `app.version`；`upgrade.sh` 检测到编排存在 `zhi-ui` 时同样重建 | `scripts/deploy-release.sh`、`scripts/upgrade.sh`、`docs/DEPLOYMENT_RELEASE.md` | +5（假 docker 行为测试，断言实际下发命令） |
+| S-3 | 匿名评论可伪造归属：`addComment` 只在 `userId` 为空时补登录用户，客户端传 `userId` 原样落库（留言接口 M-13 已修，评论是漏项） | 归属与 `create_time` 一律按服务端会话覆写，匿名请求清空 `userId` | `FrontController`、`FrontControllerTest` | +2 |
+| S-4 | 实体即 DTO 导致可越权写入身份/审计列：`updateUser` 的 SQL 对 `password` 是动态列，透传等于把明文写库（该账号此后登录不上） | `SysUserServiceImpl.updateUser/updateUserProfile` 清除 `password/login_ip/login_date/pwd_update_date`，改密唯一入口仍是会 BCrypt 的 `resetUserPwd` | `SysUserServiceImpl`、`SysUserServiceImplTest` | +3 |
+| S-5 | `/common/download`、`/common/download/resource` 只要求「已登录」，自助注册的零权限站点用户可读取导出目录；`ControllerPermissionPolicyTest` 用 `"CommonController#"` 整类放行，该类以后新增任何映射方法都会自动通过 | 两个下载端点加 `zhi:media:list` + IP 限流；白名单改为仅接受 `Class#method`，并新增「禁止整类放行」守卫；原先整类放行的 `SysProfileController`/`LikeController`/`NotificationController` 全部展开到方法级 | `CommonController`、`ControllerPermissionPolicyTest` | +1（另有整类白名单被移除） |
+| S-6 | 「是否生产」四处写法不一致：`SecurityConfig`/`CsrfOriginFilter` 用 `"prod".equals`、`ResourcesConfig` 用 `contains("prod")`、校验器认 `production`。profile 写成 `production` 时密钥按生产收紧、CSRF 同源校验却被跳过、Swagger 与 Actuator 调试端点匿名放行 | 新增 `AppEnv.isProduction()` 单点判定，**无法识别的环境名按生产处理**（fail-closed），四处调用点统一 | `AppEnv`、`SecurityConfig`、`CsrfOriginFilter`、`ResourcesConfig`、`SecurityConfigValidator`、`AppEnvTest` | +4 |
+| S-7 | 匿名找回密码可重置**后台账号（含超管）**：只有「知道邮箱 + 收 6 位验证码」一个因子；回执「该邮箱未注册」构成账号枚举；`markCodeAsUsed` 无 `AND used=0`，并发请求可重复消费同一验证码 | `UserConstants` 补 `USER_TYPE_ADMIN/USER_TYPE_SITE` 常量；找回仅覆盖 `user_type='01'`，后台账号静默跳过且发送/失败回执统一；验证码按受影响行数原子消费；找回页面补提示文案 | `UserConstants`、`AuthController`、`EmailServiceImpl`、`EmailCodeMapper.xml`、`ForgotPassword.vue`、`docs/SECURITY_HARDENING.md` | +5 |
+| S-8 | `db/required-schema.txt` 与 `sql/00_init_database.sql` 手工双维护，漂移不会有任何测试报警（清单缺项 → 自检带着缺项通过；清单多写 → 存量库集体启动失败） | 新增跨文件契约测试对账两份真相：表集合必须完全一致，清单每列都能在建表块或 `ADD COLUMN` 中找到，条目格式合法 | `RequiredSchemaManifestContractTest` | +3 |
+
+- **对审查初稿的两处实现修正**（重要，避免误修）：
+  1. 报告建议用全局 `@ControllerAdvice + InitBinder.setDisallowedFields` 关闭越权赋值 —— 该机制**只作用于表单/查询参数绑定，对 `@RequestBody`（Jackson）无效**，而本项目写接口几乎全是 `@RequestBody`；且 `params` 是 RuoYi 日期区间筛选（`params[beginTime]`）的载体，POST 导出也依赖它，整字段禁用会误伤。因此 S-4 改在**落库入口**清除服务端专属字段。
+  2. 报告称「Boot 中 yml 优先于 OS env」，实际相反：`SERVER_PORT`、`SPRING_SERVLET_MULTIPART_*`、`LOGGING_LEVEL_ROOT` 会覆盖 `application.yml`。S-1 的占位串拦截按真实优先级实施，配置矩阵清理归入第二档。
+- **验证**：`mvn -B clean verify` 通过（**1586 tests**，0 失败；Checkstyle 7 个模块 0 violations；JaCoCo 门槛通过）；前端 format/lint/typecheck/`test:coverage`（**234 文件 / 2076 tests**）全过。S-2 的 bind 语义用本地 Docker 实测确认（目录挂载替换后运行中容器仍见旧内容、单文件挂载变为不可见、`stop`+`start` 后按新路径解析）；S-8 的守卫做过双向变异测试（清单多加表/列、删一个表条目，均按预期失败并给出具体项名，还原后转绿）。

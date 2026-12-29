@@ -18,6 +18,11 @@
           <span class="ent-auth-eyebrow">企业官网 · 找回密码</span>
           <h2>找回密码</h2>
           <p class="ent-auth-sub">通过邮箱重置您的密码</p>
+          <!-- 后台账号不在此流程内：找回只有「知道邮箱 + 收到验证码」一个因子，
+               能重置管理员就等于交出超级管理员权限。 -->
+          <p class="ent-auth-sub">
+            仅支持前台注册用户；后台账号请联系超级管理员在「用户管理 → 重置密码」处理
+          </p>
         </div>
 
         <el-steps :active="currentStep" align-center class="ent-auth-steps">

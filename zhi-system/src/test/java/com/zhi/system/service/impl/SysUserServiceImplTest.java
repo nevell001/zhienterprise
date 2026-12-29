@@ -11,6 +11,7 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -621,5 +622,54 @@ class SysUserServiceImplTest {
         });
 
         assertTrue(exception.getMessage().contains("已存在"));
+    }
+
+    /**
+     * 「修改用户」的请求体会被整体反序列化成 SysUser，而 updateUser 的 SQL 对 password 是
+     * {@code <if test="password != null and password != ''">} 动态列：不透传就等于把明文
+     * 写进 password 列，该账号此后永远登录不上。改密必须走 resetUserPwd（会 BCrypt）。
+     */
+    @Test
+    void updateUserShouldNotPersistClientSuppliedPassword() {
+        testUser.setPassword("evil-plaintext");
+        testUser.setLoginIp("1.2.3.4");
+        testUser.setLoginDate(new java.util.Date(0L));
+        when(userMapper.updateUser(any(SysUser.class))).thenReturn(1);
+
+        assertEquals(1, userService.updateUser(testUser));
+
+        ArgumentCaptor<SysUser> captor = ArgumentCaptor.forClass(SysUser.class);
+        verify(userMapper).updateUser(captor.capture());
+        assertNull(captor.getValue().getPassword(), "password 不得由「修改用户」写入");
+        assertNull(captor.getValue().getLoginIp(), "login_ip 属于服务端事实");
+        assertNull(captor.getValue().getLoginDate());
+        assertNull(captor.getValue().getPwdUpdateDate());
+        // 其余业务字段照常更新
+        assertEquals("testuser", captor.getValue().getUserName());
+    }
+
+    /** 个人中心保存走同一个 mapper 语句，同样要忽略口令与登录痕迹。 */
+    @Test
+    void updateUserProfileShouldNotPersistClientSuppliedPassword() {
+        testUser.setPassword("evil-plaintext");
+        testUser.setNickName("新昵称");
+        when(userMapper.updateUser(any(SysUser.class))).thenReturn(1);
+
+        assertEquals(1, userService.updateUserProfile(testUser));
+
+        ArgumentCaptor<SysUser> captor = ArgumentCaptor.forClass(SysUser.class);
+        verify(userMapper).updateUser(captor.capture());
+        assertNull(captor.getValue().getPassword());
+        assertEquals("新昵称", captor.getValue().getNickName());
+    }
+
+    /** 重置口令是合法写入路径，不能被上面的守卫误伤。 */
+    @Test
+    void resetUserPwdStillPersistsEncodedPassword() {
+        when(userMapper.resetUserPwd(1L, "$2a$10$encoded")).thenReturn(1);
+
+        assertEquals(1, userService.resetUserPwd(1L, "$2a$10$encoded"));
+
+        verify(userMapper).resetUserPwd(1L, "$2a$10$encoded");
     }
 }

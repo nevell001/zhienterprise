@@ -54,6 +54,8 @@ public class CommonController
      * @param delete 是否删除
      */
     @GetMapping("/download")
+    @RateLimiter(key = "common:download:", time = 60, count = 20, limitType = LimitType.IP)
+    @PreAuthorize("@ss.hasPermi('zhi:media:list')")
     public void fileDownload(@RequestParam String fileName, @RequestParam(required = false) Boolean delete, HttpServletResponse response, HttpServletRequest request)
     {
         try
@@ -315,6 +317,8 @@ public class CommonController
      * 本地资源通用下载
      */
     @GetMapping("/download/resource")
+    @RateLimiter(key = "common:download:", time = 60, count = 20, limitType = LimitType.IP)
+    @PreAuthorize("@ss.hasPermi('zhi:media:list')")
     public void resourceDownload(@RequestParam String resource, HttpServletRequest request, HttpServletResponse response)
             throws Exception
     {

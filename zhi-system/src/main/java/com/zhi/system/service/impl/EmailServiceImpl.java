@@ -408,8 +408,15 @@ public class EmailServiceImpl implements IEmailService
             return false;
         }
 
-        // 标记为已使用
-        emailCodeMapper.markCodeAsUsed(emailCode.getId(), ModernDateUtils.now());
+        // 原子消费：UPDATE ... WHERE id=? AND used=0 的受影响行数才是「本次是否抢到消费权」。
+        // 旧实现无条件置位，两个并发请求读到的都是 used=0 的同一行，会双双通过校验，
+        // 于是一次性验证码可被重复用于重置口令。
+        int consumed = emailCodeMapper.markCodeAsUsed(emailCode.getId(), ModernDateUtils.now());
+        if (consumed <= 0)
+        {
+            log.warn("验证码消费失败（已被其他请求使用）：email={}, type={}", email, codeType);
+            return false;
+        }
         // 清除失败记录
         redisTemplate.delete(failKey);
 
