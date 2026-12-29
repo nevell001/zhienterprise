@@ -100,10 +100,12 @@ spring:
   # 文件上传
   servlet:
     multipart:
-      # 单个文件大小（与 application-prod.yml、前端上传组件默认值保持一致）
-      max-file-size: 5MB
+      # 单个文件大小：与 application-prod.yml、前端上传组件默认值（5MB）保持一致。
+      # 环境变量 SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE 本来就会按 Boot 松散绑定覆盖这里，
+      # 显式写成占位符是为了让 .env 模板与 yml 只有一个真相（EnvMatrixContractTest 会校验）。
+      max-file-size: ${SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE:5MB}
       # 设置总上传的文件大小
-      max-request-size: 10MB
+      max-request-size: ${SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE:10MB}
   # MVC 配置
   mvc:
     static-path-pattern: /static/**
@@ -201,8 +203,8 @@ token:
   # 开发环境：会使用临时密钥并记录警告
   # 生成方法：openssl rand -base64 64
   secret: ${R_TOKEN_SECRET:#{null}}
-  # 令牌有效期（默认30分钟）
-  expireTime: 30
+  # 令牌有效期（分钟，默认 30）
+  expireTime: ${TOKEN_EXPIRE_TIME:30}
   # 记住我令牌有效期（默认7天=10080分钟）
   rememberMeExpireTime: ${REMEMBER_ME_EXPIRE_MINUTES:10080}
 
@@ -295,9 +297,9 @@ image:
 # 防盗链配置（仅作为默认值；可在后台“站点设置-站点信息”中覆盖，数据库 zhi_setting 优先）
 referer:
   # 是否启用防盗链
-  enabled: false
+  enabled: ${REFERER_ENABLED:false}
   # 允许的域名列表（逗号分隔）
-  allowed-domains: localhost,127.0.0.1
+  allowed-domains: ${REFERER_ALLOWED_DOMAINS:localhost,127.0.0.1}
 
 # 安全相关
 security:

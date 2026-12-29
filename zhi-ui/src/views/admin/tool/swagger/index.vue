@@ -20,10 +20,11 @@ import { ref, computed } from 'vue'
 import iFrame from '@/components/iFrame/index.vue'
 import { getApiBaseUrl } from '@/utils/index'
 
-// 检测是否为生产环境
-const isProduction = computed(() => {
-  return import.meta.env?.VUE_APP_ENV === 'production' || import.meta.env?.MODE === 'production'
-})
+// 检测是否为生产环境。
+// 只看 VITE_APP_ENV 时它恒为 undefined（项目 .env 只有 VITE_ 前缀，没有 VUE_APP_*），
+// 原先靠 compose 注入 VUE_APP_ENV 也无效——那是运行期环境变量，而 import.meta.env 是构建期的。
+// 实际可靠信号是 Vite 的 MODE：build:prod 走 production 模式。
+const isProduction = computed(() => import.meta.env?.MODE === 'production')
 
 // 使用统一的 API 基址（会把 Docker 容器名 zhi-admin 映射为宿主机可访问的 localhost）
 const url = ref(`${getApiBaseUrl()}/swagger-ui/index.html`)

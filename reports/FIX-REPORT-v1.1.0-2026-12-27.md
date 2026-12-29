@@ -8,7 +8,7 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| 后端 `mvn test` | **1622 tests，0 failures / 0 errors / 0 skipped** |
+| 后端 `mvn test` | **1624 tests，0 failures / 0 errors / 0 skipped** |
 | 前端 `npm run test` | **234 文件 / 2078 tests 全过** |
 | 前端 `npm run audit` | 产线依赖 **0 漏洞**；完整审计剩 4 个中危（均为开发/测试链） |
 | 前端 `npm run typecheck` | 通过 |
@@ -333,3 +333,34 @@
 - `RequiredSchemaManifestContractTest`：清单加不存在表 / 删一个已有表条目，两个方向均失败（见 §二十三）。
 
 - **验证**：后端 `mvn -B clean verify` 通过（**1622 tests**，0 失败，Checkstyle 7 模块 0 violations）；前端 234 文件 / 2078 tests 全过。
+
+## 二十六、设计审查第二档 D：配置矩阵收口（2026-12-29 续二十一）
+
+> 对应 P1-2。核心是把「改了 .env 里的某个值，系统毫无反应」这类静默失效变成编译期之后的第一道闸。
+
+**清理结果：模板键 55 → 48，双向对账 0 违规**
+
+| 处理 | 键 | 依据 |
+| --- | --- | --- |
+| **接线**（原本死键，改为真实生效） | `TOKEN_EXPIRE_TIME`、`REFERER_ENABLED`、`REFERER_ALLOWED_DOMAINS` | yml 里写死 `30` / `false` / `localhost,127.0.0.1`，现改为 `${VAR:默认值}`；模板注释同步修正（原写「默认1440分钟」，实际是 30） |
+| **接线**（compose 写死，改为读环境变量） | `TZ`、`LANG`、`LC_ALL` | 四份 compose 的 `environment:` 从硬编码改为 `${TZ:-Asia/Shanghai}` 等，模板键才有意义 |
+| **删除**（没有任何实现） | `OSS_PROVIDER`、`OSS_ACCESS_KEY_ID`、`OSS_ACCESS_KEY_SECRET`、`OSS_BUCKET_NAME`、`OSS_ENDPOINT` | 项目没有对象存储实现，留着等于承诺一个不存在的功能 |
+| **删除**（无消费点） | `HEALTH_CHECK_INTERVAL`、`CACHE_EXPIRE_TIME`、`DOCKER` | 全仓零引用 |
+| **删除**（会被更高优先级配置压掉） | `REDIS_DATABASE` | `application.yml` 用 `spring.redis.url` 连接，url 优先级高于 host/port/database，该键永远不生效；改为在模板里注明库索引固定为 0 |
+| **删除**（配置根本不读它） | `NGINX_HOST`（此前只在 prod compose 注入，模板里没有） | `nginx.conf` 静态挂载、`server_name localhost` 写死，nginx 官方镜像只有挂 `/etc/nginx/templates` 才做 envsubst；prod compose 的 zhi-ui 段一并移除 `DOCKER`/`VUE_APP_BASE_API`/`VUE_APP_ENV`/`NGINX_PORT` 四个同样无消费点的注入 |
+| **补齐**（yml 有占位符但模板缺） | `MAIL_STARTTLS`、`REMEMBER_ME_EXPIRE_MINUTES` | 反向对账发现 |
+| **统一默认值** | `DRUID_USERNAME` | prod/release 的默认值从个人用户名 `nevell` 改为 `zhi_ops`（dev 原为 `zhi`） |
+| **统一上限** | `SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE/MAX_REQUEST_SIZE` | 此前四个真相：前端组件 5MB、yml 5MB、`.env` 10MB、nginx 20m。现 yml 改为 `${ENV:5MB}` 可覆盖形态，模板值与 yml 默认对齐为 5MB，nginx 保持 20m 作为外层上界 |
+
+**新增守卫**：`EnvMatrixContractTest`（进 `mvn verify`，两侧 CI 同口径）双向对账——① 模板每个键必须有消费点（yml 占位符 / 点分小写属性名 / compose 占位符与 `environment:` / 脚本 / Dockerfile / Java `${}` 与 `getenv` / 前端 `VITE_`），Boot 松散绑定键（`SERVER_*`/`SPRING_*`/`LOGGING_*`/`MANAGEMENT_*`）额外要求在模板注释里写明「隐式生效」，否则与死键无法区分；② yml 与四份 compose 引用的每个占位符都必须出现在模板里。
+
+**顺带修掉的两个真实缺陷**：
+
+- **上传超限的报错文案**：`MaxUploadSizeExceededException` 没有处理器，会落到 `handleRuntimeException` 变成「系统繁忙，请稍后重试」，用户看不出是文件太大只会反复重试。已补专用处理器，文案不回显具体数值（避免与 nginx 层限制不一致时误导）。
+- **`tool/swagger/index.vue` 的生产判断恒不成立**：它读 `import.meta.env.VUE_APP_ENV`，而项目 `.env` 只有 `VITE_` 前缀；prod compose 注入的 `VUE_APP_ENV` 是运行期环境变量，对**构建期**注入的 `import.meta.env` 无效。改为只看 `import.meta.env.MODE`（`build:prod` 即 production 模式）。
+
+**测试**：`EnvMatrixContractTest` +2；`nginx.config.test.ts` 的「上传体积上限必须跨产物一致」改为解析 `${ENV:默认值}` 形态并新增「模板值 == yml 默认值」断言（+1，共 39 条通过）。
+
+**变异验证**：往 `.env.example` 追加 `FAKE_UNUSED_KEY=1` → 测试失败并指名该键；还原后转绿。
+
+**验证**：`mvn -B clean verify` 通过（**1624 tests**，0 失败，Checkstyle 7 模块 0 violations）；四份 compose 用 `.env.example` 执行 `config -q` 全部通过；`bash -n scripts/*.sh` 通过；前端 format/lint/typecheck 通过。

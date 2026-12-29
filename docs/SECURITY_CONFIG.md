@@ -29,6 +29,17 @@
 - **生成命令**：`openssl rand -base64 32`
 - **严重性**：未设置或使用弱密码将阻止应用启动（所有环境）
 
+### 5. 模板占位串按「未配置」处理
+- **规则**：值以 `your_` / `change` / `changeme` / `replace_with` / `placeholder` / `example_` / `todo_set` / `secret_here` / `xxx` 开头的密钥一律视为未配置
+- **原因**：`.env.example` 的密钥位现已留空，但历史部署里可能残留从模板抄来的 `your_strong_password_here` 这类值。它们长度达标、也不在弱口令表里，旧逻辑会判定「已设置」并放行 —— 等于拿仓库里公开的密钥当生产密钥
+- **严重性**：生产环境阻止启动；开发环境只告警
+
+### 6. 生产语义必须搭配 prod 配置文件
+- **规则**：`SPRING_PROFILES_ACTIVE` 只接受 `dev` / `prod`（仓库只有 `application-prod.yml`）
+- **原因**：环境名写成 `production` 时，安全开关按生产收紧（CSRF 同源校验生效、Swagger 与 Actuator 调试端点不再匿名），但 `application-prod.yml` **不会被加载** —— 连接池上限、SQL 参数日志关闭、上传上限、`dev-print-code=false` 全部回落开发基线，实测该状态仍会输出 SQL 绑定参数
+- **严重性**：按生产语义处理却缺少 `prod` profile 时阻止启动；确需自定义环境名请另建 `application-<profile>.yml`
+- **未识别环境名一律按生产处理**（fail-closed）：由 `AppEnv.isProduction()` 统一判定
+
 ## 环境差异
 
 ### 开发环境 (dev)
@@ -36,10 +47,11 @@
 - 应用可以正常启动
 - 建议设置所有密码以确保安全
 
-### 生产环境 (prod/production)
+### 生产环境 (prod)
 - 安全配置缺失会显示 **错误** 日志
 - **应用将无法启动**，直到所有必填项都正确配置
 - 强制执行安全最佳实践
+- 环境名必须精确为 `prod`，否则第 6 条会拦下启动
 
 ## 配置方式
 

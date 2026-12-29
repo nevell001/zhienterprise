@@ -66,9 +66,9 @@ services:
     env_file:
       - .env
     environment:
-      TZ: Asia/Shanghai
-      LANG: C.UTF-8
-      LC_ALL: C.UTF-8
+      TZ: ${TZ:-Asia/Shanghai}
+      LANG: ${LANG:-C.UTF-8}
+      LC_ALL: ${LC_ALL:-C.UTF-8}
       DB_HOST: mysql
       DB_USERNAME: ${DB_USERNAME:-root}
       DB_PASSWORD: ${DB_PASSWORD}
@@ -106,9 +106,9 @@ services:
       zhi-admin:
         condition: service_started
     environment:
-      TZ: Asia/Shanghai
-      LANG: C.UTF-8
-      LC_ALL: C.UTF-8
+      TZ: ${TZ:-Asia/Shanghai}
+      LANG: ${LANG:-C.UTF-8}
+      LC_ALL: ${LC_ALL:-C.UTF-8}
       DOCKER: "true"
       VITE_API_BASE_URL: http://zhi-admin:8080
       # Actuator 入口默认走同源 /manage/actuator（Vite 已代理 /manage/*），无需在此配置

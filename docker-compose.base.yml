@@ -21,9 +21,9 @@ services:
       --max_connections=200
       --innodb_buffer_pool_size=256M
     environment:
-      TZ: Asia/Shanghai
-      LANG: C.UTF-8
-      LC_ALL: C.UTF-8
+      TZ: ${TZ:-Asia/Shanghai}
+      LANG: ${LANG:-C.UTF-8}
+      LC_ALL: ${LC_ALL:-C.UTF-8}
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
       MYSQL_DATABASE: ${DB_NAME:-zhienterprise}
       MYSQL_USER: ${DB_USERNAME:-zhienterprise_app}

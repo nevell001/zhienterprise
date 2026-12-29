@@ -95,6 +95,23 @@ public class GlobalExceptionHandler
     }
 
     /**
+     * 上传超出大小限制。
+     *
+     * <p>没有这个处理器时，{@code MaxUploadSizeExceededException} 会落到
+     * {@code handleRuntimeException} 变成「系统繁忙，请稍后重试」—— 用户看不出是自己传的文件太大，
+     * 只会反复重试。上传上限有三处（nginx {@code client_max_body_size}、
+     * {@code spring.servlet.multipart.max-file-size}、前端组件默认 5MB），
+     * 其中只有后两处会走到这里，所以文案不写死数字，让运维按实际配置解释。</p>
+     */
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public AjaxResult handleMaxUploadSizeExceededException(
+            org.springframework.web.multipart.MaxUploadSizeExceededException e, HttpServletRequest request)
+    {
+        log.warn("请求地址'{}'上传文件超过大小限制: {}", request.getRequestURI(), e.getMessage());
+        return AjaxResult.error("上传文件超过大小限制，请压缩后重试或联系管理员调整上传上限");
+    }
+
+    /**
      * 拦截未知的运行时异常
      *
      * 注意：这里**不得**把 e.getMessage() 回给客户端。该兜底会捕获 JDBC/MyBatis 异常，

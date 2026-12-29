@@ -290,17 +290,53 @@ describe('上传体积上限必须跨产物一致', () => {
   const yml = (name: string) =>
     readFileSync(resolve(process.cwd(), '..', 'zhi-admin/src/main/resources', name), 'utf-8')
 
-  it.each(['application.yml', 'application-prod.yml'])('%s 使用 5MB 单文件 / 10MB 请求', name => {
-    const source = yml(name)
+  /**
+   * 上限的取值形态是 ${SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE:5MB}：
+   * 环境变量与 yml 默认值指向同一个真相，所以这里既取默认值、也校验变量名与 .env 模板一致。
+   * 曾经三处互相矛盾（前端组件 5MB、yml 5MB、.env 10MB、nginx 20m），
+   * 用户看到的却是「系统繁忙」而不是「文件太大」。
+   */
+  const limitOf = (source: string, property: string): { env: string; mb: number } => {
+    const match = source.match(
+      new RegExp(`${property}:\\s*\\$\\{([A-Z_]+):(\\d+)MB\\}|${property}:\\s*(\\d+)MB`)
+    )
+    expect(match, `${property} 未找到`).toBeTruthy()
+    return { env: match![1] ?? '', mb: Number(match![2] ?? match![3]) }
+  }
 
-    expect(source).toContain('max-file-size: 5MB')
-    expect(source).toContain('max-request-size: 10MB')
+  const envTemplate = () => readFileSync(resolve(process.cwd(), '..', '.env.example'), 'utf-8')
+
+  it.each(['application.yml', 'application-prod.yml'])(
+    '%s 的上限可被环境变量覆盖，且默认值为 5MB 单文件 / 10MB 请求',
+    name => {
+      const source = yml(name)
+      const file = limitOf(source, 'max-file-size')
+      const request = limitOf(source, 'max-request-size')
+
+      expect(file.mb).toBe(5)
+      expect(request.mb).toBe(10)
+      expect(file.env).toBe('SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE')
+      expect(request.env).toBe('SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE')
+    }
+  )
+
+  it('.env 模板的上限与 yml 默认值一致（否则模板承诺的值不会生效）', () => {
+    const template = envTemplate()
+    const declared = (key: string) =>
+      Number(template.match(new RegExp(`^${key}=(\\d+)MB`, 'm'))?.[1])
+
+    expect(declared('SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE')).toBe(
+      limitOf(yml('application.yml'), 'max-file-size').mb
+    )
+    expect(declared('SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE')).toBe(
+      limitOf(yml('application.yml'), 'max-request-size').mb
+    )
   })
 
   it.each(CONFIGS)('%s 的 client_max_body_size 不小于后端请求上限', name => {
     const source = readConfig(name)
     const nginxLimit = Number(source.match(/client_max_body_size\s+(\d+)m;/)?.[1])
-    const requestLimit = Number(yml('application.yml').match(/max-request-size:\s*(\d+)MB/)?.[1])
+    const requestLimit = limitOf(yml('application.yml'), 'max-request-size').mb
 
     expect(nginxLimit).toBeGreaterThanOrEqual(requestLimit)
   })

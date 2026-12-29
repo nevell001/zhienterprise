@@ -23,10 +23,11 @@ spring:
   # 生产环境文件上传限制
   servlet:
     multipart:
-      # 单个文件大小限制
-      max-file-size: 5MB
+      # 单个文件大小限制：与基础配置、前端上传组件默认值（5MB）同源，可由环境变量覆盖。
+      # 调大时必须同步 nginx 的 client_max_body_size，否则请求会在反代层被截断成 413。
+      max-file-size: ${SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE:5MB}
       # 总上传文件大小限制
-      max-request-size: 10MB
+      max-request-size: ${SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE:10MB}
 
 # SpringDoc OpenAPI 配置 - 生产环境关闭
 springdoc:
